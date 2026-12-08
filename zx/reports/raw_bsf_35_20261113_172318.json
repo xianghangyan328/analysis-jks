@@ -1,0 +1,47 @@
+{
+  "contract": "raw_bsf_35",
+  "file": "D:\\sandbox\\analysis\\paymentTerm\\puredata\\今年S经营收支表.xlsx",
+  "generated_at": "2026-11-13 17:23:18",
+  "sheet": "半收付收支明细表",
+  "header_row": 3,
+  "data_rows": 1900,
+  "columns_actual": 35,
+  "column_count": {
+    "pass": true,
+    "detail": "期望 35±0，实际 35"
+  },
+  "resolved": {
+    "序号": "A",
+    "区域": "B",
+    "立项编码": "C",
+    "考核项目": "D",
+    "在管建筑面积": "E",
+    "折让金额": "F",
+    "考核属性": "G",
+    "业权属性": "I",
+    "项目状态": "AG",
+    "进场时间": "AH",
+    "撤场时间": "AI",
+    "累计回收现金_不含税": "N",
+    "累计回收现金_含税": "O",
+    "考核利润总额": "AA",
+    "考核净利润": "AC",
+    "考核利润总额_不含管理费": "AD",
+    "考核净利润_未含管理费": "AF"
+  },
+  "missing_required": [],
+  "ambiguous": [],
+  "checks": [
+    {
+      "check": "数据行数 >= 100",
+      "pass": true,
+      "detail": "实际 1900 行"
+    },
+    {
+      "check": "区域 填充率 >= 0.95",
+      "pass": true,
+      "detail": "实际 100.00%"
+    }
+  ],
+  "result": "PASS"
+}

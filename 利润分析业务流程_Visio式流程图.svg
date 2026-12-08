@@ -1,0 +1,311 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 2780" width="1800" height="2780" font-family="Microsoft YaHei, PingFang SC, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#f87171"/>
+    </marker>
+    <style>
+      .lane { fill:#0f172a; fill-opacity:.55; stroke:#1e293b; stroke-width:1; }
+      .laneTitle { fill:#7dd3fc; font-size:16px; font-weight:700; letter-spacing:1px; }
+      .node rect { fill:#101827; stroke:#3b82f6; stroke-width:1.6; }
+      .node.sys rect { stroke:#a855f7; }
+      .node.deliver rect { stroke:#22c55e; }
+      .node.back rect { fill:#2a1118; stroke:#f87171; stroke-width:1.6; }
+      .title { fill:#e2e8f0; font-size:15px; font-weight:700; }
+      .sub { fill:#94a3b8; font-size:11.5px; }
+      .decision polygon { fill:#1b1930; stroke:#f59e0b; stroke-width:1.6; }
+      .decision text { fill:#fde68a; font-size:12.5px; font-weight:600; text-anchor:middle; }
+      .edge { stroke:#60a5fa; stroke-width:2; fill:none; marker-end:url(#arrow); }
+      .bad { stroke:#f87171; stroke-width:2; stroke-dasharray:7 5; fill:none; marker-end:url(#arrowRed); }
+      .lbl { fill:#fbbf24; font-size:12px; font-weight:600; }
+      .lblRed { fill:#fca5a5; font-size:12px; font-weight:600; }
+      .legend { fill:#94a3b8; font-size:12px; }
+      .stepno { fill:#60a5fa; font-size:12px; font-weight:700; }
+    </style>
+  </defs>
+
+  <rect width="1800" height="2780" fill="#0a0a0a"/>
+  <text x="40" y="34" fill="#f8fafc" font-size="24" font-weight="700">利润分析小系统 · 月度业务流程（Visio 式泳道图）</text>
+  <text x="40" y="58" fill="#94a3b8" font-size="13">蓝实线=正常流转　黄菱形=判断　红虚线=异常退回　每月按数据月份 YYYYMM 走一遍</text>
+
+  <!-- 泳道背景 -->
+  <rect class="lane" x="40" y="80" width="330" height="2020" rx="12"/>
+  <rect class="lane" x="390" y="80" width="700" height="2020" rx="12"/>
+  <rect class="lane" x="1110" y="80" width="330" height="2020" rx="12"/>
+  <rect class="lane" x="1460" y="80" width="300" height="2020" rx="12"/>
+  <text class="laneTitle" x="205" y="112" text-anchor="middle">业务</text>
+  <text class="laneTitle" x="740" y="112" text-anchor="middle">数据同学 / 脚本</text>
+  <text class="laneTitle" x="1275" y="112" text-anchor="middle">系统配置 / H5</text>
+  <text class="laneTitle" x="1610" y="112" text-anchor="middle">导出交付</text>
+
+  <!-- 节点：业务 -->
+  <g class="node">
+    <rect x="120" y="140" width="250" height="56" rx="10"/>
+    <text class="title" x="245" y="163" text-anchor="middle">月度开始</text>
+    <text class="sub" x="245" y="183" text-anchor="middle">确定数据月份 YYYYMM</text>
+  </g>
+  <g class="node">
+    <rect x="90" y="230" width="310" height="86" rx="10"/>
+    <text class="stepno" x="106" y="251">01</text>
+    <text class="title" x="245" y="254" text-anchor="middle">准备 6 类源表</text>
+    <text class="sub" x="245" y="276" text-anchor="middle">立项 / 待撤场 / 纯净 / 欠费 / AC / 归档件</text>
+    <text class="sub" x="245" y="297" text-anchor="middle">文件名固定 · 放 datasource\{月}\</text>
+  </g>
+  <g class="decision">
+    <polygon points="245,352 360,398 245,444 130,398"/>
+    <text x="245" y="394">源表齐全、格式合规？</text>
+    <text x="245" y="412" font-size="11">sheet / 表头 / 日期 / 公式</text>
+  </g>
+  <g class="node back">
+    <rect x="90" y="900" width="310" height="76" rx="10"/>
+    <text class="title" x="245" y="926" text-anchor="middle" fill="#fca5a5">退回业务修源表 / 核配置</text>
+    <text class="sub" x="245" y="949" text-anchor="middle">日期异常、字段缺失、定位未命中</text>
+  </g>
+
+  <!-- 节点：数据 -->
+  <g class="node">
+    <rect x="450" y="470" width="580" height="74" rx="10"/>
+    <text class="stepno" x="466" y="491">02</text>
+    <text class="title" x="740" y="494" text-anchor="middle">前序 Step0→1→2→3→归档</text>
+    <text class="sub" x="740" y="518" text-anchor="middle">空待撤场台账跳过 Step2；Step0 重跑则必须重跑 Step1</text>
+  </g>
+  <g class="node">
+    <rect x="450" y="590" width="580" height="74" rx="10"/>
+    <text class="stepno" x="466" y="611">03</text>
+    <text class="title" x="740" y="614" text-anchor="middle">立项台账标准化 → 入库</text>
+    <text class="sub" x="740" y="638" text-anchor="middle">标准表进 std\{月}\；日期格式异常直接阻断、不自动修复</text>
+  </g>
+  <g class="decision">
+    <polygon points="740,700 865,746 740,792 615,746"/>
+    <text x="740" y="742">日期可解析、编码唯一？</text>
+    <text x="740" y="760" font-size="11">异常必须清零</text>
+  </g>
+  <g class="node">
+    <rect x="450" y="830" width="580" height="74" rx="10"/>
+    <text class="stepno" x="466" y="851">04</text>
+    <text class="title" x="740" y="854" text-anchor="middle">纯净表 拆分→标准化→入库</text>
+    <text class="sub" x="740" y="878" text-anchor="middle">考核属性以台账「接管后服务团队」为准；剔除合计与事业部</text>
+  </g>
+  <g class="decision">
+    <polygon points="740,940 865,986 740,1032 615,986"/>
+    <text x="740" y="982">异常清单为 0？</text>
+    <text x="740" y="1000" font-size="11">数值可解析、非空率达标</text>
+  </g>
+  <g class="node">
+    <rect x="450" y="1070" width="580" height="74" rx="10"/>
+    <text class="stepno" x="466" y="1091">05</text>
+    <text class="title" x="740" y="1094" text-anchor="middle">欠费明细 4 表 拆分→标准化→入库</text>
+    <text class="sub" x="740" y="1118" text-anchor="middle">仅住宅/政企；目标月业权属性由台账回填；金额为空属正常</text>
+  </g>
+  <g class="decision">
+    <polygon points="740,1180 865,1226 740,1272 615,1226"/>
+    <text x="740" y="1222">异常清单为 0？</text>
+    <text x="740" y="1240" font-size="11">字段未命中 / 公式无缓存 = 异常</text>
+  </g>
+  <g class="node">
+    <rect x="450" y="1310" width="580" height="74" rx="10"/>
+    <text class="stepno" x="466" y="1331">06</text>
+    <text class="title" x="740" y="1334" text-anchor="middle">AC 表一条龙（读配置→定位→入库）</text>
+    <text class="sub" x="740" y="1358" text-anchor="middle">X=专业公司 / Y=指标；精确优先、模糊兜底；未命中不猜位</text>
+  </g>
+  <g class="decision">
+    <polygon points="740,1420 865,1466 740,1512 615,1466"/>
+    <text x="740" y="1462">定位/公式异常为 0？</text>
+    <text x="740" y="1480" font-size="11">异常未清零不入库</text>
+  </g>
+
+  <!-- 节点：系统 / H5 -->
+  <g class="node sys">
+    <rect x="1140" y="1560" width="270" height="82" rx="10"/>
+    <text class="stepno" x="1156" y="1581">07</text>
+    <text class="title" x="1275" y="1584" text-anchor="middle">在线维护业务规则</text>
+    <text class="sub" x="1275" y="1606" text-anchor="middle">法人过滤关键字</text>
+    <text class="sub" x="1275" y="1626" text-anchor="middle">区域公司 7 个启用区域</text>
+  </g>
+  <g class="decision">
+    <polygon points="1275,1680 1380,1722 1275,1764 1170,1722"/>
+    <text x="1275" y="1718">配置正确？</text>
+    <text x="1275" y="1736" font-size="11">step4_1 永不运行</text>
+  </g>
+  <g class="node sys">
+    <rect x="1140" y="1800" width="270" height="82" rx="10"/>
+    <text class="stepno" x="1156" y="1821">08</text>
+    <text class="title" x="1275" y="1824" text-anchor="middle">H5 切换数据月份</text>
+    <text class="sub" x="1275" y="1846" text-anchor="middle">据状态 / 区域公司 / 住宅政企</text>
+    <text class="sub" x="1275" y="1866" text-anchor="middle">项目同比分析逐页核对</text>
+  </g>
+  <g class="node sys">
+    <rect x="1140" y="1920" width="270" height="74" rx="10"/>
+    <text class="stepno" x="1156" y="1941">09</text>
+    <text class="title" x="1275" y="1944" text-anchor="middle">重点项目标记 / 筛选</text>
+    <text class="sub" x="1275" y="1968" text-anchor="middle">成本汇总涨 + 营收降 → 暗红</text>
+  </g>
+
+  <!-- 节点：交付 -->
+  <g class="node deliver">
+    <rect x="1500" y="1800" width="230" height="82" rx="10"/>
+    <text class="stepno" x="1516" y="1821">10</text>
+    <text class="title" x="1615" y="1824" text-anchor="middle">导出 Excel</text>
+    <text class="sub" x="1615" y="1846" text-anchor="middle">同比率用 +/− 正负值</text>
+    <text class="sub" x="1615" y="1866" text-anchor="middle">页面仍红↑绿↓</text>
+  </g>
+  <g class="node deliver">
+    <rect x="1500" y="1920" width="230" height="74" rx="10"/>
+    <text class="title" x="1615" y="1946" text-anchor="middle">下载源文件 / 标准表</text>
+    <text class="sub" x="1615" y="1970" text-anchor="middle">按月份文件夹取数</text>
+  </g>
+  <g class="node deliver">
+    <rect x="1500" y="2030" width="230" height="64" rx="10"/>
+    <text class="title" x="1615" y="2055" text-anchor="middle">离线 H5（按需）</text>
+    <text class="sub" x="1615" y="2078" text-anchor="middle">仅明确要求时生成</text>
+  </g>
+  <g class="node deliver">
+    <rect x="1500" y="2120" width="230" height="56" rx="10"/>
+    <text class="title" x="1615" y="2154" text-anchor="middle">月度闭环留档</text>
+  </g>
+
+  <!-- 主流程连线 -->
+  <path class="edge" d="M245 196 V230"/>
+  <path class="edge" d="M245 316 V352"/>
+  <path class="edge" d="M360 398 H420 V440 H740 V470"/>
+  <text class="lbl" x="382" y="388">是</text>
+  <path class="edge" d="M740 544 V590"/>
+  <path class="edge" d="M740 664 V700"/>
+  <path class="edge" d="M740 792 V830"/>
+  <text class="lbl" x="748" y="814">是</text>
+  <path class="edge" d="M740 904 V940"/>
+  <path class="edge" d="M740 1032 V1070"/>
+  <text class="lbl" x="748" y="1054">是</text>
+  <path class="edge" d="M740 1144 V1180"/>
+  <path class="edge" d="M740 1272 V1310"/>
+  <text class="lbl" x="748" y="1294">是</text>
+  <path class="edge" d="M740 1384 V1466"/>
+  <path class="edge" d="M740 1466 H1000 V1601 H1140"/>
+  <text class="lbl" x="880" y="1458">是</text>
+  <path class="edge" d="M1275 1642 V1680"/>
+  <path class="edge" d="M1275 1764 V1800"/>
+  <text class="lbl" x="1283" y="1788">是</text>
+  <path class="edge" d="M1275 1882 V1920"/>
+  <path class="edge" d="M1410 1841 H1450 V1841 H1500"/>
+  <path class="edge" d="M1410 1957 H1500"/>
+  <path class="edge" d="M1615 1882 V1920"/>
+  <path class="edge" d="M1615 1994 V2030"/>
+  <path class="edge" d="M1615 2094 V2120"/>
+
+  <!-- 异常退回（红色虚线） -->
+  <path class="bad" d="M130 398 H60 V938 H90"/>
+  <text class="lblRed" x="70" y="470">否</text>
+  <path class="bad" d="M615 746 H420 V938 H400"/>
+  <text class="lblRed" x="510" y="738">否</text>
+  <path class="bad" d="M615 986 H430 V938 H400"/>
+  <text class="lblRed" x="520" y="978">否</text>
+  <path class="bad" d="M615 1226 H440 V938 H400"/>
+  <text class="lblRed" x="525" y="1218">否</text>
+  <path class="bad" d="M615 1466 H460 V938 H400"/>
+  <text class="lblRed" x="535" y="1458">否</text>
+  <path class="bad" d="M90 938 H60 V263 H90"/>
+  <text class="lblRed" x="66" y="300">修正后重跑</text>
+  <path class="bad" d="M1380 1722 H1420 V1601 H1410"/>
+  <text class="lblRed" x="1392" y="1690">否</text>
+
+  <!-- 图例 -->
+  <g transform="translate(60,2110)">
+    <line x1="0" y1="0" x2="60" y2="0" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrow)"/>
+    <text class="legend" x="70" y="4">正常流转</text>
+    <line x1="180" y1="0" x2="240" y2="0" stroke="#f87171" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrowRed)"/>
+    <text class="legend" x="250" y="4">异常退回修正</text>
+    <polygon points="430,-12 460,0 430,12 400,0" fill="#1b1930" stroke="#f59e0b" stroke-width="1.5"/>
+    <text class="legend" x="470" y="4">判断节点</text>
+  </g>
+
+  <!-- ============ 业务关注的数据标准（口径卡） ============ -->
+  <rect x="40" y="2190" width="1720" height="560" rx="14" fill="#0f172a" fill-opacity=".45" stroke="#1e293b"/>
+  <text x="60" y="2230" fill="#f8fafc" font-size="20" font-weight="700">业务关注的数据标准</text>
+  <text x="60" y="2256" fill="#94a3b8" font-size="12.5">口径决定页面数字含义；以下卡片是每张表、每个指标都必须遵守的业务规则。</text>
+
+  <g class="node">
+    <rect x="60" y="2280" width="400" height="210" rx="10"/>
+    <text class="stepno" x="78" y="2304">标准 01</text>
+    <text class="title" x="260" y="2330" text-anchor="middle">数据月份与文件位置</text>
+    <text class="sub" x="260" y="2362" text-anchor="middle">月份统一 YYYYMM，缺省上一自然月</text>
+    <text class="sub" x="260" y="2386" text-anchor="middle">源表 → datasource\{月}\</text>
+    <text class="sub" x="260" y="2410" text-anchor="middle">标准表 → std\{月}\</text>
+    <text class="sub" x="260" y="2434" text-anchor="middle">缺月份文件夹才回退根目录</text>
+    <text class="sub" x="260" y="2458" text-anchor="middle">文件名固定，不改扩展名</text>
+  </g>
+  <g class="node">
+    <rect x="480" y="2280" width="400" height="210" rx="10"/>
+    <text class="stepno" x="498" y="2304">标准 02</text>
+    <text class="title" x="680" y="2330" text-anchor="middle">考核属性权威口径</text>
+    <text class="sub" x="680" y="2362" text-anchor="middle">立项台账「接管后服务团队」</text>
+    <text class="sub" x="680" y="2386" text-anchor="middle">覆盖各表自带的考核属性</text>
+    <text class="sub" x="680" y="2410" text-anchor="middle">覆盖动作在范围过滤之前</text>
+    <text class="sub" x="680" y="2434" text-anchor="middle">台账未命中才用源表值</text>
+    <text class="sub" x="680" y="2458" text-anchor="middle">住宅 / 政企是分析白名单</text>
+  </g>
+  <g class="node">
+    <rect x="900" y="2280" width="400" height="210" rx="10"/>
+    <text class="stepno" x="918" y="2304">标准 03</text>
+    <text class="title" x="1100" y="2330" text-anchor="middle">入库范围</text>
+    <text class="sub" x="1100" y="2362" text-anchor="middle">纯净表：剔除合计/汇总行</text>
+    <text class="sub" x="1100" y="2386" text-anchor="middle">剔除「事业部及子公司」</text>
+    <text class="sub" x="1100" y="2410" text-anchor="middle">其余属性全部入库，页面自行过滤</text>
+    <text class="sub" x="1100" y="2434" text-anchor="middle">欠费表：仅住宅服务 / 政企服务</text>
+    <text class="sub" x="1100" y="2458" text-anchor="middle">目标月业权属性由台账回填</text>
+  </g>
+  <g class="node sys">
+    <rect x="1320" y="2280" width="400" height="210" rx="10"/>
+    <text class="stepno" x="1338" y="2304">标准 04</text>
+    <text class="title" x="1520" y="2330" text-anchor="middle">区域与法人过滤</text>
+    <text class="sub" x="1520" y="2362" text-anchor="middle">区域名单唯一来源 = 启用配置</text>
+    <text class="sub" x="1520" y="2386" text-anchor="middle">7 个区域；安保/集团总部不加入</text>
+    <text class="sub" x="1520" y="2410" text-anchor="middle">法人过滤关键字在线维护</text>
+    <text class="sub" x="1520" y="2434" text-anchor="middle">查询时按生效关键字排除</text>
+    <text class="sub" x="1520" y="2458" text-anchor="middle" fill="#fca5a5">step4_1 永不运行</text>
+  </g>
+
+  <g class="node deliver">
+    <rect x="60" y="2510" width="400" height="210" rx="10"/>
+    <text class="stepno" x="78" y="2534">标准 05</text>
+    <text class="title" x="260" y="2560" text-anchor="middle">同比口径</text>
+    <text class="sub" x="260" y="2592" text-anchor="middle">同比值 = 今年 − 去年（万元差额）</text>
+    <text class="sub" x="260" y="2616" text-anchor="middle">同比率 =（今年−去年）÷|去年|×100</text>
+    <text class="sub" x="260" y="2640" text-anchor="middle">去年为 0 / 无数据 → 显示「—」</text>
+    <text class="sub" x="260" y="2664" text-anchor="middle">页面红↑绿↓</text>
+    <text class="sub" x="260" y="2688" text-anchor="middle">Excel 导出用 +/− 正负值</text>
+  </g>
+  <g class="node deliver">
+    <rect x="480" y="2510" width="400" height="210" rx="10"/>
+    <text class="stepno" x="498" y="2534">标准 06</text>
+    <text class="title" x="680" y="2560" text-anchor="middle">重点项目判定</text>
+    <text class="sub" x="680" y="2592" text-anchor="middle">成本汇总同比上涨 且 营收同比下降</text>
+    <text class="sub" x="680" y="2616" text-anchor="middle">成本汇总 = 外包 + 自有 + 工程</text>
+    <text class="sub" x="680" y="2640" text-anchor="middle">＋（能耗成本 − 能源服务收入）</text>
+    <text class="sub" x="680" y="2664" text-anchor="middle">不含管理费用与折让</text>
+    <text class="sub" x="680" y="2688" text-anchor="middle">任一侧缺数不判定 → 暗红底色行</text>
+  </g>
+  <g class="node back">
+    <rect x="900" y="2510" width="400" height="210" rx="10"/>
+    <text class="stepno" x="918" y="2534">标准 07</text>
+    <text class="title" x="1100" y="2560" text-anchor="middle" fill="#fca5a5">异常与阻断</text>
+    <text class="sub" x="1100" y="2592" text-anchor="middle">台账日期格式异常 → 阻断</text>
+    <text class="sub" x="1100" y="2616" text-anchor="middle">不生成标准表、不自动修复</text>
+    <text class="sub" x="1100" y="2640" text-anchor="middle">异常清单为 0 才可入库</text>
+    <text class="sub" x="1100" y="2664" text-anchor="middle">异常必须含行+项目+编码+错误</text>
+    <text class="sub" x="1100" y="2688" text-anchor="middle">AC 未命中不猜位、无缓存即异常</text>
+  </g>
+  <g class="node">
+    <rect x="1320" y="2510" width="400" height="210" rx="10"/>
+    <text class="stepno" x="1338" y="2534">标准 08</text>
+    <text class="title" x="1520" y="2560" text-anchor="middle">展示与交付</text>
+    <text class="sub" x="1520" y="2592" text-anchor="middle">除系统设置外按全局月份联动</text>
+    <text class="sub" x="1520" y="2616" text-anchor="middle">H5 服务常驻，不随月度重跑</text>
+    <text class="sub" x="1520" y="2640" text-anchor="middle">下载按月份文件夹取源表/标准表</text>
+    <text class="sub" x="1520" y="2664" text-anchor="middle">离线 H5 仅明确要求时生成</text>
+    <text class="sub" x="1520" y="2688" text-anchor="middle">历史月份不直接改数</text>
+  </g>
+
+  <text x="60" y="2750" fill="#64748b" font-size="12">说明：待撤场且进场/撤场时间为空的项目，「项目同比分析」会计入、「据项目状态分析」因无时间窗不纳入；金额本身无误。</text>
+</svg>

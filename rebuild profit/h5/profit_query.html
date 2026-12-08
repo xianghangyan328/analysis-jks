@@ -1,0 +1,3222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>利润分析 · 首页看板</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --border: #2d3748;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --gold: #d4a843;
+    --green: #3fb950; --red: #f85149;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: "Microsoft YaHei", -apple-system, sans-serif; min-height: 100vh; display: flex; }
+  /* 侧边路由 */
+  aside { width: 216px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border);
+          min-height: 100vh; padding: 20px 0; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+          transition: width .22s ease; scrollbar-width: thin; scrollbar-color: #3a4454 transparent; }
+  aside::-webkit-scrollbar { width: 8px; }
+  aside::-webkit-scrollbar-thumb { background: #333c4b; border-radius: 8px; }
+  .brand { padding: 0 18px 18px; font-size: 16px; font-weight: 600; letter-spacing: 1px;
+           border-bottom: 1px solid var(--border); }
+  .brand .dot { color: var(--gold); }
+  .nav-group { margin-top: 14px; }
+  .nav-title { padding: 8px 18px 6px; font-size: 11.5px; color: var(--muted); letter-spacing: 2px;
+               text-transform: uppercase; cursor: pointer; user-select: none; display: flex;
+               align-items: center; justify-content: space-between; }
+  .nav-title:hover { color: var(--text); }
+  .nav-title.on { color: var(--accent); }
+  .nav-title.on .nav-icon { color: var(--accent); }
+  .nav-title .arrow { transition: transform .2s; font-size: 10px; }
+  .nav-group.collapsed .arrow { transform: rotate(-90deg); }
+  .nav-group.collapsed .nav-list { display: none; }
+  .nav-list { display: flex; flex-direction: column; }
+  .nav-item { padding: 8px 18px 8px 26px; font-size: 13px; color: var(--muted); cursor: pointer;
+              display: flex; justify-content: space-between; align-items: center;
+              border-left: 2px solid transparent; transition: all .15s; }
+  .nav-item small { font-size: 11px; opacity: .75; }
+  .nav-item:hover { color: var(--text); background: #1a2230; }
+  .nav-item.on { color: #cde2ff; background: #16305a; border-left-color: var(--accent); }
+  .nav-item.disabled { color: #55606e; cursor: not-allowed; }
+  .nav-item.disabled:hover { background: transparent; color: #55606e; }
+  .nav-item .badge { font-size: 10px; background: #30363d; color: var(--muted); border-radius: 8px;
+                     padding: 1px 7px; margin-left: 6px; }
+  main { flex: 1; min-width: 0; }
+  /* 顶部品牌行与收缩按钮 */
+  .brand-row { display: flex; justify-content: space-between; align-items: center; padding: 0 12px 18px 18px;
+               border-bottom: 1px solid var(--border); }
+  .collapse-btn { width: 28px; height: 28px; flex-shrink: 0; background: var(--panel2); border: 1px solid var(--border);
+                  color: var(--muted); cursor: pointer; font-size: 13px; border-radius: 7px; line-height: 1;
+                  transition: all .15s; }
+  .collapse-btn:hover { color: var(--accent); border-color: var(--accent); background: #16305a; }
+  .nav-icon { display: none; font-size: 16px; color: var(--muted); }
+  /* 侧边栏收缩态：图标化、居中、悬浮提示 */
+  body.collapsed aside { width: 64px; }
+  body.collapsed .brand-row { flex-direction: column; gap: 12px; padding: 0 0 16px; justify-content: center; }
+  body.collapsed .brand { padding: 0; font-size: 21px; }
+  body.collapsed .brand-text { display: none; }
+  body.collapsed .nav-title { justify-content: center; padding: 11px 0; }
+  body.collapsed .nav-title .title, body.collapsed .nav-title .arrow { display: none; }
+  body.collapsed .nav-title .nav-icon { display: block; }
+  body.collapsed .nav-title:hover .nav-icon { color: var(--accent); }
+  body.collapsed .nav-item { justify-content: center; padding: 10px 0; }
+  body.collapsed .nav-item span, body.collapsed .nav-item small,
+  body.collapsed .nav-item .badge { display: none; }
+  body.collapsed .nav-item::before { content: "▦"; font-size: 14px; color: var(--muted); }
+  body.collapsed .nav-item:hover::before { color: var(--text); }
+  body.collapsed .nav-item.on::before { color: var(--accent); }
+  body.collapsed .nav-item.disabled::before { content: "▧"; color: #55606e; }
+  body.collapsed .nav-item.on { border-left-color: var(--accent); background: #16305a; }
+  /* 收缩态只显示一级菜单图标，二级列表整体隐藏 */
+  body.collapsed .nav-group .nav-list { display: none; }
+  /* 顶部账期切换 */
+  header { padding: 22px 28px 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; position: relative; }
+  h1 { font-size: 22px; letter-spacing: 1px; }
+  h1 .dot { color: var(--gold); }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .month-switch { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding-top: 4px; }
+  .month-switch label { font-size: 12.5px; color: var(--muted); }
+  .month-switch select { background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+                         border-radius: 6px; padding: 7px 10px; font-size: 13px; outline: none; cursor: pointer; }
+  .month-switch select:hover { border-color: var(--accent); }
+  /* 右上角文件下载（2026-11-30 新增） */
+  .month-switch .btn { padding: 7px 16px; font-size: 13px; }
+  #dlPanel { position: absolute; right: 20px; top: 200px; z-index: 300; width: 480px; max-height: 60vh;
+             overflow: auto; background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+             padding: 12px 16px; box-shadow: 0 10px 34px rgba(0,0,0,.5); }
+  #dlPanel h4 { margin: 10px 0 4px; font-size: 12.5px; color: var(--muted); }
+  #dlPanel h4:first-child { margin-top: 0; }
+  .dl-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
+  .dl-row input[type="checkbox"] { cursor: pointer; }
+  .dl-row .nm { flex: 1; }
+  .dl-row .sz { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  #dlFoot { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  #dlFoot .tip { color: var(--muted); font-size: 11.5px; }
+  .wrap { padding: 16px 28px 40px; max-width: 1500px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  .chip { padding: 7px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel);
+          cursor: pointer; font-size: 13px; color: var(--muted); transition: all .15s; user-select: none; }
+  .chip:hover { border-color: var(--accent); }
+  .chip.on { background: #16305a; border-color: var(--accent); color: #cde2ff; }
+  .chip small { margin-left: 6px; opacity: .85; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel);
+             border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .toolbar input[type=text], .toolbar select {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 8px 10px; font-size: 13px; outline: none; height: 36px; }
+  .toolbar input[type=text] { flex: 1 1 260px; }
+  .toolbar input:focus, .toolbar select:focus { border-color: var(--accent); }
+  .toolbar label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 5px;
+                   cursor: pointer; user-select: none; padding: 0 4px; }
+  .toolbar label input { accent-color: var(--accent); }
+  button.btn { background: #1f6feb; border: none; color: #fff; padding: 8px 22px; border-radius: 6px;
+               font-size: 13px; cursor: pointer; height: 36px; }
+  button.btn:hover { background: #388bfd; }
+  .excluded-tag { font-size: 12px; color: var(--gold); }
+  /* 统计条 */
+  .stats { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+          padding: 8px 14px; font-size: 12px; color: var(--muted); }
+  .stat b { color: var(--text); font-size: 15px; margin-left: 4px; }
+  .stat b.green { color: var(--green); }
+  /* 表格 */
+  .tablebox { margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; overflow: auto; max-height: 62vh; scrollbar-width: thin; scrollbar-color: #58a6ff rgba(96,165,250,.14); }
+  /* 报表视图表格（2026-11-26 用户确定缩短 3 行高度，80vh→72vh），基础数据表保持 62vh */
+  #reportView .tablebox { max-height: 72vh; }
+  /* 滚动条亮色高对比（2026-12-03 用户确定）：水平/垂直滑块均用亮蓝青渐变，轨道微亮，防止横向滚动条看不清 */
+  .tablebox::-webkit-scrollbar { height: 12px; width: 12px; }
+  .tablebox::-webkit-scrollbar-track { background: rgba(96,165,250,.14); border-radius: 8px; }
+  .tablebox::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #58a6ff, #7ee0ff); border-radius: 8px;
+                                       border: 2px solid var(--bg); box-shadow: 0 0 6px rgba(88,166,255,.45); }
+  .tablebox::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #8bc3ff, #a9efff); box-shadow: 0 0 10px rgba(126,224,255,.7); }
+  .tablebox::-webkit-scrollbar-corner { background: rgba(96,165,250,.14); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead th { position: sticky; top: 0; background: var(--panel2); color: var(--muted); font-weight: 600;
+             padding: 9px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); z-index: 2; }
+  tbody td { padding: 7px 10px; border-bottom: 1px solid #21262d; border-right: 1px solid #21262d;
+             white-space: nowrap; color: var(--text); }
+  tbody td:last-child, thead th:last-child { border-right: none; }
+  thead th, tfoot td { border-right: 1px solid #21262d; }
+  tbody td.txt { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  tbody td.txt.clip { cursor: default; }
+  tbody tr:hover { background: #1a2230; }
+  /* 合计行：吸附在表格底部 */
+  tfoot td { position: sticky; bottom: 0; background: #26200f; color: var(--gold); font-weight: 600;
+             padding: 8px 10px; border-top: 2px solid var(--gold); white-space: nowrap;
+             font-variant-numeric: tabular-nums; z-index: 2; }
+  tfoot td.num { text-align: center; }
+  /* 悬浮提示窗 */
+  .tip { position: fixed; z-index: 99; max-width: 460px; background: #1f2733; border: 1px solid var(--accent);
+         border-radius: 8px; padding: 10px 14px; font-size: 12.5px; line-height: 1.6; color: var(--text);
+         word-break: break-all; white-space: pre-wrap; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+         pointer-events: none; display: none; }
+  td.num { text-align: center; font-variant-numeric: tabular-nums; }
+  td.num.pos { color: var(--green); }
+  /* 着重关注行：有项目状态但进场/撤场时间都没有 → 整行红底（2026-11-26 用户确定） */
+  tr.row-focus td { background: #4a1414 !important; }
+  tr.row-focus td.txt { color: #ffb4b4; }
+  tr.row-focus td .code { color: #ff8a8a; }
+  td.num.neg { color: var(--red); }
+  td .code { color: var(--accent); }
+  /* 月份列收窄：正好容纳 2610 四个字符 */
+  thead th:first-child, tbody td:first-child, tfoot td:first-child {
+    width: 48px; min-width: 48px; padding-left: 6px; padding-right: 6px; text-align: center; }
+  .empty { text-align: center; color: var(--muted); padding: 40px !important; }
+  /* 分页 */
+  .pager { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .pager button { background: var(--panel); border: 1px solid var(--border); color: var(--text);
+                  padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .pager button:disabled { opacity: .4; cursor: default; }
+  .pager .info b { color: var(--text); }
+  .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: #67201f;
+           border: 1px solid var(--red); color: #ffd7d5; padding: 10px 18px; border-radius: 8px;
+           font-size: 13px; display: none; z-index: 9; }
+  /* ── 据项目状态分析（报表视图） ── */
+  .rep-note { font-size: 12.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--border);
+              border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; line-height: 1.7; }
+  .rep-note b { color: var(--gold); }
+  /* 表头第三行：指标取数口径（2026-11-30 用户确定改版：来源类别彩色徽章 + 12px 说明文字） */
+  #repTable thead tr.doc-row th,
+  .ana-table thead tr.doc-row th {
+    background: #131a22; color: #a9bdd6; font-weight: 400; font-size: 12.5px;
+    white-space: normal; line-height: 1.5; padding: 6px 8px; vertical-align: middle;
+    border-top: 1px solid #26303d;
+  }
+  #repTable thead tr.doc-row th:hover,
+  .ana-table thead tr.doc-row th:hover { color: #dbe7f5; }
+  .doc-body { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+              overflow: hidden; max-width: 100%; }  /* 最多两行，完整口径由 title / 穿透弹窗查看 */
+  .doc-inline { margin-top: 4px; font-weight: 400; font-size: 12px; line-height: 1.5;
+                color: #a9bdd6; display: block; white-space: normal; }
+  .doc-chip { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 0 9px;
+              line-height: 19px; border-radius: 10px; margin-right: 6px; vertical-align: 1px;
+              white-space: nowrap; }
+  .doc-qz   { color: #6cb2ff; background: rgba(78,161,255,.12); box-shadow: inset 0 0 0 1px rgba(78,161,255,.40); }
+  .doc-bsf  { color: #4ade80; background: rgba(74,222,128,.10); box-shadow: inset 0 0 0 1px rgba(74,222,128,.40); }
+  .doc-debt { color: #fbbf24; background: rgba(251,191,36,.10); box-shadow: inset 0 0 0 1px rgba(251,191,36,.40); }
+  .doc-calc { color: #c084fc; background: rgba(192,132,252,.10); box-shadow: inset 0 0 0 1px rgba(192,132,252,.40); }
+  /* 口径悬浮提示（2026-11-30 用户确定：口径被截断时悬停浮出完整说明） */
+  .doc-tip { position: fixed; display: none; z-index: 999; max-width: 430px; padding: 10px 14px;
+             background: #1b2530; color: #dbe7f5; font-size: 12.5px; line-height: 1.7;
+             border: 1px solid #3b4a5e; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+             pointer-events: none; white-space: normal; }
+  .doc-tip .doc-chip { vertical-align: 0; }
+  /* separate 边框模型：边框归属单元格自身，sticky/transform 移动时跟随（collapse 下边框留在原地，看起来"透明"） */
+  #repTable { font-size: 12px; min-width: 1900px; border-collapse: separate; border-spacing: 0; }
+  #repTable thead th { position: sticky; background: var(--panel2); color: var(--muted); font-weight: 600;
+                       padding: 7px 9px; text-align: center; white-space: nowrap;
+                       border-bottom: 1px solid #000; border-right: 1px solid #000; z-index: 2; }
+  #repTable thead tr:first-child th { top: 0; }
+  #repTable thead tr:nth-child(2) th { top: 34px; color: #9fb4cc; }
+  #repTable thead tr:nth-child(3) th { top: 68px; }  /* 口径行兜底，实际 top 由 JS 按实测高度重设 */
+  /* 半收付净利润（调整账期后）×2 与同比额三列表头强调（2026-12-03 用户确定）：深红底白字 */
+  #repTable thead th.th-hl { background: #7a1f24; color: #fff; }
+  #repTable thead th.th-hl .doc-inline { color: #ffd6d6; }
+  #repTable thead th.th-hl .doc-chip { color: #ffb4b4; }
+  /* 表格外筛选条（业态 / 项目状态 / 时间条件） */
+  .rep-filterbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .rep-filterbar label { font-size: 12px; color: var(--muted); }
+  .rep-filterbar select { background: var(--panel); border: 1px solid var(--border); color: #cde2ff;
+                          border-radius: 6px; font-size: 12px; padding: 6px 9px; cursor: pointer; outline: none; }
+  .rep-filterbar select:hover { border-color: var(--accent); }
+  .rep-filterbar .rep-clear { font-size: 12px; color: var(--muted); background: none; border: 1px dashed var(--border);
+                               border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .rep-filterbar .rep-clear:hover { color: var(--gold); border-color: var(--gold); }
+  .rep-filterbar .rep-export { font-size: 12px; color: #cde2ff; background: #1c2430; border: 1px solid var(--border);
+                               border-radius: 6px; padding: 5px 12px; cursor: pointer; margin-left: 4px; }
+  .rep-filterbar .rep-export:hover { color: var(--gold); border-color: var(--gold); }
+  /* 项目分析控件区（2026-11-28）：指标维度用两个下拉框（权责表/半收付表），面板内勾选框多选 */
+  #paControls { flex-wrap: wrap; }
+  #paControls > label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  #paControls .pa-dd, #repFilterBar .pa-dd, #anaFilterBar .pa-dd { position: relative; }
+  #paControls .pa-dd-btn, #repFilterBar .pa-dd-btn, #anaFilterBar .pa-dd-btn { font-size: 12px; color: #cde2ff; background: #1c2430; border: 1px solid var(--border);
+                           border-radius: 6px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+  #paControls .pa-dd-btn:hover, #paControls .pa-dd-btn.on,
+  #repFilterBar .pa-dd-btn:hover, #repFilterBar .pa-dd-btn.on,
+  #anaFilterBar .pa-dd-btn:hover, #anaFilterBar .pa-dd-btn.on { border-color: var(--accent); }
+  #paControls .pa-dd-panel, #repFilterBar .pa-dd-panel, #anaFilterBar .pa-dd-panel { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30;
+                             min-width: 190px; max-height: 280px; overflow: auto; padding: 6px 8px;
+                             background: var(--panel2); border: 1px solid var(--border); border-radius: 6px;
+                             box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  #paControls .pa-dd-panel label, #repFilterBar .pa-dd-panel label, #anaFilterBar .pa-dd-panel label { display: flex; align-items: center; gap: 6px; padding: 3px 2px;
+                                   font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+  #paControls .pa-dd-panel label:hover, #repFilterBar .pa-dd-panel label:hover, #anaFilterBar .pa-dd-panel label:hover { color: #cde2ff; }
+  /* 项目分析搜索框：与基础数据 .toolbar input 同款（回车/查询按钮触发，非即时过滤） */
+  #paControls input[type=text] { background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 8px 10px; font-size: 13px; outline: none; height: 36px; }
+  #paControls input[type=text]:focus { border-color: var(--accent); }
+  /* 项目分析表头可排序列（今年/去年/同比值/同比）：常驻 ⇅ 图标提示可点，hover 变金，激活列 ▲/▼ 金色 */
+  #paTable thead th.pa-sort { cursor: pointer; user-select: none; }
+  #paTable thead th.pa-sort:hover { color: var(--gold); }
+  #paTable thead .pa-sort-ico { color: #5a6d85; margin-left: 3px; font-size: 10px; }
+  #paTable thead th.pa-sort:hover .pa-sort-ico { color: var(--gold); }
+  #paTable thead .pa-sort-ico.on { color: var(--gold); font-weight: 700; }
+  /* 单元格点击穿透（2026-11-26）：数字格 hover 提示 + 点击弹口径/明细悬浮窗 */
+  #repTable td.num[data-m] { cursor: pointer; }
+  #repTable td.num[data-m]:hover { outline: 1px solid var(--gold); outline-offset: -1px; }
+  #drillPop { position: fixed; z-index: 999; left: 50%; top: 50%; transform: translate(-50%, -50%);
+              width: 1100px; max-width: calc(100vw - 32px); max-height: 86vh; overflow: hidden; display: flex; flex-direction: column;
+              background: #121820; border: 1px solid var(--gold); border-radius: 10px;
+              box-shadow: 0 12px 40px rgba(0,0,0,.6); font-size: 12px; color: #cde2ff; }
+  /* 标题 + 口径 + 公式 + 表头/合计全部固定；仅明细数据行滚动（2026-11-26 用户确定） */
+  #drillPop h4 { margin: 0; padding: 12px 16px 10px; color: var(--gold); font-size: 14px; flex-shrink: 0;
+                 display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #2a3543; }
+  #drillPop .head-fixed { flex-shrink: 0; padding: 12px 16px 0; }
+  #drillPop .scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 12px; }
+  #drillPop h4 .x { cursor: pointer; color: #8aa; font-weight: 400; }
+  #drillPop h4 .x:hover { color: var(--gold); }
+  #drillPop .h4-actions { display: flex; align-items: center; gap: 12px; font-weight: 400; }
+  #drillPop .drill-exp { background: transparent; border: 1px solid var(--gold); color: var(--gold);
+                         border-radius: 4px; padding: 2px 8px; font-size: 12px; cursor: pointer; }
+  #drillPop .drill-exp:hover { background: #2a2417; }
+  #drillPop .doc { color: #9fb3cc; line-height: 1.7; margin-bottom: 10px; white-space: pre-wrap; }
+  #drillPop table { border-collapse: separate; border-spacing: 0; width: 100%; margin-top: 8px; }
+  #drillPop td, #drillPop th { border-bottom: 1px solid #26303d; border-right: 1px solid #26303d;
+                               padding: 4px 8px; text-align: left; }
+  #drillPop th { color: var(--gold); font-weight: 600; background: #1a222d; }
+  #drillPop td.num, #drillPop th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #drillPop tr.sum td { color: var(--gold); font-weight: 600; background: #1a222d; }
+  #drillPop tr.sum td.num { font-size: 11px; padding-left: 4px; padding-right: 4px; }
+  #drillPop table.drill-t td.pctCell { font-size: 11px; padding-left: 2px; padding-right: 2px; }
+  /* 明细拆两表：表头+合计行在固定区，数据行在滚动区；同 colgroup 固定列宽对齐。
+     不用 sticky（Chromium 表格 sticky 有叠影/明细透出缺陷，2026-11-26 用户反馈） */
+  #drillPop table.drill-t { table-layout: fixed; }
+  /* 固定列宽下长文本必须裁切，否则法人串会溢出压到相邻列，视觉上像表格错位 */
+  #drillPop table.drill-t th { white-space: normal; word-break: break-all; }
+  #drillPop table.drill-t td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 紧凑对比表：项目与维度信息保留完整但允许换行，避免被省略号吃掉 */
+  #drillPop table.drill-t td.projCell, #drillPop table.drill-t td.dimCell { white-space: normal; word-break: break-all; }
+  #drillPop .scroll table.drill-t { margin-top: 0; }
+  /* 派生弹窗：同比额为负的项目整行高亮（2026-12-03 用户确定），结果列绿字加粗 */
+  #drillPop table.drill-t tr.neg td { background: rgba(63, 185, 80, .10); }
+  #drillPop table.drill-t tr.neg td:last-child { color: #4ade80; font-weight: 600; }
+  /* 两级派生：中间派生列可点击下钻（2026-12-03 用户确定） */
+  #drillPop table.drill-t td.nest, #drillPop table.drill-t th.nest { cursor: pointer; }
+  #drillPop table.drill-t td.nest { color: var(--gold); }
+  #drillPop table.drill-t td.nest:hover, #drillPop table.drill-t th.nest:hover { background: rgba(245,158,11,.08); }
+  /* 二级下钻小弹窗（2026-12-03 用户确定）：仅算法与项目编码/名称/计算相关指标，叠于主弹窗之上 */
+  #nestPop { position: fixed; z-index: 1000; left: 50%; top: 50%; transform: translate(-50%, -50%);
+             width: 760px; max-width: calc(100vw - 32px); max-height: 72vh; overflow: hidden;
+             display: flex; flex-direction: column; background: #121820; border: 1px solid var(--gold);
+             border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.65); font-size: 12px; color: #cde2ff; }
+  #nestPop h4 { margin: 0; padding: 10px 14px 8px; color: var(--gold); font-size: 13px; flex-shrink: 0;
+                display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #2a3543; }
+  #nestPop h4 .x { cursor: pointer; color: #8aa; font-weight: 400; }
+  #nestPop h4 .x:hover { color: var(--gold); }
+  #nestPop .body { overflow: auto; padding: 10px 14px 12px; }
+  #nestPop .doc { color: #9fb3cc; line-height: 1.7; margin-bottom: 8px; white-space: pre-wrap; }
+  #nestPop table { border-collapse: separate; border-spacing: 0; width: 100%; margin-top: 6px; }
+  #nestPop td, #nestPop th { border-bottom: 1px solid #26303d; border-right: 1px solid #26303d;
+                             padding: 3px 8px; text-align: left; }
+  #nestPop th { color: var(--gold); font-weight: 600; background: #1a222d; }
+  #nestPop td.num, #nestPop th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  #nestPop tr.sum td { color: var(--gold); font-weight: 600; background: #1a222d; }
+  #nestPop .proj-line { color: #e8f1ff; font-weight: 600; margin-bottom: 4px; }
+  #nestPop td.fml-cell { color: var(--gold); font-weight: 600; white-space: normal; word-break: break-all; }
+  #drillPop .scroll::-webkit-scrollbar { width: 8px; }
+  #drillPop .scroll::-webkit-scrollbar-thumb { background: #3a4454; border-radius: 4px; }
+  #drillHead { padding-right: 8px; }  /* 抵消滚动区 8px 滚动条宽度，保证两表列对齐 */
+  #drillPop table.fml { table-layout: fixed; }
+  #drillPop .fml td { padding: 3px 8px; white-space: normal; word-break: break-all; }
+  /* 顶部同比汇总：独立四卡片，不走 table.fml 固定布局，避免标签被挤成竖排 */
+  #drillPop .pair-summary { display: flex; gap: 8px; margin: 8px 0 10px; }
+  #drillPop .pair-summary .ps-item { flex: 1 1 0; min-width: 0; background: #1a222d;
+                                     border: 1px solid #26303d; border-radius: 4px; padding: 6px 8px; }
+  #drillPop .pair-summary .ps-label { color: #9fb3cc; font-size: 11px; white-space: nowrap; margin-bottom: 4px; }
+  #drillPop .pair-summary .ps-value { font-size: 13px; font-weight: 600; text-align: right;
+                                      white-space: nowrap; font-variant-numeric: tabular-nums; color: #cde2ff; }
+  #drillPop .pair-summary .up { color: #ff6b6b; }
+  #drillPop .pair-summary .down { color: #4ade80; }
+  #drillPop .pair-summary .flat { color: var(--text); }
+  #repTable tbody td { padding: 5px 9px; border-bottom: 1px solid #21262d; border-right: 1px solid #21262d;
+                       white-space: nowrap; text-align: center; color: var(--text); }
+  #repTable td.dim { text-align: left; color: var(--muted); }
+  #repTable td.biz-zz { color: #7fb3ff; font-weight: 600; }
+  #repTable td.biz-zq { color: var(--gold); font-weight: 600; }
+  #repTable tr.grp-total td { background: #1c2430; font-weight: 600; color: #cde2ff; }
+  /* 异常数据行（2026-12-03 用户确定）：住宅/政企+配置区域内但状态/时间未匹配的行，琥珀色区分 */
+  #repTable tr.rep-unmatched td { background: #33270f; color: #ffe9b8; }
+  #repTable tr.rep-unmatched td.freeze { background: #33270f; }
+  #repTable tr.rep-unmatched td.num .up { color: #ffc2c2; }
+  #repTable tr.rep-unmatched td.num .down { color: #a8f0c4; }
+  /* 总合计行吸附在两级表头下方（top 由 JS 按实际表头高度设置），每列居中 */
+  #repTable tr.rep-total td { position: sticky; top: 68px; background: #26200f; color: var(--gold);
+                              font-weight: 600; padding: 9px; text-align: center; white-space: nowrap;
+                              border-bottom: 2px solid var(--gold); z-index: 2; }
+  #repTable td.ph { color: #55606e; }
+  #repTable td.num { color: var(--text); font-variant-numeric: tabular-nums; }
+  td.num .up { color: #ff6b6b; font-weight: 600; }    /* 同比>0 标红（通用：repTable 与各 ana-table 同比列共用） */
+  td.num .down { color: #4ade80; font-weight: 600; }  /* 同比<0 标绿 */
+  td.num .flat { color: var(--text); }
+  /* 左侧维度列冻结（业态/项目状态/时间条件/区域公司），left 偏移由 JS 按 offsetLeft 设置 */
+  #repTable td.freeze { background: var(--panel); }
+  #repTable thead th.freeze, #repTable tr.rep-total td.freeze { background: var(--panel2); }
+  #repTable tr.rep-total td.freeze { background: #26200f; }  /* 合计行保留金色底 */
+  #repTable .freeze { border-right: 1px solid #000; }
+  /* 利润分析（住宅+政企上下两表）：行=区域公司，列=指标×(去年/今年)，两级表头 sticky */
+  #analysisView .ana-title { font-size: 13px; font-weight: 600; color: #cde2ff; margin: 14px 0 8px; }
+  #analysisView .tablebox { max-height: 42vh; }
+  .ana-table { font-size: 12px; min-width: 1500px; border-collapse: separate; border-spacing: 0; }
+  .ana-table thead th { position: sticky; background: var(--panel2); color: var(--muted); font-weight: 600;
+                       padding: 7px 9px; text-align: center; white-space: nowrap;
+                       border-bottom: 1px solid #000; border-right: 1px solid #000; z-index: 2; }
+  .ana-table thead tr:first-child th { top: 0; color: #cde2ff; }
+  .ana-table thead tr:nth-child(2) th { top: 34px; color: #9fb4cc; }
+  .ana-table thead tr:nth-child(3) th { top: 68px; }  /* 口径行兜底，实际 top 由 fixAnaHead 按实测高度重设 */
+  .ana-table tbody td { padding: 5px 9px; border-bottom: 1px solid #21262d; border-right: 1px solid #21262d;
+                       white-space: nowrap; text-align: center; color: var(--text); font-variant-numeric: tabular-nums; }
+  .ana-table tbody td:first-child { text-align: left; color: #cde2ff; font-weight: 600; }
+  .ana-table tbody td.ph { color: #55606e; }
+  .ana-table tr.grp-total td { background: #1c2430; font-weight: 600; color: var(--gold); }
+  /* 专业公司利润分析（2026-12-04 X/Y 对换后仅 3-4 列）：收窄表宽、加大行距列距 */
+  #acTable { min-width: 0; width: 100%; max-width: 1000px; }
+  #acTable thead th { padding: 10px 16px; font-size: 13px; }
+  #acTable thead th:first-child { min-width: 150px; text-align: left; }
+  #acTable tbody td { padding: 10px 16px; font-size: 13px; }
+  #acTable tbody td:first-child { min-width: 150px; }
+  /* 合计行放表头上方（2026-11-30 用户确定，与据项目状态分析 rep-total 同款）：sticky 吸附在两级表头之下 */
+  .ana-table tr.ana-total td { position: sticky; top: 68px; background: #26200f; color: var(--gold);
+                              font-weight: 600; padding: 7px 9px; text-align: center; white-space: nowrap;
+                              font-variant-numeric: tabular-nums;
+                              border-bottom: 2px solid var(--gold); border-right: 1px solid #000; z-index: 3; }
+  .ana-table tr.ana-total td.ph { color: #55606e; }
+  .ana-table tr.ana-total td.freeze { background: #26200f; }  /* 合计行首格冻结保留金色底 */
+  /* 专业公司利润分析：子项行弱化显示（挂顶级指标之下） */
+  .ana-table tr.grp-sub td { border-top-style: dotted; }
+  /* 切换数据月份的全局加载遮罩（2026-11-26 用户要求：切换要有感知） */
+  #loadingMask { position: fixed; inset: 0; background: rgba(8, 11, 16, .55);
+    display: none; z-index: 999; align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px; }
+  #loadingMask .spinner { width: 38px; height: 38px;
+    border: 3px solid #2a3240; border-top-color: var(--accent);
+    border-radius: 50%; animation: lmask-spin .8s linear infinite; }
+  #loadingMask .ltext { color: var(--text); font-size: 13px; letter-spacing: 3px; }
+  @keyframes lmask-spin { to { transform: rotate(360deg); } }
+  /* 系统设置：行内编辑输入框（列宽收紧，整页一屏不横滚） */
+  #setTable { min-width: 0 !important; width: 100%; max-width: 720px; }
+  #setTable thead th, #setTable tbody td { padding: 4px 8px; }
+  #setTable tbody input[type=text], #setTable tbody input[type=number] {
+    background: #141a23; color: var(--text); border: 1px solid #30363d; border-radius: 4px;
+    padding: 3px 7px; font-size: 12px; width: 260px; outline: none; }
+  #setTable tbody input[type=number] { width: 60px; }
+  #setTable tbody input[type=checkbox] { transform: scale(1.15); cursor: pointer; }
+  #setTable tbody input:focus { border-color: var(--accent); }
+  #setTable tbody td { white-space: nowrap; }
+  .mini-btn { background: #30363d; color: var(--text); border: none; border-radius: 4px;
+              padding: 3px 10px; cursor: pointer; font-size: 12px; }
+  .mini-btn:hover { background: #3d444d; }
+  .mini-btn.del:hover { background: #7a2e2e; }
+  /* 首列冻结：sticky left + 不透明底（rowspan 表头在 Chromium 下由 JS transform 补足） */
+  .ana-table .freeze { border-right: 1px solid #000; }
+  .ana-table tbody td.freeze { background: var(--panel); }
+  .ana-table thead th.freeze { background: var(--panel2); }
+  /* 项目同比分析·重点项目（成本汇总涨且营收降，或 半收付净利润同比额下降）：暗红底色整行标记 */
+  .pa-key-tip { margin: 8px 0; padding: 9px 12px; border-left: 3px solid #b44555; border-radius: 4px;
+    background: rgba(110, 35, 48, .28); color: #f0c9cd; font-size: 12.5px; line-height: 1.7; }
+  .pa-key-tip b { color: #ff9aa6; }
+  #paTable tbody tr.pa-key td { background: #6e2330; color: #ffe2e2; }
+  #paTable tbody tr.pa-key td.freeze { background: #6e2330; }
+  #paTable tbody tr.pa-key td.num .up { color: #ffc2c2; }
+  #paTable tbody tr.pa-key td.num .down { color: #a8f0c4; }
+  #paTable tbody tr.pa-key td.ph { color: #d3b4b8; }
+  .ana-table tr.grp-total td.freeze { background: #1c2430; }
+  /* 首页看板（2026-11-27 新增，2026-11-27 二次视觉升级：BI 质感） */
+  .dash-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 14px; margin-bottom: 6px; }
+  .dash-card { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 12px;
+               padding: 16px 18px 13px; background: var(--panel); }
+  .dash-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+               background: linear-gradient(90deg, var(--ac), transparent 70%); opacity: .85; }
+  .dash-card .k { color: var(--muted); font-size: 12px; letter-spacing: .5px; display: flex;
+               align-items: baseline; gap: 7px; flex-wrap: wrap; }
+  .dash-card .k .sub { color: #6b7a8f; font-size: 11px; }
+  .dash-card .v { margin-top: 10px; font-size: 26px; font-weight: 700; letter-spacing: .5px;
+               font-variant-numeric: tabular-nums; color: var(--text); }
+  .dash-card .v small { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 3px; }
+  .dash-card .d { margin-top: 7px; font-size: 12px; color: var(--muted); }
+  .dash-card .d.d-good { color: #58d68d; }
+  .dash-card .d.d-bad { color: #ff8a8a; }
+  .dash-sec { margin: 18px 2px 10px; font-size: 15px; font-weight: 600; display: flex;
+               align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  .dash-sec::before { content: ""; align-self: center; width: 4px; height: 15px; border-radius: 2px;
+               background: linear-gradient(180deg, #4ea1ff, #ffb020); }
+  .dash-sec .t { white-space: nowrap; }
+  .dash-sec .unit { font-size: 11.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+  .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; }
+  @media (max-width: 1200px) { .dash-grid { grid-template-columns: 1fr; } }
+  .chartbox { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+               padding: 12px 12px 6px; transition: border-color .15s; }
+  .chartbox:hover { border-color: #35465f; }
+  .chartbox svg { width: 100%; height: auto; display: block; }
+  .chartbox rect.bar { transition: opacity .15s; }
+  .chartbox rect.bar:hover { opacity: .8; }
+  .chartbox text.lab { font-size: 10.5px; fill: #aebbcf; paint-order: stroke; stroke: #10161f;
+               stroke-width: 3px; }
+  .legend { display: flex; gap: 18px; justify-content: flex-end; margin: 2px 10px 6px 0;
+               font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+  /* 窄窗口布局适配（仅样式，不影响任何取数逻辑） */
+  @media (max-width: 1100px) {
+    header { flex-direction: column; align-items: flex-start; }
+    h1 { white-space: nowrap; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand-row">
+    <div class="brand"><span class="dot">◈</span> <span class="brand-text">利润分析</span></div>
+    <button class="collapse-btn" id="collapseBtn" title="收起侧边栏">«</button>
+  </div>
+  <div class="nav-group" id="grpDash">
+    <div class="nav-title" id="navDash" onclick="showDash()"><span class="nav-icon">◈</span><span class="title">首页看板</span></div>
+  </div>
+  <div class="nav-group collapsed" id="grpBase">
+    <div class="nav-title" onclick="toggleGroup('grpBase')"><span class="nav-icon">▤</span><span class="title">基础数据</span> <span class="arrow">▼</span></div>
+    <div class="nav-list" id="navTables"></div>
+    <div class="nav-list">
+      <div class="nav-item" id="navQuality" onclick="showQuality()"><span>异常项目数据核查</span><small id="qualityCount"></small></div>
+    </div>
+  </div>
+  <div class="nav-group collapsed" id="grpReport">
+    <div class="nav-title" onclick="toggleGroup('grpReport')"><span class="nav-icon">▧</span><span class="title">分析报表查看</span> <span class="arrow">▼</span></div>
+    <div class="nav-list">
+      <div class="nav-item" id="navStatus" onclick="showReport()"><span>据项目状态分析</span></div>
+      <div class="nav-item" id="navProfit" onclick="showProfitAnalysis()"><span>区域公司利润分析</span></div>
+      <div class="nav-item" id="navProjectAnalysis" onclick="showProjectAnalysis()"><span>住宅/政企项目同比分析</span></div>
+      <div class="nav-item" id="navAc" onclick="showAc()"><span>专业公司利润分析</span></div>
+    </div>
+  </div>
+  <div class="nav-group collapsed" id="grpSettings">
+    <div class="nav-title" onclick="toggleGroup('grpSettings')"><span class="nav-icon">⚙</span><span class="title">系统设置</span> <span class="arrow">▼</span></div>
+    <div class="nav-list">
+      <div class="nav-item" id="navAcSector" onclick="showAcRule('sector')"><span>AC表公司定位</span></div>
+      <div class="nav-item" id="navAcMetric" onclick="showAcRule('metric')"><span>AC表指标定位</span></div>
+      <div class="nav-item" id="navRegionCfg" onclick="showAcRule('region')"><span>区域公司配置</span></div>
+      <div class="nav-item" id="navLegalCfg" onclick="showAcRule('legal')"><span>法人过滤配置</span></div>
+    </div>
+  </div>
+</aside>
+<main>
+<header>
+  <div>
+    <h1 id="pageTitle"><span class="dot">◈</span> 基础数据查询</h1>
+    <div class="sub">数据源：ai database search（MySQL） · 处理月快照 · <span id="now"></span></div>
+  </div>
+  <div class="month-switch">
+    <label for="monthSel">数据月份</label>
+    <select id="monthSel" onchange="onMonthChange(this.value)"></select>
+    <button class="btn" id="dlBtn" title="下载数据源表/标准数据" onclick="toggleDlPanel()">下载数据源表/标准数据</button>
+  </div>
+  <div id="dlPanel" style="display:none"></div>
+</header>
+<div class="wrap" id="dashView" style="display:none">
+  <div class="rep-note" id="dashNote">
+    首页看板 · 口径与「据项目状态分析」一致：营收=营业收入；成本=人力成本（业务外包+项目自有人力）+工程成本+能耗成本净额（能耗成本−能源服务收入）；折让=折让金额（库内负数）。数据来源：权责收支·当年表，按处理月快照；图上悬停可看数值。
+  </div>
+  <div class="dash-cards" id="dashCards"></div>
+  <div class="dash-grid">
+    <div>
+      <div class="dash-sec"><span class="t">区域公司营收 / 成本对比</span><span class="unit">当前数据月份 · 万元</span></div>
+      <div class="chartbox" id="dashRegionChart"></div>
+    </div>
+    <div>
+      <div class="dash-sec"><span class="t">收入 / 成本 / 折让趋势</span><span class="unit">全部数据月份 · 万元</span></div>
+      <div class="chartbox" id="dashTrendChart"></div>
+    </div>
+  </div>
+</div>
+<div class="wrap" id="baseView">
+  <div class="toolbar">
+    <input type="text" id="q" placeholder="搜索：编码 / 项目名称 / 法人 / 区域…（回车查询）">
+    <div id="filters"></div>
+    <select id="legalMode" onchange="doQuery(1)">
+      <option value="exclude" selected>排除过滤法人（默认）</option>
+      <option value="only">仅看被过滤法人</option>
+      <option value="all">不过滤（看全部）</option>
+    </select>
+    <button class="btn" onclick="doQuery(1)">查询</button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="tablebox">
+    <table>
+      <thead id="thead"></thead>
+      <tbody id="tbody"></tbody>
+      <tfoot id="tfoot"></tfoot>
+    </table>
+  </div>
+
+  <div class="pager">
+    <button id="prev" onclick="doQuery(state.page-1)">‹ 上一页</button>
+    <span class="info">第 <b id="pg"></b> 页 / 共 <b id="pgtotal"></b> 页 · <b id="total"></b> 行</span>
+    <button id="next" onclick="doQuery(state.page+1)">下一页 ›</button>
+    <span class="excluded-tag" id="excluded"></span>
+  </div>
+</div>
+
+<div class="wrap" id="reportView" style="display:none">
+  <div class="rep-note">
+    据项目状态分析 · 行 = 业态 × 项目状态 × 进场/撤场时间窗 × 区域；时间窗随处理年份滚动（今年 <b id="repYear"></b>，窗口 <b id="repWin"></b>）。
+    各指标取数口径见表头第三行彩色徽章标注（悬停看完整说明），点击任意数字格可穿透查看明细。
+  </div>
+  <div class="rep-filterbar" id="repFilterBar"></div>
+  <div class="tablebox">
+    <table id="repTable">
+      <thead id="repThead"></thead>
+      <tbody id="repTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="wrap" id="analysisView" style="display:none">
+  <div class="rep-note" id="anaNote"></div>
+  <div class="rep-filterbar" id="anaFilterBar"></div>
+  <div class="ana-title">住宅利润分析</div>
+  <div class="tablebox">
+    <table class="ana-table" id="anaResTable">
+      <thead id="anaResThead"></thead>
+      <tbody id="anaResTbody"></tbody>
+    </table>
+  </div>
+  <div class="ana-title">政企利润分析</div>
+  <div class="tablebox">
+    <table class="ana-table" id="anaGovTable">
+      <thead id="anaGovThead"></thead>
+      <tbody id="anaGovTbody"></tbody>
+    </table>
+  </div>
+  <div class="ana-title">区域公司数据</div>
+  <div class="rep-note" id="regionCoNote" style="margin-top:-4px"></div>
+  <div class="tablebox">
+    <table class="ana-table" id="regionCoTable">
+      <thead id="regionCoThead"></thead>
+      <tbody id="regionCoTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="wrap" id="paView" style="display:none">
+  <div class="rep-note" id="paNote"></div>
+  <div class="rep-filterbar" id="paControls"></div>
+  <!-- 重点项目常驻提醒（2026-12-01 用户确定）：判定口径 + 算法完整写在页面上 -->
+  <div class="pa-key-tip">
+    <div><b>重点项目（暗红底色行）</b>：满足筛选条「重点条件」中<b>所选条件的任一条</b>（并集）即重点项目，默认两条全选——① 成本汇总同比上涨（今年 &gt; 去年）且营业收入同比下降（今年 &lt; 去年）；② 半收付净利润同比额下降（同比额 &lt; 0）；全部取消勾选则无重点项目。</div>
+    <div>成本汇总 = 人力成本 + 工程成本 + 能耗成本净额（人力成本 = 业务外包成本 + 项目自有人力；能耗成本净额 = 能耗成本 − 能源服务收入），不含管理费用与折让；</div>
+    <div>半收付净利润同比额 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）；其中 当年调整账期后 = 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231，去年调整账期后 = 半收付净利润·去年 + 截至去年1月至目标月 − 前年·截至前年1231；</div>
+    <div>未达账期取欠费明细「大业主未到账期金额」（业权属性=单一业权），缺失视为 0；同比额由服务端按项目算好下发；</div>
+    <div>金额取权责收支表同一项目的当年/去年快照，按元比较、页面以万元展示；</div>
+    <div>可用上方「重点条件」勾选判定条件（并集），再用「重点项目」下拉只看或排除这些项目。</div>
+  </div>
+  <div class="tablebox">
+    <table class="ana-table" id="paTable">
+      <thead id="paThead"></thead>
+      <tbody id="paTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="wrap" id="acView" style="display:none">
+  <div class="rep-note" id="acNote"></div>
+  <div class="rep-filterbar" id="acFilterBar"></div>
+  <div class="tablebox">
+    <table class="ana-table" id="acTable">
+      <thead id="acThead"></thead>
+      <tbody id="acTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="wrap" id="settingsView" style="display:none">
+  <div class="rep-note" id="setNote"></div>
+  <div class="rep-filterbar" id="setBtnBar"></div>
+  <div class="tablebox" style="max-height:70vh">
+    <table class="ana-table" id="setTable">
+      <thead id="setThead"></thead>
+      <tbody id="setTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="wrap" id="qualityView" style="display:none">
+  <div class="rep-note">
+    异常项目数据核查 · 台账最新快照中「日期与项目状态不匹配」的异常项目（2026-11-26 规则）：<b>已撤场</b>缺撤场时间、<b>已进场/待撤场</b>缺进场时间。未进场无时间是正常状态。
+  </div>
+  <div class="rep-note" id="qualityStats" style="border-color:#7a2e2e"></div>
+  <div class="tablebox" style="max-height:76vh">
+    <table>
+      <thead id="qThead"></thead>
+      <tbody id="qTbody"></tbody>
+    </table>
+  </div>
+</div>
+</main>
+<div class="toast" id="toast"></div>
+<div class="tip" id="tip"></div>
+
+<script>
+const state = { table: "ledger", page: 1, size: 15, month: null, filterSel: {},
+                options: {}, columns: [], moneyKeys: [], sums: {}, monthsByTable: {},
+                repSel: { biz: [], status: [], cond: [], region: [] },  // 据项目状态分析筛选：多选并集（2026-12-03 用户确定），首次进入自动全选，空数组=0 行
+                repSelInit: false,  // 据项目状态分析筛选是否已完成默认全选初始化
+                repOpen: "",  // 据项目状态分析筛选下拉当前展开项（业态/状态/时间条件/区域公司）
+                anaSel: { res: null, gov: null, co: null },  // 区域公司利润分析三表动态表头（2026-12-03 用户确定）：null=未初始化（默认全部列），数组=勾选的列 id
+                anaOpen: "",  // 区域公司利润分析列选择下拉当前展开项（res/gov/co）
+                repLegal: "exclude",  // 报表法人过滤：exclude=过滤（默认）/ all=不过滤（2026-11-26）
+                repUn: true,  // 据项目状态分析：勾选后表末「异常数据」行计入总合计（组小计不含，2026-12-03 用户确定默认勾选）
+                repDims: null, repData: null,
+                regionCfg: null,  // 系统设置·区域公司配置（区域公司利润分析行名单/行序来源，2026-11-27）
+                paData: null,  // 项目分析数据（/api/project_analysis）
+                paSel: { dims: null, main: null, dir: "all", sort: null, region: null, attr: "", status: "", key: "", keyConds: ["cost_rev", "bsf_yoy"], q: "", legal: true, open: "" } };
+                // main=主维度（同比上涨/下降判定与默认排序依据，null=跟随第一个勾选维度）；
+                // sort={dim,col:"cur"|"prev"|"diff"|"yoy",asc} 表头点击排序（null=按 dir 默认排序）；
+                // key=重点项目筛选：""全部 / "key"仅重点 / "other"排除重点；
+                // keyConds=重点项目判定条件（多选并集，2026-12-03 用户确定）：cost_rev=成本汇总涨且营收降、bsf_yoy=半收付净利润同比额降；空集=无重点项目
+                // region 三态：null=未初始化（首次加载默认全选），[]=全不勾→0 行
+// 项目分析默认勾选维度（2026-11-28）：营收 / 考核净利润 / 回款现金(不含税) / 半收付净利润
+const PA_DEFAULT_DIMS = ["revenue", "assess_net_profit", "cash_income_excl_tax", "bsf_net_profit"];
+const fmtMonth = m => m ? `${m.slice(0, 4)}-${m.slice(4)}` : "";
+const COL_LABELS = {
+  period_month: "月份", region: "区域", lixiang_code: "立项编码", project_name: "项目名称",
+  assess_project: "考核项目", legal_company: "法人公司", legal_company_name: "法人公司",
+  legal_entity: "法人名称", assess_attr: "考核属性", ownership_attr: "业权属性",
+  service_mode: "获取方式/服务权属", year_label: "年度", big_owner_type: "大业主分类",
+  related_party_type: "关联方分类", project_status: "项目状态", entry_date: "进场时间",
+  exit_date: "撤场时间", service_team: "服务条线",
+  discount_amount: "折让金额", revenue: "营业收入", monthly_parking_income: "月租停车收入",
+  temp_parking_income: "临停收入", energy_service_income: "能源服务收入",
+  outsourcing_cost: "业务外包成本", own_labor_cost: "项目自有人力", engineering_cost: "工程费用",
+  energy_cost: "能耗成本", management_expense: "管理费用", assess_net_profit: "考核净利润(未含管理费)",
+  energy_minus_service: "能耗-能源服务", cash_income_excl_tax: "回收现金(不含税)",
+  cash_income_incl_tax: "回收现金(含税)", owner_subtotal: "小业主欠费小计",
+  big_owner_subtotal: "大业主欠费小计", assess_debt_total: "考核欠费合计",
+  unreached_amount: "大业主未到账期金额"
+};
+const FILTER_LABELS = { period_month: "月份", region: "区域", assess_attr: "考核属性",
+  ownership_attr: "业权属性", project_status: "项目状态", service_team: "服务条线",
+  year_label: "年度", big_owner_type: "大业主分类", related_party_type: "关联方分类" };
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// 月份缩短显示: 202610 -> 2610（去掉世纪位，不带分隔符）
+const shortMonth = v => /^\d{6}$/.test(String(v)) ? String(v).slice(2) : v;
+// 每个字段必须生成一个 <td>，空值也要占位，否则该行整体左移导致列错位
+const fmtMoney = v => {
+  if (v === null || v === undefined || v === "") return `<td class="num"></td>`;
+  const n = Number(v);
+  if (isNaN(n)) return `<td class="txt" data-full="${esc(v)}">${esc(v)}</td>`;
+  const cls = n > 0 ? "pos" : n < 0 ? "neg" : "";
+  return `<td class="num ${cls}">${n.toLocaleString("zh-CN", {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>`; };
+
+function toast(msg) { const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block"; setTimeout(() => t.style.display = "none", 4000); }
+
+// 通用悬浮窗定位
+let tipEl = null;
+function moveTip(e) {
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 12;
+  if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > window.innerHeight - 8) y = e.clientY - h - 12;
+  tipEl.style.left = x + "px"; tipEl.style.top = y + "px";
+}
+function showTipOn(el, text) {
+  el.addEventListener("mouseenter", () => {
+    tipEl.textContent = text; tipEl.style.display = "block";
+  });
+  el.addEventListener("mousemove", moveTip);
+  el.addEventListener("mouseleave", () => { tipEl.style.display = "none"; });
+}
+// 收缩态下侧边图标悬浮显示全称
+function bindNavTips() {
+  document.querySelectorAll("aside .nav-item").forEach(el => {
+    const text = el.dataset.full || el.querySelector("span")?.textContent || "";
+    el.addEventListener("mouseenter", () => {
+      if (!document.body.classList.contains("collapsed")) return;
+      tipEl.textContent = text; tipEl.style.display = "block";
+    });
+    el.addEventListener("mousemove", e => {
+      if (document.body.classList.contains("collapsed")) moveTip(e);
+    });
+    el.addEventListener("mouseleave", () => { tipEl.style.display = "none"; });
+  });
+}
+
+// 超宽文本截断 + 悬浮窗展示全称
+function bindTips(scope) {
+  scope.querySelectorAll("td.txt").forEach(td => {
+    if (td.scrollWidth > td.clientWidth + 2) td.classList.add("clip"); else return;
+    td.addEventListener("mouseenter", () => {
+      tipEl.textContent = td.dataset.full;
+      tipEl.style.display = "block";
+    });
+    td.addEventListener("mousemove", moveTip);
+    td.addEventListener("mouseleave", () => { tipEl.style.display = "none"; });
+  });
+}
+
+function setCollapsed(v) {
+  document.body.classList.toggle("collapsed", v);
+  const b = document.getElementById("collapseBtn");
+  b.textContent = v ? "»" : "«";
+  b.title = v ? "展开侧边栏" : "收起侧边栏";
+}
+
+function toggleGroup(id) {
+  // 收缩态下点击分组图标 = 展开侧边栏（不再折叠出空条）
+  if (document.body.classList.contains("collapsed")) { setCollapsed(false); return; }
+  document.getElementById(id).classList.toggle("collapsed");
+}
+
+/* ══ 据项目状态分析（模板骨架，取数规则待逐项定义） ══ */
+const REP_REGIONS = ["重庆", "华中", "渝西", "东部", "云贵", "四川", "华北"];
+// 两级表头定义：pair=去年/今年双列；sub=自定义子列；single=单列（ rowspan=2 ）
+// 统一结构：一级标签 + 子列数组（单列指标子列为空串占位），两行列数严格一致，不再用 rowspan 混排
+const REP_HEADERS = [
+  { label: "营业收入", subs: ["去年", "今年"] },
+  { label: "营业成本合计", subs: ["去年", "今年"] },
+  { label: "其中：业务外包成本", subs: ["去年", "今年"] },
+  { label: "其中：项目自有人力", subs: ["去年", "今年"] },
+  { label: "其中：人力成本", subs: ["去年", "今年"] },
+  { label: "工程成本", subs: ["去年", "今年"] },
+  { label: "其中：能源服务收入", subs: ["去年", "今年"] },
+  { label: "其中：能耗成本", subs: ["去年", "今年"] },
+  { label: "能耗成本净额", subs: ["去年", "今年"] },
+  { label: "管报净利润", subs: ["去年", "今年"] },
+  { label: "累计回收现金收入（含税）", subs: ["去年", "今年"] },
+  { label: "半收付净利润（调整账期前）", subs: ["去年", "今年"] },
+  { label: "当年的未达账期调整金额", subs: ["截至去年1231", "截至当年未达账期"] },
+  { label: "前年的未达账期调整金额", subs: ["截至前年1231"] },
+  { label: "截至去年1月至目标月的未达账期", subs: [""], wrap: true },
+  { label: "去年半收付净利润（调整账期后）", subs: [""], wrap: true },
+  { label: "当年半收付净利润（调整账期后）", subs: [""], wrap: true },
+  { label: "半收付净利润同比额", subs: [""], wrap: true },
+  { label: "成本汇总", subs: ["去年", "今年", "成本同比数"] },
+  { label: "去年折让金额", subs: [""] },
+  { label: "今年折让金额", subs: [""] },
+  { label: "折让同比", subs: [""] },
+];
+const PH = "<td class='ph'>—</td>";  // 占位单元格（取数规则待定义）
+const wan = v => (v / 10000).toFixed(2);  // 万元 2 位小数（首页看板等非报表路由沿用）
+// 万元 整数千分位·四舍五入（2026-12-04 用户确定：分析报表查看下 4 个路由的金额统一用此格式；百分比保留 2 位）
+const wan0 = v => { const n = v / 10000; return (n < 0 ? "-" : "") + Math.round(Math.abs(n)).toLocaleString("en-US"); };
+// Excel 导出专用（2026-12-01 用户确定）：同比率用正负值，不用 ↑↓ 符号；仅作用于导出字符串，页面显示不变
+const xlsSigned = html => String(html).replace(/↑(?=\d)/g, "+").replace(/↓(?=\d)/g, "-");
+// 去年/今年双列指标额外增加「同比值(今年−去年万元差额)」「百分点((今年−去年)/|去年|×100)」两个子列（2026-11-30 用户确定）
+const REP_PAIR = i => {
+  const s = REP_HEADERS[i]?.subs || [];
+  return s.length === 2 && s[0] === "去年" && s[1] === "今年";
+};
+const repSubs = i => REP_PAIR(i) ? REP_HEADERS[i].subs.concat(["同比值", "百分点"]) : REP_HEADERS[i].subs;
+const repPairMetric = m => REP_DATA_COLS.some((it, i) => it && it.m === m && REP_PAIR(i));
+const repNum = v => v != null && !(typeof v === "number" && !isFinite(v));
+// 同比统一口径：差额=今年−去年（万元），百分点=(今年−去年)/|去年|×100；去年为 0 时百分点不可计算
+const repYoy = (o, m) => {
+  const p = o?.[`${m}_prev`], q = o?.[`${m}_cur`];
+  if (!repNum(p) || !repNum(q)) return null;
+  const diff = q - p;
+  return { p, q, diff, pct: p === 0 ? null : diff / Math.abs(p) * 100 };
+};
+const repTone = v => v == null || Math.abs(v) < 0.005 ? "flat" : v > 0 ? "up" : "down";
+const repDiffText = y => Math.abs(y.diff) < 0.005 ? "0" : wan0(y.diff);
+const repPctText = y => {
+  if (y.pct == null) return null;
+  if (Math.abs(y.pct) < 0.005) return "0.00%";
+  return (y.pct > 0 ? "↑" : "↓") + Math.abs(y.pct).toFixed(2) + "%";
+};
+// 同比两列无 data-m/data-s，不进入点击穿透事件委托
+const repDiffCell = y => y ? `<td class="num"><span class="${repTone(y.diff)}">${repDiffText(y)}</span></td>` : PH;
+const repPctCell = y => y && y.pct != null ? `<td class="num"><span class="${repTone(y.pct)}">${repPctText(y)}</span></td>` : PH;
+const repYoyColor = v => v == null || Math.abs(v) < 0.005 ? "#000" : v > 0 ? "#ff6b6b" : "#4ade80";
+const repDiffExcel = y => y ? `<td style="mso-number-format:'#,##0';color:${repYoyColor(y.diff)}">${repDiffText(y)}</td>` : "<td></td>";
+const repPctExcel = y => y && y.pct != null
+  ? xlsSigned(`<td><span style="color:${repYoyColor(y.pct)};font-weight:600">${repPctText(y)}</span></td>`) : "<td></td>";
+// 指标取数配置：与 REP_HEADERS 严格一一对应（22 项），null=该指标规则待定义（整项占位）。
+// 绝不压缩跳过未定义项，否则后续指标会整体前移导致串列（2026-11-26 修复）。
+// m=数据键前缀，subs=子列键（缺省去年/今年双列），其长度必须等于对应表头子列数。
+const REP_DATA_COLS = [
+  { m: "revenue" },                                   // 1 营业收入
+  { m: "operating_cost" },                            // 2 营业成本合计（权责表「营业成本」/「营业成本合计」列求和，2026-11-30 新增）
+  { m: "outsourcing_cost" },                          // 3 其中：业务外包成本
+  { m: "own_labor_cost" },                            // 4 其中：项目自有人力
+  { m: "labor_cost" },                                // 5 人力成本(派生=外包+自有人力)
+  { m: "engineering_cost" },                          // 6 工程成本
+  { m: "energy_service_income" },                     // 7 其中：能源服务收入
+  { m: "energy_cost" },                               // 8 其中：能耗成本
+  { m: "energy_minus_service" },                      // 9 能耗成本净额(派生=能耗成本-能源服务收入)
+  { m: "assess_net_profit" },                         // 10 管报净利润(权责·考核净利润未含管理费)
+  { m: "cash_income_incl_tax" },                      // 11 累计回收现金收入(含税)←半收付
+  { m: "bsf_net_profit" },                            // 12 半收付净利润(调整账期前)←半收付
+  { m: "unreached_cur", subs: ["y1231", "cur"] },     // 13 当年的未达账期调整金额：截至去年1231←欠费·去年表 / 截至当年未达账期←欠费·今年表
+  { m: "unreached_before", subs: ["y1231"] },         // 14 前年的未达账期调整金额：截至前年1231←欠费·前年表
+  { m: "unreached_target", subs: ["y1231"] },         // 15 截至去年1月至目标月的未达账期←欠费·目标月表(单一业权←台账回填)
+  { m: "bsf_net_profit_adj", subs: ["v"] },           // 16 去年半收付净利润（调整账期后）= 半收付净利润·去年 + 目标月未达账期 − 前年未达账期(派生)
+  { m: "bsf_net_profit_cur_adj", subs: ["v"] },       // 17 当年半收付净利润（调整账期后）= 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231(派生)
+  { m: "bsf_net_profit_yoy_amt", subs: ["v"] },       // 18 半收付净利润同比额 = 当年调整后 − 去年调整后(派生，2026-12-02 用户确定)
+  { m: "cost_total", subs: ["prev", "cur", "yoy"], pct: ["yoy"] },  // 19 成本汇总
+  { m: "discount", subs: ["prev"] },                  // 20 去年折让金额 ←权责·去年表 discount_amount
+  { m: "discount", subs: ["cur"] },                   // 21 今年折让金额 ←权责·今年表 discount_amount
+  { m: "discount", subs: ["yoy"], pct: ["yoy"] },     // 22 折让同比 = |今年|−|去年|（万元差值），>0 红 <0 绿（2026-11-30 用户确定，前端动态算）
+];
+// 表头第三行：每个指标列的取数口径（来源类别徽章 + 12px 说明文字，2026-11-30 用户确定改版），与 REP_DATA_COLS 一一对应
+const REP_COL_DOC = [
+  "权责表·营业收入求和",
+  "权责表·营业成本合计求和",
+  "权责表·业务外包成本求和",
+  "权责表·项目自有人力求和",
+  "派生 = 业务外包成本 + 项目自有人力（= 人力成本；去年/今年分别相加）",
+  "权责表·工程费用求和",
+  "权责表·能源服务收入求和",
+  "权责表·能耗成本求和",
+  "派生 = 能耗成本 − 能源服务收入（权责表，去年/今年分别相减）",
+  "权责表·考核净利润（未含管理费）求和",
+  "半收付表·现金收入（含税）求和",
+  "半收付表·考核净利润求和",
+  // 2026-12-03 用户确定：两个细项分别标注各自源表（对象 = 按子列分别渲染口径格）
+  { y1231: "欠费表·去年欠费明细「大业主未到账期金额」求和（业权属性=单一业权）",
+    cur: "欠费表·今年欠费明细「大业主未到账期金额」求和（业权属性=单一业权）" },
+  "欠费表·前年欠费明细「大业主未到账期金额」求和（业权属性=单一业权，截至前年1231）",
+  "欠费表·目标月欠费明细「大业主未到账期金额」求和（业权属性=单一业权，截至去年1月至目标月）",
+  "派生 = 去年半收付净利润（调整账期前） + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231",
+  "派生 = 今年半收付净利润（调整账期前） + 当年的未达账期调整金额·截至当年未达账期 − 当年的未达账期调整金额·截至去年1231",
+  "派生 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）",
+  "派生 = 人力成本 + 工程成本 + 能耗成本净额；成本同比数=(今年成本−去年成本)/|去年成本|×100（>0红 <0绿）",
+  "权责表·去年折让金额（库内负数）",
+  "权责表·今年折让金额（库内负数）",
+  "派生 = |今年折让金额| − |去年折让金额|（库内折让为负数，取绝对值后相减；万元差值，>0红 <0绿）",
+];
+// 口径文本 → 类别徽章 + 说明文字（徽章按来源表着色：权责蓝/半收付绿/欠费橙/派生紫，2026-11-30 用户确定改版）
+function docHtml(t) {
+  if (!t) return "&nbsp;";
+  const m = t.match(/^(权责表|半收付表|欠费表|欠费|派生)/);
+  if (!m) return `<span class="doc-body">${esc(t)}</span>`;
+  const cls = m[1] === "权责表" ? "doc-qz" : m[1] === "半收付表" ? "doc-bsf"
+    : (m[1] === "欠费表" || m[1] === "欠费") ? "doc-debt" : "doc-calc";
+  const chip = m[1] === "欠费" ? "欠费表" : m[1];
+  const rest = t.slice(m[1].length).replace(/^[·\s]*/, " ").replace(/^\s*=\s*/, "= ").trim();
+  return `<span class="doc-body"><span class="doc-chip ${cls}">${chip}</span>${esc(rest)}</span>`;
+}
+// 口径悬浮提示（2026-11-30 用户确定）：表头口径格/内嵌口径被截断时，悬停立即浮出完整说明
+const docTip = document.createElement("div");
+docTip.className = "doc-tip";
+document.body.appendChild(docTip);
+document.addEventListener("mouseover", e => {
+  const el = e.target.closest && e.target.closest(".doc-row th[title], .doc-inline[title]");
+  if (!el) return;
+  docTip.innerHTML = docHtml(el.getAttribute("title") || "");
+  docTip.style.display = "block";
+  const r = el.getBoundingClientRect();
+  docTip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - docTip.offsetWidth - 12)) + "px";
+  docTip.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - docTip.offsetHeight - 12)) + "px";
+});
+document.addEventListener("mouseout", e => {
+  const el = e.target.closest && e.target.closest(".doc-row th[title], .doc-inline[title]");
+  if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;  // 格内移动不熄灭
+  docTip.style.display = "none";
+});
+
+function repYear() {
+  // 年份取右上角账期选择（如 202610 -> 2026），未选时回退最新账期
+  const m = state.month || (state.monthsByTable.ledger || [])[0] || "";
+  return /^\d{6}$/.test(m) ? parseInt(m.slice(0, 4)) : new Date().getFullYear();
+}
+
+// 维度动态化：区域/业态按所选账期取台账快照实际存在的值（27 年少了某区域公司则自动消失）
+function repRegions() {
+  const d = state.repDims;
+  if (!d || !d.regions || !d.regions.length) return REP_REGIONS;
+  return REP_REGIONS.filter(r => d.regions.includes(r));
+}
+// 区域公司名单唯一来源（2026-11-27 用户确定）：系统设置·区域公司配置（启用的按 sort 序），
+// 据项目状态分析与区域公司利润分析共用；未配置时回退 repRegions（按账期实际存在的区域）
+async function loadRegionCfg() {
+  try {
+    const d = await (await fetch("/api/ac_rule_get?table=region")).json();
+    state.regionCfg = d.error ? null : (d.rows || []);
+  } catch (e) { state.regionCfg = null; }
+}
+function cfgRegions() {
+  const cfg = (state.regionCfg || []).filter(r => r.enabled);
+  return cfg.length ? cfg.map(r => r.lookup) : repRegions();
+}
+function repBizs() {
+  const d = state.repDims;
+  if (!d || !d.bizs || !d.bizs.length) return [["住宅", "zz"], ["政企", "zq"]];
+  const all = [["住宅", "zz"], ["政企", "zq"]];
+  return all.filter(([b]) => d.bizs.includes(b === "住宅" ? "住宅服务" : "政企服务"));
+}
+
+async function loadRepDims() {
+  try {
+    state.repDims = await (await fetch("/api/rep_dims?month=" + (state.month || ""))).json();
+  } catch (e) { state.repDims = null; }
+  // 失效筛选自动剔除（如 27 年账期下某区域已不存在）；多选数组语义（2026-12-03）
+  const s = state.repSel;
+  s.biz = (s.biz || []).filter(b => repBizs().some(([x]) => x === b));
+  s.region = (s.region || []).filter(rg => cfgRegions().includes(rg));
+}
+
+// 指标取数：按处理月拉全量行维度聚合值（营业收入等），失败时全部保持占位
+async function loadRepData() {
+  try {
+    state.repData = await (await fetch("/api/rep_data?month=" + (state.month || "")
+      + "&legal_mode=" + (state.repLegal || "exclude"))).json();
+  } catch (e) { state.repData = null; }
+}
+
+function repGroups(Y) {
+  // 组规则顺序与模板一致；三段窗口随 Y 滚动（Y-2 存量 / Y-1 全年 / Y 新进）；业态/区域随账期动态
+  const seg = (field) => [
+    { win: `${Y - 2}及以前`, code: "past", cond: `${field}≤${Y - 2}-12-31` },
+    { win: `${Y}年新进`, code: "cur", cond: `${field}≥${Y}-1-1` },
+    { win: `${Y - 1}全年`, code: "prev", cond: `${field}≥${Y - 1}-1-1且${field}≤${Y - 1}-12-31` },
+  ];
+  const g = [];
+  repBizs().forEach(([biz, cls]) => {
+    seg("进场时间").forEach(s => g.push({ biz, cls, status: "已进场", ...s }));
+    seg("撤场时间").forEach(s => g.push({ biz, cls, status: "已撤场", ...s }));
+    seg("进场时间").forEach(s => g.push({ biz, cls, status: "待撤场", ...s }));  // 模板原文用进场时间
+    g.push({ biz, cls, status: "未进场", win: "无时间条件", code: "none", cond: "/" });
+  });
+  return g;
+}
+
+function repHeadCells(Y, allGroups) {
+  // 维度列 rowspan=3 上下合并；横向冻结不靠 sticky（rowspan 单元格 sticky left 在 Chromium 失效），
+  // 改由 scroll 事件 + transform 反向平移同步（见 renderStatusReport 尾部）
+  // 第三行 = 每个指标列的取数口径（红色小字，2026-11-30 用户确定）
+  const DIMS = [["业态", "52px"], ["项目状态", "64px"], ["时间条件", "210px"], ["区域公司", "56px"]];
+  // 半收付净利润（调整账期后）×2 与同比额三列表头深红底白字强调（2026-12-03 用户确定）
+  const HL = new Set(["去年半收付净利润（调整账期后）", "当年半收付净利润（调整账期后）", "半收付净利润同比额"]);
+  let r1 = DIMS.map(([t, w]) => `<th rowspan="3" style="min-width:${w}">${t}</th>`).join("");
+  let r2 = "", r3 = "";
+  // 长表头折行（2026-11-30 用户确定）：REP_HEADERS 带 wrap:true 的列限宽允许换行，避免整表过宽
+  const thWrap = (h, extra = "") => h.wrap
+    ? `<th ${extra} style="width:110px;white-space:normal">${h.label}</th>`
+    : `<th ${extra}>${h.label}</th>`;
+  REP_HEADERS.forEach((h, i) => {
+    const subs = repSubs(i);  // 去年/今年指标自动扩为四子列（含同比值、百分点）
+    const doc = REP_COL_DOC[i] || "";
+    const hl = HL.has(String(h.label || "")) ? "th-hl" : "";
+    if (h.subs.length === 1 && !h.subs[0]) {
+      // 单列指标：三行合并为一个单元格，口径以徽章样式附在标签下方
+      r1 += (h.wrap
+        ? `<th rowspan="3" class="${hl}" style="width:110px;white-space:normal">${h.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`
+        : `<th rowspan="3" class="${hl}">${h.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`);
+    } else {
+      r1 += thWrap(h, `colspan="${subs.length}"`);
+      r2 += subs.map(s => `<th>${s || "&nbsp;"}</th>`).join("");
+      // 口径说明支持按子列分别渲染（对象类型，2026-12-03 用户确定）；键兼容数据键(y1231/cur)与中文子列名
+      r3 += (doc && typeof doc === "object")
+        ? subs.map((s, si) => { const dk = (REP_DATA_COLS[i].subs || [])[si]; const txt = doc[dk] != null ? doc[dk] : (doc[s] || "");
+            return `<th title="${esc(txt)}">${docHtml(txt)}</th>`; }).join("")
+        : `<th colspan="${subs.length}" title="${esc(doc)}">${docHtml(doc)}</th>`;
+    }
+  });
+  return `<tr>${r1}</tr><tr>${r2}</tr><tr class="doc-row">${r3}</tr>`;
+}
+
+// 异常数据口径（2026-12-03 用户确定）：住宅/政企项目 + 区域在「区域公司配置」名单内（7 个区域），
+// 且项目状态为空、或状态/时间匹配不上任何规定时间窗（已进场/已撤场/待撤场按进场或撤场日期取
+// Y-2及以前/Y-1全年/Y起，未进场恒匹配），该行金额未计入表中任何组合行
+const REP_UN_DOC = "异常数据 = 住宅/政企项目、位于区域公司配置名单内，但项目状态为空或状态/时间未匹配到任何时间窗（已进场/已撤场/待撤场按进场或撤场日期取「Y-2及以前 / Y-1全年 / Y年新进」；未进场恒匹配）；此类行的金额未计入上方任何组合行，勾选筛选栏「加入异常数据」后计入总合计（组小计不含）。";
+
+function renderStatusReport() {
+  const Y = repYear();
+  document.getElementById("repYear").textContent = Y;
+  document.getElementById("repWin").textContent = `${Y - 2} / ${Y - 1} / ${Y}`;
+  const allGroups = repGroups(Y);
+  const rs = state.repSel;
+  // 默认全选（2026-12-03 用户确定）：首次进入把四个筛选项全部勾上（与「全部行可见」等价，但面板内可见已勾状态）
+  if (!state.repSelInit) {
+    state.repSelInit = true;
+    rs.biz = repBizs().map(([b]) => b);
+    rs.status = ["已进场", "已撤场", "待撤场", "未进场"];
+    rs.cond = [...new Set(allGroups.map(g => g.win))];
+    rs.region = cfgRegions();
+  }
+  // 失效筛选项自动剔除（时间条件随 Y 滚动、状态固定四类、业态/区域随账期动态），多选数组语义（2026-12-03）
+  rs.biz = (rs.biz || []).filter(b => repBizs().some(([x]) => x === b));
+  rs.status = (rs.status || []).filter(v => ["已进场", "已撤场", "待撤场", "未进场"].includes(v));
+  rs.cond = (rs.cond || []).filter(v => allGroups.some(g => g.win === v));
+  rs.region = (rs.region || []).filter(v => cfgRegions().includes(v));
+  renderRepFilterBar(allGroups);
+  document.getElementById("repThead").innerHTML = repHeadCells(Y, allGroups);
+  const nCol = 4 + REP_HEADERS.reduce((s, h, i) => s + repSubs(i).length, 0);
+  // 指标取数配置 REP_DATA_COLS 已提升为模块级（与导出共用一份，避免两份配置漂移）
+  const f = state.repSel;
+  // 多选并集（2026-12-03 用户确定）：业态/项目状态/时间条件勾中任一即包含；空选集=0 行（默认全选，见上）
+  const groups = allGroups.filter(g =>
+    f.biz.includes(g.biz) && f.status.includes(g.status) && f.cond.includes(g.win));
+  const D = state.repData && state.repData.month === state.month ? state.repData.data : null;
+  // 逐表头项输出数据列：同比两列由前端按 prev/cur 生成，不写入取数配置；未定义项整项占位
+  REP_DATA_COLS.forEach((it, i) => {
+    const expected = REP_PAIR(i) ? 2 : REP_HEADERS[i].subs.length;
+    const n = it ? (it.subs || ["prev", "cur"]).length : expected;
+    if (n !== expected) console.error("[列位错位]", i + 1, REP_HEADERS[i].label, n, "≠", expected);
+  });
+  const cellsFrom = c => {
+    // 金额渲染：null/undefined/NaN 一律显示占位（该行维度在该指标无数据），绝不输出 NaN
+    // data-m/data-s/data-label 供点击穿透悬浮窗定位指标与口径（2026-11-26）
+    const money = (x, m, s, label) => (x == null || (typeof x === "number" && !isFinite(x)))
+      ? PH : `<td class="num" data-m="${m}" data-s="${s}" data-label="${label}">${wan0(x)}</td>`;
+    // 同比子列：不由服务端下发，按当前聚合对象的 prev/cur 动态计算（行/小计/合计自动正确）
+    const pctCell = (o, m, label) => {
+      const p = o?.[`${m}_prev`], q = o?.[`${m}_cur`];
+      if (p == null || q == null) return PH;
+      // 折让同比（2026-11-30 用户确定）：只展示差值 |今年|−|去年|（万元），>0 红 <0 绿
+      if (m === "discount") {
+        const diff = Math.abs(q) - Math.abs(p);
+        if (Math.abs(diff) < 0.005) return `<td class="num" data-m="${m}" data-s="yoy" data-label="${label}"><span class="flat">0.00</span></td>`;
+        const cls = diff > 0 ? "up" : "down";
+        return `<td class="num" data-m="${m}" data-s="yoy" data-label="${label}"><span class="${cls}">${wan0(diff)}</span></td>`;
+      }
+      let r = (q - p) / Math.abs(p) * 100;
+      if (p === 0) return PH;  // 去年为 0 除法不可算（Infinity/NaN），显示占位（2026-11-30 修复）
+      if (Math.abs(r) < 0.005) return `<td class="num" data-m="${m}" data-s="yoy" data-label="${label}"><span class="flat">0.00%</span></td>`;
+      const cls = r > 0 ? "up" : "down", arrow = r > 0 ? "↑" : "↓";
+      return `<td class="num" data-m="${m}" data-s="yoy" data-label="${label}"><span class="${cls}">${arrow}${Math.abs(r).toFixed(2)}%</span></td>`;
+    };
+    return REP_DATA_COLS.map((it, i) => {
+      if (!it) return PH.repeat(repSubs(i).length);
+      const base = (it.subs || ["prev", "cur"]).map(s => {
+        const v = c?.[`${it.m}_${s}`];
+        // 半收付净利润同比额（2026-12-02 用户确定）：>0 红、<0 绿，约 0 用 flat
+        if (it.m === "bsf_net_profit_yoy_amt")
+          return v == null || !isFinite(v) ? PH
+            : `<td class="num" data-m="${it.m}" data-s="${s}" data-label="${esc(REP_HEADERS[i].label)}"><span class="${repTone(v)}">${wan0(v)}</span></td>`;
+        return (it.pct && it.pct.includes(s)) ? pctCell(c, it.m, REP_HEADERS[i].label)
+          : money(v, it.m, s, REP_HEADERS[i].label);
+      }).join("");
+      if (!REP_PAIR(i)) return base;
+      const y = repYoy(c, it.m);
+      return base + repDiffCell(y) + repPctCell(y);
+    }).join("");
+  };
+  const rowCell = (g, rg) => D?.[`${g.biz}|${g.status}|${g.code}|${rg}`];
+  const acc = (o, c) => { if (c) for (const fld in c) o[fld] = (o[fld] || 0) + c[fld]; return o; };
+  // 异常数据行（2026-12-03 用户确定）：住宅/政企项目 + 区域在公司配置内，但项目状态为空或
+  // 状态/时间未匹配任何时间窗，其金额未计入任何组合行；点击整行下钻源表明细；
+  // 默认不计入总合计，勾选「加入异常数据」后并入
+  const un = D && D["__unmatched__"];
+  const hasUn = un && Object.keys(un).length > 0;
+  const unRowHtml = hasUn
+    ? `<tr class="rep-unmatched" style="cursor:pointer" onclick="repUnDrill()">` +
+      `<td title="${esc(REP_UN_DOC + "　点击查看未匹配的源表明细行")}">异常数据（${state.repData.unmatched_rows || 0} 行）</td>` +
+      `<td>—</td><td class="dim">状态/时间未匹配 · 点击下钻</td><td>—</td>` +
+      // 去掉 data-m/data-s/data-label：异常行是跨状态混合聚合，单格穿透无法按行键复现，改为整行下钻
+      cellsFrom(un).replace(/ data-(m|s|label)="[^"]*"/g, "") + `</tr>`
+    : "";
+  // 组小计/总合计 = 当前筛选范围内可见行动态累加（跟随筛选，2026-11-26 确定）
+  const tot = {};
+  let html = "";
+  groups.forEach(g => {
+    const sub = {};
+    cfgRegions().filter(rg => f.region.includes(rg)).forEach(rg => {
+      acc(sub, rowCell(g, rg));
+      acc(tot, rowCell(g, rg));
+      html += `<tr data-key="${g.biz}|${g.status}|${g.code}|${rg}"><td class="biz-${g.cls}">${g.biz}</td><td>${g.status}</td><td class="dim">${g.cond}</td><td>${rg}</td>` +
+        cellsFrom(rowCell(g, rg)) + `</tr>`;
+    });
+    html += `<tr class="grp-total"><td></td><td></td><td class="dim">本组小计</td><td>合计</td>` +
+      cellsFrom(sub) + `</tr>`;
+  });
+  html = unRowHtml + html;  // 异常行放合计行正下方（表体首行，2026-12-03 用户确定）
+  if (state.repUn && hasUn) acc(tot, un);
+  document.getElementById("repTbody").innerHTML = html;
+  state.repTot = tot;  // 缓存当前筛选的总合计（供「合计导出」用，2026-11-26）
+  // 总合计行放进表头（第三行，sticky 吸附在两级表头下方）
+  // 维度列拆成 4 个独立 td：colspan 单元格在 Chromium 下 sticky 失效，无法冻结
+  document.getElementById("repThead").innerHTML +=
+    `<tr class="rep-total"><td>合计：</td><td></td><td></td><td></td>${cellsFrom(tot)}</tr>`;
+  // 二级/三级表头/合计行 sticky top 跟随前几行实际高度
+  const trs = document.querySelectorAll("#repTable thead tr");
+  const h1 = trs[0]?.getBoundingClientRect().height || 34;
+  const h2 = trs[1]?.getBoundingClientRect().height || 34;
+  const h3 = trs[2]?.getBoundingClientRect().height || 0;
+  document.querySelectorAll("#repTable thead tr:nth-child(2) th").forEach(th => th.style.top = h1 + "px");
+  document.querySelectorAll("#repTable thead tr.doc-row th").forEach(th => th.style.top = (h1 + h2) + "px");
+  document.querySelectorAll("#repTable thead tr.rep-total td").forEach(td => td.style.top = (h1 + h2 + h3) + "px");
+  // 左侧 4 个维度列冻结：left 用 offsetLeft 差值（精确列步进）
+  // 不能用 width 累加——border-collapse 下相邻格共享边框，逐列会累积 1px 误差，横拉时右缘透出下层黑线
+  const first = document.querySelector("#repTable tbody tr");
+  if (first && first.children.length >= 4) {
+    const base = first.children[0].offsetLeft || 0;
+    const lefts = [0, 1, 2, 3].map(i => (first.children[i].offsetLeft || 0) - base);
+    const freeze = (cell, i, z) => {
+      cell.classList.add("freeze");
+      cell.style.position = "sticky";
+      cell.style.left = lefts[i] + "px";
+      cell.style.zIndex = z;
+    };
+    document.querySelectorAll("#repTable tbody tr").forEach(tr => {
+      for (let i = 0; i < Math.min(4, tr.children.length); i++) freeze(tr.children[i], i, 2);
+    });
+    // 合计行前 4 格独立冻结（sticky），层级高于滚动列
+    document.querySelectorAll("#repTable thead tr.rep-total td").forEach((cell, i) => {
+      if (i < 4) freeze(cell, i, 4);
+    });
+    // 「合计：」文字可能溢出到第 2 格，最高层级保证完整显示
+    const tot0 = document.querySelector("#repTable thead tr.rep-total td");
+    if (tot0) tot0.style.zIndex = 5;
+    // 维度表头（rowspan=2）：sticky left 冻结 + 高层级 + 不透明底（防被指标 th 盖住）
+    const dimThs = [];
+    document.querySelectorAll("#repTable thead tr:first-child th").forEach((th, i) => {
+      if (i >= 4) return;
+      th.classList.add("freeze");
+      th.style.left = lefts[i] + "px";
+      th.style.zIndex = 4;
+      dimThs.push(th);
+    });
+    // 兜底自检：个别浏览器上 rowspan 单元格 sticky 可能失效，逐帧量出偏差并用 transform 补足
+    // 扣掉上次 transform 值后再测量，避免反复补偿导致抖动
+    const box = document.querySelector("#reportView .tablebox");
+    if (box) {
+      const tx = new Map();
+      box.onscroll = () => {
+        const boxLeft = box.getBoundingClientRect().left;
+        dimThs.forEach((th, i) => {
+          const prev = tx.get(th) || 0;
+          const raw = th.getBoundingClientRect().left - prev;
+          const diff = (boxLeft + lefts[i]) - raw;
+          const v = Math.abs(diff) > 1 ? diff : 0;
+          th.style.transform = v ? `translateX(${v}px)` : "";
+          tx.set(th, v);
+        });
+      };
+    }
+  }
+}
+
+function renderRepFilterBar(allGroups) {
+  const wins = [...new Set(allGroups.map(g => g.win))];
+  const bar = document.getElementById("repFilterBar");
+  const s = state.repSel;
+  // 四个筛选项均为勾选面板多选（2026-12-03 用户确定，与项目分析同款 pa-dd 组件）：
+  // 并集语义——勾中任一即包含该行组；默认全选，全部取消勾选=0 行
+  const dd = (key, label, opts) => {
+    const cur = s[key] || [];
+    const n = opts.filter(v => cur.includes(v)).length;
+    const open = state.repOpen === key;
+    const tag = !n ? "（全不选）" : n === opts.length ? `（全选 ${n}）` : `（已选 ${n}）`;
+    return `<div class="pa-dd"><button class="pa-dd-btn${open ? " on" : ""}" onclick="repTogglePanel('${key}')">` +
+      `${esc(label)}${tag}▾</button>` +
+      `<div class="pa-dd-panel" style="display:${open ? "block" : "none"}">` +
+      opts.map(v => `<label><input type="checkbox" ${cur.includes(v) ? "checked" : ""}` +
+        ` onchange="repToggleVal('${key}','${v}',this.checked)">${esc(v)}</label>`).join("") +
+      `</div></div>`;
+  };
+  // 「恢复全选」仅在有筛选项未全勾时显示
+  const any = s.biz.length !== repBizs().length || s.status.length !== 4
+    || s.cond.length !== wins.length || s.region.length !== cfgRegions().length;
+  bar.innerHTML = dd("biz", "业态：", repBizs().map(([b]) => b))
+    + dd("status", "项目状态：", ["已进场", "已撤场", "待撤场", "未进场"])
+    + dd("cond", "时间条件：", wins)
+    + dd("region", "区域公司：", cfgRegions())
+    + `<label style="margin-left:10px"><input type="checkbox" ${state.repLegal !== "all" ? "checked" : ""}`
+    + ` onchange="onRepLegal(this.checked)">过滤法人</label>`
+    + `<label title="${esc("勾选后：表末「异常数据」行（状态/时间未匹配的住宅/政企项目）数值计入总合计；组小计不含异常行。点击「加入异常数据」文字可查看异常明细弹窗")}">`
+    + `<input type="checkbox" ${state.repUn ? "checked" : ""}`
+    + ` onchange="state.repUn=this.checked;renderStatusReport()">`
+    + `<span style="cursor:pointer" onclick="event.preventDefault();repUnDrill()">加入异常数据</span></label>`
+    + (any ? `<button class="rep-clear" onclick="repResetSel()">恢复全选</button>` : "")
+    + `<button class="rep-export" onclick="exportRep('total')">合计导出</button>`
+    + `<button class="rep-export" onclick="exportRep('all')">全表导出</button>`;
+}
+// 恢复默认 = 四个筛选项全部勾上（2026-12-03 用户确定，替代原「清除筛选」语义）
+function repResetSel() {
+  const allGroups = repGroups(repYear());
+  state.repSel = { biz: repBizs().map(([b]) => b),
+    status: ["已进场", "已撤场", "待撤场", "未进场"],
+    cond: [...new Set(allGroups.map(g => g.win))],
+    region: cfgRegions() };
+  renderStatusReport();
+}
+// 只重绘筛选条（展开/收起面板用，不重绘表格）
+function renderRepBarOnly() { renderRepFilterBar(repGroups(repYear())); }
+function repTogglePanel(key) {
+  state.repOpen = state.repOpen === key ? "" : key;
+  renderRepBarOnly();
+}
+function repToggleVal(key, v, on) {
+  const arr = state.repSel[key] || [];
+  if (on) { if (!arr.includes(v)) arr.push(v); }
+  else state.repSel[key] = arr.filter(x => x !== v);
+  renderStatusReport();  // 勾选即重算（组过滤/区域过滤/小计/总合计全部联动）；面板展开状态保留
+}
+// 异常行下钻（2026-12-03 用户确定）：弹出各源表「未匹配任何时间窗」的明细行清单，口径与异常聚合一致
+async function repUnDrill() {
+  closeDrill();
+  drillEl = document.createElement("div");
+  drillEl.id = "drillPop";
+  drillEl.innerHTML = `<h4><span>异常数据 · 未匹配时间窗的源表明细</span>` +
+    `<span class="h4-actions"><span class="x" onclick="closeDrill()">✕ 关闭</span></span></h4>` +
+    `<div class="head-fixed"><div class="doc">${esc(REP_UN_DOC)}　数据月份 ${fmtMonth(state.month)}；法人过滤跟随筛选栏开关。</div></div>` +
+    `<div class="scroll"><div id="unDetail">加载中…</div></div>`;
+  document.body.appendChild(drillEl);  // 居中定位由 CSS 完成
+  try {
+    const d = await (await fetch("/api/rep_unmatched?month=" + (state.month || "")
+      + "&legal_mode=" + (state.repLegal || "exclude"))).json();
+    const box = document.getElementById("unDetail");
+    if (d.error) { box.innerHTML = `<div class="doc">${esc(d.error)}</div>`; return; }
+    if (!d.groups || !d.groups.length) {
+      box.innerHTML = `<div class="doc">当前账期无异常数据（住宅/政企·配置区域内的行均已匹配到项目状态×时间窗）</div>`;
+      return;
+    }
+    box.innerHTML = d.groups.map(g => {
+      const cols = Object.entries(g.cols);
+      const tot = {};
+      g.rows.forEach(r => cols.forEach(([c]) => { const v = r.vals[c]; if (v != null) tot[c] = (tot[c] || 0) + v; }));
+      // 影响的指标 = 仅列非 0 金额（2026-12-03 用户确定精简下钻：表/项目编码/项目名称/异常情况/影响的指标，0 值不影响合计不展示）
+      const unMetrics = r => cols.map(([c, cn]) => ({ cn, v: r.vals[c] }))
+        .filter(x => x.v != null && x.v !== 0)
+        .map(x => `${esc(x.cn)} ${wan0(x.v)}`).join("；") || "（无非0金额）";
+      const unTot = cols.map(([c, cn]) => ({ cn, v: tot[c] }))
+        .filter(x => x.v != null && x.v !== 0)
+        .map(x => `${esc(x.cn)} ${wan0(x.v)}`).join("；") || "—";
+      const th = `<tr><th>项目编码</th><th>项目名称</th><th>异常情况</th><th style="width:34%">影响的指标（非0金额，万元）</th></tr>`;
+      const trs = g.rows.map(r => `<tr><td>${esc(r.code)}</td><td class="projCell">${esc(r.name || "—")}</td><td>${esc(r.reason || r.status)}</td><td class="projCell">${unMetrics(r)}</td></tr>`).join("");
+      const sum = `<tr class="sum"><td colspan="3">小计（${g.rows.length} 行）</td><td>${unTot}</td></tr>`;
+      return `<div class="doc" style="margin-top:10px"><b style="color:var(--gold)">${esc(g.table)}</b>（${g.rows.length} 行）</div>`
+        + `<table class="drill-t">${th}${trs}${sum}</table>`;
+    }).join("");
+  } catch (e) {
+    const box = document.getElementById("unDetail");
+    if (box) box.innerHTML = `<div class="doc">加载失败：${esc(String(e))}</div>`;
+  }
+}
+
+/* 法人过滤切换（2026-11-26 用户确定：默认过滤，可切换不过滤）：
+   切换后需重新拉取 rep_data（服务端按 legal_mode 聚合），再重渲染 */
+async function onRepLegal(on) {
+  state.repLegal = on ? "exclude" : "all";
+  await loadRepData();
+  renderStatusReport();
+}
+
+/* ══ 单元格点击穿透悬浮窗（2026-11-26 用户确定）══
+   点击任意数字格 → 展示该数的统计口径说明 + 单表指标的明细行清单（服务端 drill 与聚合共用逻辑）
+   派生指标展示公式与输入值，输入值可继续点「明细」逐层穿透 */
+const REP_DOC = {
+  revenue: "权责收支表「营业收入」列求和。\n筛选：考核属性=业态白名单（住宅/政企）、区域=区域公司、按项目状态取对应日期（进场/撤场）过时间窗；法人过滤跟随筛选栏开关。",
+  operating_cost: "权责收支表「营业成本合计」列求和（标准化取源表「营业成本」或「营业成本合计」列）。行筛选口径同营业收入。",
+  outsourcing_cost: "权责收支表「业务外包成本」列求和。行筛选口径同营业收入。",
+  own_labor_cost: "权责收支表「项目自有人力」列求和。行筛选口径同营业收入。",
+  engineering_cost: "权责收支表「工程费用」列求和。行筛选口径同营业收入。",
+  energy_service_income: "权责收支表「能源服务收入」列求和。行筛选口径同营业收入。",
+  energy_cost: "权责收支表「能耗成本」列求和。行筛选口径同营业收入。",
+  assess_net_profit: "权责收支表「考核净利润」列求和（口径=管报净利润，未含管理费）。行筛选口径同营业收入。",
+  cash_income_incl_tax: "半收付收支表「累计回收现金收入（含税）」列求和。行筛选口径同营业收入。",
+  bsf_net_profit: "半收付收支表「考核净利润」列求和（口径=半收付净利润·调整账期前，未含管理费）。行筛选口径同营业收入。",
+  discount: "权责收支表「折让金额」列求和（库内为负数）。折让同比（2026-11-30 用户确定）= 差值 |今年折让|−|去年折让|（万元），大于 0 标红、小于 0 标绿。行筛选口径同营业收入。",
+  labor_cost: "派生指标 = 业务外包成本 + 项目自有人力（即人力成本）。去年人力成本=去年外包+去年自有；今年人力成本=今年外包+今年自有。两项均取权责收支表同名列。",
+  energy_minus_service: "派生指标 = 能耗成本 − 能源服务收入。去年/今年分别取权责收支表同名列后相减（2026-12-02 用户更正口径）。",
+  bsf_net_profit_adj: "派生指标 = 半收付净利润（调整账期前）·去年 + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231。输入分别来自半收付·去年表、欠费·目标月表、欠费·前年表（均按单一业权筛选未达账期金额），在同一行维度上相加减。",
+  bsf_net_profit_cur_adj: "派生指标 = 半收付净利润（调整账期前）·今年 + 当年的未达账期调整金额·截至当年未达账期 − 当年的未达账期调整金额·截至去年1231。输入分别来自半收付·今年表、欠费·今年表、欠费·去年表（均按单一业权筛选未达账期金额），在同一行维度上相加减。",
+  bsf_net_profit_yoy_amt: "派生指标 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）；两项分别按各自公式在同一行维度上计算后相减，正数表示同比增加、负数表示同比减少。",
+  cost_total: "派生指标 = 人力成本 + 工程成本 + 能耗成本净额；其中人力成本=业务外包成本+项目自有人力，能耗成本净额=能耗成本−能源服务收入。成本同比数 =（今年成本汇总 − 去年成本汇总）÷ |去年成本汇总| × 100%，大于 0 标红、小于 0 标绿。",
+  unreached_cur: "欠费明细表「大业主未到账期金额」（unreached_amount）求和，业权属性=单一业权（台账回填）。\n截至去年1231←欠费·去年表；截至当年未达账期←欠费·今年表。",
+  unreached_before: "欠费·前年表「大业主未到账期金额」求和，业权属性=单一业权；口径=前年的未达账期调整金额·截至前年1231。",
+  unreached_target: "欠费·目标月表「大业主未到账期金额」求和，业权属性=单一业权；口径=截至去年1月至目标月的未达账期。",
+  // 细项级口径（2026-12-03 用户确定：按子列分别展示，键 = 指标_子列）
+  unreached_cur_y1231: "截至去年1231 = 欠费·去年表（profit_debt_prev）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行（台账回填）。",
+  unreached_cur_cur: "截至当年未达账期 = 欠费·今年表（profit_debt_cur，目标月批次）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行（台账回填）。",
+  unreached_before_y1231: "截至前年1231 = 欠费·前年表（profit_debt_before_prev）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行。",
+  unreached_target_y1231: "截至去年1月至目标月 = 欠费·目标月表（profit_debt_target）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行。",
+};
+// 派生指标的输入键映射（悬浮窗展示公式各输入值；yoy 单独处理）
+// 2026-12-03 用户确定：派生弹窗按公式「直接构成」展示（构成项可为派生或原始指标），
+// 构成项全部可点击下钻单项目计算明细；不再展开到底层原始指标
+const DERIVED_INPUTS = {
+  labor_cost: s => [`outsourcing_cost_${s}`, `own_labor_cost_${s}`],
+  energy_minus_service: s => [`energy_cost_${s}`, `energy_service_income_${s}`],
+  cost_total: s => [`labor_cost_${s}`, `engineering_cost_${s}`, `energy_minus_service_${s}`],
+  bsf_net_profit_adj: () => ["bsf_net_profit_prev", "unreached_target_y1231", "unreached_before_y1231"],
+  bsf_net_profit_cur_adj: () => ["bsf_net_profit_cur", "unreached_cur_cur", "unreached_cur_y1231"],
+  bsf_net_profit_yoy_amt: () => ["bsf_net_profit_cur_adj_v", "bsf_net_profit_adj_v"],
+};
+// 派生弹窗（2026-12-02 用户确定）：指标中文名 / 来源表中文名 / 逐项目计算公式
+const REP_INPUT_CN = {
+  outsourcing_cost: "业务外包成本", own_labor_cost: "项目自有人力", engineering_cost: "工程费用",
+  energy_service_income: "能源服务收入", energy_cost: "能耗成本", bsf_net_profit: "半收付净利润（调整账期前）",
+  unreached_cur: "未达账期金额", unreached_before: "未达账期金额（前年·截至前年1231）",
+  unreached_target: "未达账期金额（截至去年1月至目标月）",
+  labor_cost: "人力成本", energy_minus_service: "能耗成本净额",
+  bsf_net_profit_adj: "去年半收付净利润（调整账期后）", bsf_net_profit_cur_adj: "当年半收付净利润（调整账期后）"
+};
+const REP_SOURCE_OF = {
+  revenue: "qz", operating_cost: "qz", outsourcing_cost: "qz", own_labor_cost: "qz", engineering_cost: "qz",
+  energy_service_income: "qz", energy_cost: "qz", assess_net_profit: "qz", discount_amount: "qz",
+  cash_income_incl_tax: "bsf", cash_income_excl_tax: "bsf", bsf_net_profit: "bsf",
+  unreached_cur: "debt", unreached_before: "debt_before", unreached_target: "debt_target"
+};
+const REP_TABLE_CN = {
+  qz_prev: "权责收支明细表·去年", qz_cur: "权责收支明细表·今年",
+  bsf_prev: "半收付收支明细表·去年", bsf_cur: "半收付收支明细表·今年",
+  debt_y1231: "欠费明细表·去年", debt_cur: "欠费明细表·今年",
+  debt_before: "欠费明细表·前年", debt_target: "欠费明细表·目标月"
+};
+function repInputCn(k) {
+  const { m, s } = splitMetricKey(k);
+  let cn = REP_INPUT_CN[m] || m;
+  if (m === "unreached_cur") cn += s === "y1231" ? "（截至去年1231）" : "（截至当年未达账期）";
+  else if (s === "prev" || s === "cur") cn += s === "prev" ? "（去年）" : "（今年）";
+  return cn;
+}
+function repSourceCn(k) {
+  const { m, s } = splitMetricKey(k);
+  if (DERIVED_INPUTS[m]) return "派生指标（点击数值查看公式）";
+  const src = REP_SOURCE_OF[m] || "";
+  if (src === "qz" || src === "bsf") return REP_TABLE_CN[`${src}_${s === "prev" ? "prev" : "cur"}`] || "";
+  if (src === "debt") return REP_TABLE_CN[s === "y1231" ? "debt_y1231" : "debt_cur"];
+  return REP_TABLE_CN[src] || "";
+}
+const REP_DERIVED_FN = {
+  labor_cost: v => v[0] + v[1],
+  energy_minus_service: v => v[0] - v[1],
+  cost_total: v => v[0] + v[1] + v[2],
+  bsf_net_profit_adj: v => v[0] + v[1] - v[2],
+  bsf_net_profit_cur_adj: v => v[0] + v[1] - v[2],
+  bsf_net_profit_yoy_amt: v => v[0] - v[1],
+};
+// 各派生公式的运算符（与其 DERIVED_INPUTS 输入顺序一一对应，用于下钻小弹窗「步骤/运算」列）
+const DERIVED_OPS = {
+  labor_cost: ["＋"], energy_minus_service: ["−"], cost_total: ["＋", "＋"],
+  bsf_net_profit_adj: ["＋", "−"], bsf_net_profit_cur_adj: ["＋", "−"], bsf_net_profit_yoy_amt: ["−"],
+};
+const DRILL_KEYS_CN = { outsourcing_cost: "业务外包成本", own_labor_cost: "项目自有人力",
+  energy_service_income: "能源服务收入", energy_cost: "能耗成本" };
+let drillEl = null;
+
+function drillCell(key) {
+  // 取当前聚合对象：数据行 → state.repData.data[key]；总合计行 → state.repTot；小计行 → null
+  return key ? state.repData?.data?.[key] || null : state.repTot;
+}
+function closeDrill() { if (drillEl) { drillEl.remove(); drillEl = null; } closeNestPop(); }
+// 输入键拆分：unreached_cur_y1231 → (unreached_cur, y1231)；bsf_net_profit_prev → (bsf_net_profit, prev)
+/* ══ 业务利润分析（住宅/政企，2026-11-26 用户确定：参考 Excel 模板，指标取数口径后续确认）══
+   m = repData 聚合键（{m}_prev / {m}_cur）；calc = 前端派生。改取数口径只需改本配置与 bizMetricVal。 */
+const BIZ_METRICS = {
+  residential: {
+    title: "住宅利润分析", biz: "住宅",  // 与 rep_data 键首段一致（住宅|状态|窗|区域）
+    cols: [
+      { label: "营业收入", m: "revenue" },
+      // 2026-12-03 用户确定：累计回收现金收入（含税）紧跟营业收入；←半收付表（2026-11-26 用户确定）
+      { label: "累计回收现金收入（含税）", m: "cash_income_incl_tax" },
+      // 权责净利润额 = 权责表「考核净利润未含管理费」（2026-11-26 用户确定口径）
+      { label: "权责净利润额", m: "assess_net_profit" },
+      { label: "月租停车收入", m: "monthly_parking_income" },
+      { label: "临停收入", m: "temp_parking_income" },
+      { label: "折让金额", m: "discount" },
+      { label: "住宅能耗（能耗成本）", m: "energy_cost" },
+      { label: "住宅能耗（能耗收入）", m: "energy_service_income" },
+      { label: "住宅能耗成本净额", calc: "energy_net" },
+      { label: "其中：业务外包成本", m: "outsourcing_cost" },
+      { label: "其中：项目自有人力", m: "own_labor_cost" },
+      { label: "外包+自有", calc: "out_own" },
+      { label: "工程", m: "engineering_cost" },
+      // 考核净利润未含管理费 ←半收付表考核净利润（bsf_net_profit，2026-11-26 用户确定；权责净利润额仍取权责表）
+      // 2026-12-03 用户确定：列名改为「半收付净利润（调整前）」
+      { label: "半收付净利润（调整前）", m: "bsf_net_profit" },
+    ]
+  },
+  government: {
+    title: "政企利润分析", biz: "政企",  // 与 rep_data 键首段一致（政企|状态|窗|区域）
+    cols: [
+      { label: "营业收入", m: "revenue" },
+      // 2026-12-03 用户确定：累计回收现金收入（含税）紧跟营业收入；←半收付表（2026-11-26 用户确定）
+      { label: "累计回收现金收入（含税）", m: "cash_income_incl_tax" },
+      { label: "权责净利润额", m: "assess_net_profit" },  // 同住宅：考核净利润未含管理费（2026-11-26 确定）
+      // 净利润率 = 权责净利润额 ÷ 营业收入 × 100%（2026-11-26 用户确定口径）
+      { label: "净利润率", calc: "np_rate", noRate: true },  // 2026-12-01 用户确定：保留去年/今年/同比值，去掉同比率；同比值按百分比展示
+      { label: "月租停车收入", m: "monthly_parking_income" },
+      { label: "临停收入", m: "temp_parking_income" },
+      // ←半收付表考核净利润（2026-11-26 用户确定）；2026-12-03 用户确定：列名与住宅表统一改为「半收付净利润（调整前）」
+      { label: "半收付净利润（调整前）", m: "bsf_net_profit" },
+      { label: "净利润额增长", calc: "np_growth" },
+      { label: "净利润率同比", calc: "np_rate_yoy" },
+    ]
+  }
+};
+// 权责净利润额 = 考核净利润未含管理费（assess_net_profit，2026-11-26 用户确定）；
+// 净利润率 = 权责净利润额 ÷ 营业收入 × 100%（2026-11-26 确定）；增长/同比均基于考核净利润
+const npRate = (o, suf) => { const r = o?.["assess_net_profit" + suf], rev = o?.["revenue" + suf];
+  return (r == null || rev == null || rev === 0) ? null : r / rev * 100; };
+// 派生指标取值：返回 {prev, cur} 或单值 {single, pct}
+function bizMetricVal(o, it) {
+  const sub2 = (a, b, s) => { const x = o?.[a + s], y = o?.[b + s];
+    return (x == null || y == null) ? null : x - y; };
+  const add2 = (a, b, s) => { const x = o?.[a + s], y = o?.[b + s];
+    return (x == null || y == null) ? null : x + y; };
+  if (it.m) return { prev: o?.[it.m + "_prev"] ?? null, cur: o?.[it.m + "_cur"] ?? null };
+  switch (it.calc) {
+    case "energy_net": return { prev: sub2("energy_cost", "energy_service_income", "_prev"),
+                                cur: sub2("energy_cost", "energy_service_income", "_cur") };
+    case "out_own": return { prev: add2("outsourcing_cost", "own_labor_cost", "_prev"),
+                             cur: add2("outsourcing_cost", "own_labor_cost", "_cur") };
+    case "np_rate": return { prev: npRate(o, "_prev"), cur: npRate(o, "_cur"), pct: true };
+    case "np_growth": { const p = o?.["assess_net_profit_prev"], q = o?.["assess_net_profit_cur"];
+      return { single: (p == null || q == null) ? null : q - p }; }  // 今年−去年（考核净利润未含管理费）
+    case "np_rate_yoy": { const p = npRate(o, "_prev"), q = npRate(o, "_cur");
+      return { single: (p == null || q == null) ? null : q - p, pct: true }; }
+  }
+  return { prev: null, cur: null };
+}
+// 表头第三行口径（2026-11-30 用户确定改版）：住宅/政企利润分析每个指标列的取数说明
+const BIZ_COL_DOC = {
+  revenue: "权责表·营业收入求和",
+  assess_net_profit: "权责表·考核净利润（未含管理费）求和",
+  monthly_parking_income: "权责表·月租停车收入求和",
+  temp_parking_income: "权责表·临停收入求和",
+  discount: "权责表·折让金额求和（库内负数）",
+  energy_cost: "权责表·能耗成本求和",
+  energy_service_income: "权责表·能源服务收入求和",
+  energy_net: "派生 = 能耗成本 − 能源服务收入（均取权责收支表）",
+  outsourcing_cost: "权责表·业务外包成本求和",
+  own_labor_cost: "权责表·项目自有人力求和",
+  out_own: "派生 = 业务外包成本 + 项目自有人力（= 人力成本）",
+  engineering_cost: "权责表·工程费用求和",
+  cash_income_incl_tax: "半收付表·现金收入（含税）求和",
+  bsf_net_profit: "半收付表·考核净利润求和",
+  np_rate: "净利润率 = 权责净利润额（考核净利润未含管理费） ÷ 营业收入 × 100%",
+  np_growth: "净利润额增长 = 今年权责净利润额（考核净利润未含管理费） − 去年同项（万元差额）",
+  np_rate_yoy: "净利润率同比 = 今年净利润率 − 去年净利润率（百分点）；净利润率 = 权责净利润额 ÷ 营业收入 × 100%",
+};
+// 专业公司利润分析（2026-11-26 用户确定新增路由）：展示 AC 表标准化入库数据
+// 2026-12-04 用户确定 X/Y 对换：行=专业公司（配置 X 轴，合计行置底高亮），列=指标（配置 Y 轴，子项列名含顶级·子项），值=交叉值（元→金额万元化，比率原样）
+async function showAc(month) {
+  // 全局数据月份联动（2026-11-26 用户确定：除系统设置外所有表按右上角数据时间筛选）
+  if (month) state.month = month;
+  month = month || state.month;
+  document.getElementById("grpReport").classList.remove("collapsed");
+  ["baseView", "reportView", "qualityView", "analysisView", "paView", "settingsView", "dashView"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+  document.getElementById("acView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+    document.getElementById(id).classList.remove("on"));
+  document.getElementById("navAc").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 专业公司利润分析`;
+  const p = new URLSearchParams();
+  if (month) p.set("month", month);
+  const d = await (await fetch("/api/ac_data?" + p)).json();
+  if (d.error) { toast(d.error); return; }
+  if (!d.rows.length) {
+    document.getElementById("acNote").innerHTML =
+      `${fmtMonth(month) || month || "该账期"} 无 AC 表数据：请先运行 <b>python step8_1_ac_std.py ${month || ""}</b> 入库`;
+    document.getElementById("acFilterBar").innerHTML = "";
+    document.getElementById("acThead").innerHTML = "";
+    document.getElementById("acTbody").innerHTML = "";
+    return;
+  }
+  // 同步全局月份下拉到当前展示账期（视图内切账期 = 改全局数据时间）
+  syncMonthSelect(d.month);
+  // 对换后：行序=sector 首次出现序（合计行置底），列序=metric 首次出现序（子项跟在顶级后）
+  const metrics = [], sectors = [];
+  d.rows.forEach(r => {
+    if (!metrics.includes(r.metric)) metrics.push(r.metric);
+    if (!sectors.includes(r.sector)) sectors.push(r.sector);
+  });
+  sectors.sort((a, b) => (a === "合计") - (b === "合计"));
+  const cell = new Map(d.rows.map(r => [r.metric + "\u0000" + r.sector, r.value]));
+  const fmt = v => v == null ? `<td class="ph">—</td>`
+    : (Math.abs(v) >= 1000 ? `<td class="num">${wan0(v)}</td>` : `<td class="num">${v.toFixed(2)}</td>`);
+  document.getElementById("acNote").innerHTML =
+    `行=专业公司（配置 X 轴），列=指标（配置 Y 轴）· 金额单位：万元（比率类原样）` +
+    ` · 数据源：AC表标准化入库 profit_ac_metrics · 账期 ${fmtMonth(d.month) || d.month}`;
+  document.getElementById("acFilterBar").innerHTML =
+    `<button class="rep-export" onclick="exportAc()">导出 Excel</button>`;
+  document.getElementById("acThead").innerHTML = "<tr><th>专业公司 \\ 指标</th>"
+    + metrics.map(m => `<th${m.includes("·") ? " style=\"color:#9fb4cc;white-space:normal\"" : " style=\"white-space:normal\""}>${esc(m)}</th>`).join("") + "</tr>";
+  document.getElementById("acTbody").innerHTML = sectors.map(s => {
+    const tot = s === "合计";
+    return `<tr${tot ? "" : ""}><td${tot ? " style=\"color:#ffd479;font-weight:600\"" : ""}>${esc(s)}</td>`
+      + metrics.map(m => fmt(cell.get(m + "\u0000" + s))).join("") + "</tr>";
+  }).join("");
+}
+// 导出：照抄 exportRep 的 .xls 方案，导当前渲染的透视表
+function exportAc() {
+  const html = xlsSigned(document.getElementById("acTable").outerHTML.replace("<table ", "<table border=\"1\" "));
+  const blob = new Blob(["\ufeff<html><head><meta charset=\"utf-8\"></head><body>" + html + "</body></html>"],
+    { type: "application/vnd.ms-excel" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `专业公司利润分析_${state.month || ""}.xls`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ══ 系统设置（2026-11-26 用户确定）：AC表定位配置在线维护（公司定位=X轴 / 指标定位=Y轴）══
+// 读写直连 MySQL 配置表（ac_rule_sector / ac_rule_metric），保存后重跑 step8_1 即生效
+const SET_META = {
+  sector: { api: "sector", nav: "navAcSector", title: "AC表公司定位",
+    head: "查找名（表内文字）", ph: "表内出现的名字",
+    savedMsg: n => `已保存 ${n} 行到配置表，重跑 python step8_1_ac_std.py 生效`,
+    note: "X 轴配置：只需维护 <b>查找名</b>（必须与 AC 表内列头实际文字一致，表里名字变了就改这里）和" +
+          " <b>启用</b>（取消勾选=临时停用该板块）；<b>标准名</b>自动=查找名、<b>排序</b>按行序自动生成，无需编辑。" +
+          "保存后重跑 python step8_1_ac_std.py 生效。" },
+  metric: { api: "metric", nav: "navAcMetric", title: "AC表指标定位",
+    head: "查找名（表内文字）", ph: "表内出现的名字",
+    savedMsg: n => `已保存 ${n} 行到配置表，重跑 step8_1 生效`,
+    note: "Y 轴配置：只需维护 <b>查找名</b>（AC 表内行名，子项写 <b>顶级&gt;子项</b>，如 营业收入&gt;第三方，" +
+          "先定位顶级行、其下同列找最近子项行防同名串组）和 <b>启用</b>；" +
+          "<b>标准名</b>自动=查找名（子项的 &gt; 自动转 ·）、<b>排序</b>按行序自动生成，无需编辑。" +
+          "保存后重跑 step8_1 生效。" },
+  region: { api: "region", nav: "navRegionCfg", title: "区域公司配置",
+    head: "区域公司名称（须与数据表区域值一致）", ph: "区域公司名称",
+    savedMsg: n => `已保存 ${n} 个区域公司，刷新「区域公司利润分析」即生效`,
+    note: "区域公司利润分析（住宅利润分析 / 政企利润分析 / 区域公司数据表）的<b>行名单与行序</b>都来自本配置：" +
+          "维护 <b>区域公司名称</b>（必须与权责/半收付表区域列的值完全一致，不一致时该区域显示 0）、" +
+          "<b>启用</b>（取消勾选=从三张表中隐藏该区域）；<b>排序</b>按行序自动生成。" +
+          "保存后刷新页面即生效，无需重跑脚本。" },
+  legal: { api: "legal", nav: "navLegalCfg", title: "法人过滤配置",
+    head: "法人关键字（法人名称包含即命中）", ph: "如：金宸",
+    savedMsg: n => `已保存 ${n} 个法人关键字，刷新页面即生效`,
+    note: "「过滤法人」开关命中的关键字清单：<b>法人公司名称包含任一关键字</b>即视为命中。" +
+          "影响基础数据查询、据项目状态分析、住宅/政企利润分析中开启过滤时的取数" +
+          "（开关=不过滤时不生效）；<b>启用</b>取消勾选=临时停用该关键字；<b>排序</b>按行序自动生成。" +
+          "保存后刷新页面即生效。注意：<b>不要再运行 step4_1_filter_config</b>，它会整表重置覆盖这里的配置。" }
+};
+// 两态交互（2026-11-26 用户确定）：进入页面=查看态（全部只读），点「编辑」才解锁；
+// 删除行需 confirm 确认。取消=放弃修改回查看态，保存成功=回查看态。
+let ruleKind = null, ruleRows = null;
+
+async function showAcRule(kind) {
+  const m = SET_META[kind];
+  document.getElementById("grpSettings").classList.remove("collapsed");
+  ["baseView", "reportView", "qualityView", "analysisView", "paView", "acView", "dashView"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+  document.getElementById("settingsView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+    document.getElementById(id).classList.remove("on"));
+  document.getElementById(m.nav).classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 系统设置 · ${m.title}`;
+  document.getElementById("setNote").innerHTML = m.note;
+  ruleKind = kind;
+  const d = await (await fetch(`/api/ac_rule_get?table=${m.api}`)).json();
+  if (d.error) { toast(d.error); return; }
+  ruleRows = d.rows;
+  renderRuleTable(false);
+}
+function ruleBarHtml(editing) {
+  return editing
+    ? `<button class="rep-export" onclick="addRuleRow()">＋ 添加行</button>` +
+      `<button class="rep-export" onclick="saveRule()">💾 保存到数据库</button>` +
+      `<button class="mini-btn" onclick="cancelRuleEdit()">✕ 取消</button>`
+    : `<button class="rep-export" onclick="startRuleEdit()">✎ 编辑</button>`;
+}
+function renderRuleTable(editing) {
+  const m = SET_META[ruleKind];
+  document.getElementById("setBtnBar").innerHTML = ruleBarHtml(editing);
+  document.getElementById("setThead").innerHTML =
+    `<tr><th>${m.head}</th><th>排序（自动）</th><th>启用</th><th>操作</th></tr>`;
+  // 标准名列不展示（2026-11-26 用户确定：自动=查找名）；排序恒只读、保存时按行序自动生成
+  document.getElementById("setTbody").innerHTML = (ruleRows.length ? ruleRows : [null]).map((r, i) => {
+    r = r || { lookup: "", sort: i + 1, enabled: true };
+    return `<tr>` +
+      `<td><input type="text" class="rf-lookup" ${editing ? "" : "readonly"} value="${esc(r.lookup)}" placeholder="${m.ph}"></td>` +
+      `<td><input type="number" class="rf-sort" readonly value="${i + 1}" style="color:#9fb4cc"></td>` +
+      `<td><input type="checkbox" class="rf-enabled" ${editing ? "" : "disabled"} ${r.enabled ? "checked" : ""}></td>` +
+      (editing
+        ? `<td><button class="mini-btn del" onclick="delRuleRow(this)">删除</button></td>`
+        : `<td><span style="color:#55606e">—</span></td>`) + `</tr>`;
+  }).join("");
+}
+function startRuleEdit() { renderRuleTable(true); }
+async function cancelRuleEdit() {
+  const d = await (await fetch(`/api/ac_rule_get?table=${ruleKind}`)).json();
+  if (d.error) { toast(d.error); return; }
+  ruleRows = d.rows;
+  renderRuleTable(false);
+}
+function delRuleRow(btn) {
+  if (!confirm("确认删除该行？（仅从页面移除，点击「保存到数据库」后才真正生效）")) return;
+  btn.closest("tr").remove();
+}
+function addRuleRow() {
+  // 编辑态下在表尾插入一条空白可编辑行
+  ruleRows = [...document.querySelectorAll("#setTbody tr")].map(tr => ({
+    lookup: tr.querySelector(".rf-lookup").value,
+    sort: 0,  // 渲染时按行序重编
+    enabled: tr.querySelector(".rf-enabled").checked }));
+  ruleRows.push({ lookup: "", sort: 0, enabled: true });
+  renderRuleTable(true);
+}
+async function saveRule() {
+  const rows = [...document.querySelectorAll("#setTbody tr")].map((tr, i) => ({
+    lookup: tr.querySelector(".rf-lookup").value.trim(),
+    std: "",  // 标准名列不展示，恒空（输出自动=查找名）
+    sort: i + 1,  // 排序号自动生成（按页面行序 1..n，2026-11-26 用户确定）
+    enabled: tr.querySelector(".rf-enabled").checked }));
+  if (rows.some(r => !r.lookup)) { toast("查找名不能为空"); return; }
+  const resp = await fetch("/api/ac_rule_save", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ table: ruleKind, rows }) });
+  const d = await resp.json();
+  if (d.error) { toast("保存失败: " + d.error); return; }
+  toast(SET_META[ruleKind].savedMsg(d.saved));
+  if (ruleKind === "region") state.regionCfg = null;  // 使缓存失效，下次进入区域公司利润分析时重拉
+  const g = await (await fetch(`/api/ac_rule_get?table=${ruleKind}`)).json();
+  ruleRows = g.rows || [];
+  renderRuleTable(false);  // 保存成功回查看态
+}
+
+async function showProfitAnalysis() {
+  document.getElementById("grpReport").classList.remove("collapsed");
+  ["baseView", "reportView", "qualityView", "acView", "paView", "settingsView", "dashView"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+  document.getElementById("analysisView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+    document.getElementById(id).classList.remove("on"));
+  document.getElementById("navProfit").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 区域公司利润分析（住宅 / 政企）`;
+  if (!state.repDims) await loadRepDims();
+  if (!state.regionCfg) await loadRegionCfg();
+  await loadRepData();
+  await loadRegionCo();
+  renderProfitAnalysis();
+}
+// 区域聚合：业态|状态|窗|区域 → 该区域全部状态/时间窗之和（= 区域全量）
+function bizAgg(bizName, rg) {
+  const D = state.repData && state.repData.month === state.month ? state.repData.data : null;
+  const agg = {};
+  if (D) for (const k in D) {
+    const p = k.split("|");
+    if (p[0] === bizName && p[3] === rg) for (const f in D[k]) agg[f] = (agg[f] || 0) + D[k][f];
+  }
+  return agg;
+}
+function renderProfitAnalysis() {
+  // 顶部说明与过滤开关（两表共用）
+  document.getElementById("anaNote").innerHTML =
+    `行=区域公司，列=指标（去年/今年/同比值/同比率，金额单位：万元）· 数据源：业态全量项目聚合 · ` +
+    `同比值=今年−去年（金额万元；净利润率按百分点差以百分比展示），同比率=(今年−去年)/|去年|×100（去年为 0 显示 —）· ` +
+    `各指标取数口径见各表表头彩色徽章标注 · 三张表支持「表头列」下拉动态勾选显示列（2026-12-03 用户确定，默认全部展示）`;
+  // 三张表动态表头（2026-12-03 用户确定，参考住宅/政企项目同比分析维度勾选）：
+  // 默认全部展示；取消勾选即隐藏对应列（住宅/政企按指标、区域公司数据按指标组+同比单列）
+  const s = state.anaSel;
+  const resOpts = BIZ_METRICS.residential.cols.map(it => [it.m || it.calc, it.label]);
+  const govOpts = BIZ_METRICS.government.cols.map(it => [it.m || it.calc, it.label]);
+  const coOpts = REGION_CO_G.map(([k, t]) => [k, t]).concat(REGION_CO_YOYS.map(([k, t]) => [k, t]));
+  if (!s.res) s.res = resOpts.map(([k]) => k);
+  if (!s.gov) s.gov = govOpts.map(([k]) => k);
+  if (!s.co) s.co = coOpts.map(([k]) => k);
+  const dd = (key, label, opts) => {
+    const cur = s[key] || [];
+    const n = opts.filter(([k]) => cur.includes(k)).length;
+    const open = state.anaOpen === key;
+    const tag = !n ? "（全不选）" : n === opts.length ? `（全选 ${n}）` : `（已选 ${n}）`;
+    return `<div class="pa-dd"><button class="pa-dd-btn${open ? " on" : ""}" onclick="anaTogglePanel('${key}')">` +
+      `${esc(label)}${tag}▾</button>` +
+      `<div class="pa-dd-panel" style="display:${open ? "block" : "none"}">` +
+      opts.map(([k, cn]) => `<label><input type="checkbox" ${cur.includes(k) ? "checked" : ""}` +
+        ` onchange="anaToggleCol('${key}','${k}',this.checked)">${esc(cn)}</label>`).join("") +
+      `</div></div>`;
+  };
+  document.getElementById("anaFilterBar").innerHTML =
+    dd("res", "住宅表列：", resOpts) +
+    dd("gov", "政企表列：", govOpts) +
+    dd("co", "区域公司数据列：", coOpts) +
+    `<label style="margin-left:10px"><input type="checkbox" ${state.repLegal !== "all" ? "checked" : ""}` +
+    ` onchange="state.repLegal=this.checked?'exclude':'all';loadRepData().then(renderProfitAnalysis)">过滤法人</label>` +
+    `<button class="rep-export" onclick="exportProfitAnalysis()">导出 Excel</button>`;
+  renderBizAnalysis("residential", "Res");
+  renderBizAnalysis("government", "Gov");
+  renderRegionCo();
+}
+// 列选择面板展开/收起与勾选切换（三表共用；勾选即重渲染三表，面板展开状态保留）
+function anaTogglePanel(key) {
+  state.anaOpen = state.anaOpen === key ? "" : key;
+  renderProfitAnalysis();
+}
+function anaToggleCol(key, colId, on) {
+  const arr = state.anaSel[key] || [];
+  if (on) { if (!arr.includes(colId)) arr.push(colId); }
+  else state.anaSel[key] = arr.filter(x => x !== colId);
+  renderProfitAnalysis();
+}
+function renderBizAnalysis(biz, sfx) {
+  const cfg = BIZ_METRICS[biz];
+  // 动态表头（2026-12-03 用户确定）：按「住宅表列/政企表列」勾选过滤显示列（null=未初始化→全部）
+  const sel = state.anaSel[biz === "residential" ? "res" : "gov"];
+  const cols = sel ? cfg.cols.filter(it => sel.includes(it.m || it.calc)) : cfg.cols;
+  const PH2 = `<td class="ph">—</td>`;
+  const cellOf = (o, it) => {
+    const v = bizMetricVal(o, it);
+    if (v.single !== undefined) return v.single == null ? PH2
+      : `<td class="num">${v.pct ? v.single.toFixed(2) + "%" : wan0(v.single)}</td>`;
+    const f = x => x == null ? PH2 : `<td class="num">${v.pct ? x.toFixed(2) + "%" : wan0(x)}</td>`;
+    // 同比值/同比率（2026-12-01 用户确定）：与住宅/政企项目同比分析同款口径。
+    // 同比值=今年−去年（金额万元，率类指标为百分点差并以百分比展示），>0 红 <0 绿，约 0 显示 0.00；
+    // 同比率=(今年−去年)/|去年|×100（相对增长率），去年为 0/空不可算显示 —；noRate 指标不显示同比率。
+    const yoy = (p, q) => {
+      if (p == null || q == null) return PH2 + (it.noRate ? "" : PH2);
+      const d = q - p, cls = Math.abs(d) < 0.005 ? "flat" : d > 0 ? "up" : "down";
+      const dTxt = v.pct ? d.toFixed(2) + "%" : wan0(d);
+      const diff = `<td class="num"><span class="${cls}">${dTxt}</span></td>`;
+      if (it.noRate) return diff;
+      if (p === 0) return diff + PH2;   // 去年为 0，同比率不可算
+      const r = d / Math.abs(p) * 100;
+      const rate = Math.abs(r) < 0.005 ? `<td class="num"><span class="flat">0.00%</span></td>`
+        : `<td class="num"><span class="${r > 0 ? "up" : "down"}">${r > 0 ? "↑" : "↓"}${Math.abs(r).toFixed(2)}%</span></td>`;
+      return diff + rate;
+    };
+    return f(v.prev) + f(v.cur) + yoy(v.prev, v.cur);
+  };
+  // 表头规则照抄 repHeadCells：维度列/单列指标 rowspan=3 上下合并（第三行为口径行），
+  // 双列指标 colspan=4（noRate 指标为 3）+ 二级子列（去年/今年/同比值/同比率）+ 口径
+  // 单列指标绝不在二级行放占位 th —— 否则两行列宽分配错乱、一级标签与「去年/今年」错位（2026-11-26 修复）
+  let h1 = `<tr><th rowspan="3" style="min-width:56px">区域公司</th>`, h2 = "<tr>", h3 = "<tr class=\"doc-row\">";
+  cols.forEach(it => {
+    const doc = BIZ_COL_DOC[it.m || it.calc] || "";
+    const single = it.calc === "np_growth" || it.calc === "np_rate_yoy";
+    if (single) h1 += `<th rowspan="3">${it.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`;
+    else {
+      const nsub = it.noRate ? 3 : 4;   // 净利润率只保留 去年/今年/同比值
+      h1 += `<th colspan="${nsub}">${it.label}</th>`;
+      h2 += "<th>去年</th><th>今年</th><th>同比值</th>" + (it.noRate ? "" : "<th>同比率</th>");
+      h3 += `<th colspan="${nsub}" title="${esc(doc)}">${docHtml(doc)}</th>`;
+    }
+  });
+  document.getElementById("ana" + sfx + "Thead").innerHTML = h1 + "</tr>" + h2 + "</tr>" + h3 + "</tr>";
+  let body = "";
+  const tot = {};
+  cfgRegions().forEach(rg => {
+    const o = bizAgg(cfg.biz, rg);
+    for (const k in o) tot[k] = (tot[k] || 0) + o[k];
+    body += `<tr><td>${esc(rg)}</td>` + cols.map(it => cellOf(o, it)).join("") + "</tr>";
+  });
+  // 合计行放表头上方（2026-11-30 用户确定，与据项目状态分析同款），不再追加到表尾
+  document.getElementById("ana" + sfx + "Thead").innerHTML +=
+    `<tr class="ana-total"><td>区域小计</td>` + cols.map(it => cellOf(tot, it)).join("") + "</tr>";
+  document.getElementById("ana" + sfx + "Tbody").innerHTML = body;
+  fixAnaHead("ana" + sfx + "Table");
+}
+// 与 repTable 同款校准：二级表头 sticky top 按一级实际高度重设（硬编码 34px 会随内容高度错位）；
+// 首列（区域公司）rowspan 单元格 sticky left 在 Chromium 可能失效，滚动时量偏差用 transform 补足
+function fixAnaHead(tblId) {
+  const tbl = document.getElementById(tblId);
+  if (!tbl) return;
+  const trs = tbl.querySelectorAll("thead tr");
+  const h1 = trs[0]?.getBoundingClientRect().height || 34;
+  const h2 = trs[1]?.getBoundingClientRect().height || 34;
+  const docRow = tbl.querySelector("thead tr.doc-row");
+  const h3 = docRow ? (docRow.getBoundingClientRect().height || 0) : 0;
+  tbl.querySelectorAll("thead tr:nth-child(2) th").forEach(th => th.style.top = h1 + "px");
+  // 口径行（doc-row，2026-11-30 新增）sticky top 吸附在二级表头之下；无口径行的表 h3=0 不受影响
+  if (docRow) tbl.querySelectorAll("thead tr.doc-row th").forEach(th => th.style.top = (h1 + h2) + "px");
+  // 合计行（ana-total，置于表头上方）sticky top 吸附在表头（含口径行）之下（2026-11-30，与 repTable 同款）
+  tbl.querySelectorAll("thead tr.ana-total td").forEach(td => td.style.top = (h1 + h2 + h3) + "px");
+  const freeze = (el, z) => {
+    if (!el) return;
+    el.classList.add("freeze");
+    el.style.position = "sticky"; el.style.left = "0px"; el.style.zIndex = z;
+  };
+  tbl.querySelectorAll("tbody tr").forEach(tr => freeze(tr.children[0], 2));
+  const th0 = tbl.querySelector("thead tr:first-child th");
+  freeze(th0, 4);
+  freeze(tbl.querySelector("thead tr.ana-total td"), 5);  // 合计行首格冻结，层级高于滚动列与行首格
+  const box = tbl.closest(".tablebox");
+  if (box && th0) {
+    let prev = 0;
+    box.onscroll = () => {
+      const boxLeft = box.getBoundingClientRect().left;
+      const raw = th0.getBoundingClientRect().left - prev;
+      const diff = boxLeft - raw;
+      const v = Math.abs(diff) > 1 ? diff : 0;
+      th0.style.transform = v ? `translateX(${v}px)` : "";
+      prev = v;
+    };
+  }
+}
+// ================= 区域公司数据表（2026-11-27 新增，列结构参考桌面 sample.xlsx） =================
+// 防错位规范与 repTable/renderBizAnalysis 一致：列渲染全部由配置数组驱动，配置长度不符 console.error 报错。
+// 2026-12-03 用户确定改版：5 个金额指标各自展开为 去年/今年/同比值/同比率 四子列（参考住宅/政企利润分析样式）；
+// 成本费用同比等 5 个同比列保持 2026-11-30 确定口径不变（rowspan 单列，算法见表头徽章）。
+// REGION_CO_G：[金额键, 指标名, 取数口径]；2026-12-03 用户确定：累计回收现金收入（含税）紧跟营业收入
+const REGION_CO_G = [
+  ["revenue", "营业收入", "权责表·营业收入求和"],
+  ["cash_incl", "累计回收现金收入（含税）", "半收付表·现金收入（含税）求和"],
+  ["profit", "净利润不含计提总部管理费", "权责表·考核净利润（未含管理费）求和"],
+  ["cash_excl", "累计回收现金收入（不含税）", "半收付表·现金收入（不含税）求和"],
+  ["bsf_profit", "半收付净利润不含计提总部管理费", "半收付表·考核净利润求和"],
+];
+const REGION_CO_YOYS = [["yoy_cost", "成本费用同比", "diff", "算法 = 今年成本费用 − 去年成本费用（万元差额，>0红 <0绿）；成本费用 = 营业收入 − 净利润不含计提总部管理费"],
+  ["yoy_bsf_amt", "半收付净利润额同比", "diff", "算法 = 今年半收付净利润（不含计提总部管理费） − 去年同项（万元差额，>0红 <0绿）"],
+  ["yoy_bsf_rate", "半收付净利润率同比", "pct", "算法 =（今年半收付净利润（不含计提总部管理费） − 去年同项）÷ |去年同项| × 100，去年为负时分母取绝对值（相对增长率，非百分点差）"],
+  ["yoy_cashback", "累计回收现金收入（含税）（额）", "diff", "算法 = 今年累计回收现金收入（含税） − 去年同项（万元差额，>0红 <0绿）"],
+  ["yoy_cashback_rate", "累计回收现金收入（含税）（率）", "pct", "算法 =（今年累计回收现金收入（含税） − 去年同项）÷ |去年同项| × 100（相对增长率）；回款率 = 累计回收现金收入（不含税） ÷ 营业收入"],
+  ["yoy_cash_excl", "累计回收现金收入（不含税）（额）", "diff", "算法 = 今年累计回收现金收入（不含税） − 去年同项（万元差额，>0红 <0绿）"],
+  ["yoy_cash_excl_rate", "累计回收现金收入（不含税）（率）", "pct", "算法 =（今年累计回收现金收入（不含税） − 去年同项）÷ |去年同项| × 100（相对增长率，去年为 0 显示 —）"]];
+
+async function loadRegionCo() {
+  try {
+    const d = await (await fetch("/api/region_company?month=" + encodeURIComponent(state.month || ""))).json();
+    if (d.error) { toast(d.error); return; }
+    state.regionCo = d;
+  } catch (e) { toast("区域公司数据加载失败: " + e.message); }
+}
+
+function renderRegionCo() {
+  const d = state.regionCo;
+  const PH2 = `<td class="ph">—</td>`;
+  if (!d || !d.rows || !d.rows.length) {
+    document.getElementById("regionCoThead").innerHTML = "";
+    document.getElementById("regionCoTbody").innerHTML = `<tr><td class="empty">当前账期无区域公司数据</td></tr>`;
+    return;
+  }
+  document.getElementById("regionCoNote").innerHTML =
+    `口径：各金额指标四子列 = 去年 | 今年 | 同比值 | 同比率；` +
+    `同比值=今年−去年（万元差额，>0红 <0绿，约 0 显示 0.00），同比率=(今年−去年)÷|去年|×100（去年为 0/空显示 —，>0红↑ <0绿↓）；` +
+    `成本费用=营业收入−净利润不含计提总部管理费；` +
+    `成本费用同比、半收付净利润额同比=今年−去年（万元差额，>0红 <0绿）；` +
+    `累计回收现金收入（含税）（额）=今年−去年含税（万元差额，>0红 <0绿）；` +
+    `累计回收现金收入（不含税）（额）=今年−去年不含税（万元差额，>0红 <0绿）；` +
+    `半收付净利润率=半收付净利润/累计回收现金收入（不含税）；回款率=累计回收现金收入（不含税）/营业收入；` +
+    `半收付净利润率同比=（今年半收付净利润−去年）÷|去年|×100（去年为负取绝对值）；` +
+    `累计回收现金收入（含税）（率）=（今年含税−去年含税）÷|去年含税|×100；` +
+    `累计回收现金收入（不含税）（率）=（今年不含税−去年不含税）÷|去年不含税|×100。数据批次：今年/去年表统一为处理月快照 <b>${fmtMonth(d.month)}</b>。`;
+  // 动态表头（2026-12-03 用户确定）：按「区域公司数据列」勾选过滤指标组（四子列）与同比单列
+  const selCo = state.anaSel.co;
+  const G = selCo ? REGION_CO_G.filter(([k]) => selCo.includes(k)) : REGION_CO_G;
+  const YS = selCo ? REGION_CO_YOYS.filter(([k]) => selCo.includes(k)) : REGION_CO_YOYS;
+  // 表头（2026-12-03 用户确定改版）：区域公司(rowspan3) + 5 指标×4 子列 + 5 同比(rowspan3)；
+  // 二级行 = 去年/今年/同比值/同比率，第三行 = 各指标取数口径（红色小字）
+  let h1 = `<tr><th rowspan="3" style="min-width:56px">区域公司</th>` +
+    G.map(([, t]) => t.length >= 8
+      ? `<th colspan="4" style="min-width:96px;white-space:normal">${t}</th>`
+      : `<th colspan="4">${t}</th>`).join("");
+  // 同比列为派生指标（2026-11-30 用户确定）：表头内嵌算法标注（徽章样式，悬停看完整说明）
+  YS.forEach(([, t, , doc]) => {
+    h1 += (t.length >= 8
+      ? `<th rowspan="3" style="width:96px;white-space:normal">${t}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`
+      : `<th rowspan="3">${t}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`);
+  });
+  const h2 = "<tr>" + G.map(() => "<th>去年</th><th>今年</th><th>同比值</th><th>同比率</th>").join("") + "</tr>";
+  const h3 = `<tr class="doc-row">` + G.map(([, , doc]) =>
+    `<th colspan="4" title="${esc(doc)}">${docHtml(doc)}</th>`).join("") + "</tr>";
+  document.getElementById("regionCoThead").innerHTML = h1 + "</tr>" + h2 + "</tr>" + h3;
+  const money = v => v == null ? PH2 : `<td class="num">${wan0(v)}</td>`;
+  const pctTd = v => {
+    if (v == null || !isFinite(v)) return PH2;
+    if (Math.abs(v) < 0.005) return `<td class="num"><span class="flat">0.00%</span></td>`;
+    const cls = v > 0 ? "up" : "down", arrow = v > 0 ? "↑" : "↓";
+    return `<td class="num"><span class="${cls}">${arrow}${Math.abs(v).toFixed(2)}%</span></td>`;  // 5 个同比列统一 ↑x.xx%（2026-11-30）
+  };
+  // 成本费用同比（万元差额）：>0 红 <0 绿，无 % 号无箭头（2026-11-30 用户确定）
+  const diffTd = v => {
+    if (v == null || !isFinite(v)) return PH2;
+    if (Math.abs(v) < 0.005) return `<td class="num"><span class="flat">0.00</span></td>`;
+    return `<td class="num"><span class="${v > 0 ? "up" : "down"}">${wan0(v)}</span></td>`;
+  };
+  const yoyTd = (r, k, ty) => ty === "diff" ? diffTd(r[k]) : pctTd(r[k]);
+  // 指标四子列（与 renderBizAnalysis 同款口径）：去年|今年|同比值|同比率
+  const grpCells = o => G.map(([k]) => {
+    const p = (o.prev || {})[k], c = (o.cur || {})[k];
+    if (p == null || c == null) return money(p) + money(c) + PH2 + PH2;
+    const dv = c - p;
+    const diff = Math.abs(dv) < 0.005 ? `<td class="num"><span class="flat">0.00</span></td>`
+      : `<td class="num"><span class="${dv > 0 ? "up" : "down"}">${wan0(dv)}</span></td>`;
+    if (p === 0) return money(p) + money(c) + diff + PH2;   // 去年为 0，同比率不可算
+    const r = dv / Math.abs(p) * 100;
+    const rate = Math.abs(r) < 0.005 ? `<td class="num"><span class="flat">0.00%</span></td>`
+      : `<td class="num"><span class="${r > 0 ? "up" : "down"}">${r > 0 ? "↑" : "↓"}${Math.abs(r).toFixed(2)}%</span></td>`;
+    return money(p) + money(c) + diff + rate;
+  }).join("");
+  const rowHtml = r => `<tr><td>${esc(r.region)}</td>` + grpCells(r) +
+    YS.map(([k, , ty]) => yoyTd(r, k, ty)).join("") + "</tr>";
+  const expect = 1 + G.length * 4 + YS.length;
+  const built = rowHtml(d.rows[0]);
+  if ((built.match(/<td/g) || []).length !== expect)
+    console.error("[列位错位] 区域公司数据表：实际", (built.match(/<td/g) || []).length, "≠ 期望", expect);
+  let body = d.rows.map(rowHtml).join("");
+  // 合计行放表头上方（2026-11-30 用户确定，与据项目状态分析同款），不再追加到表尾
+  const t = d.total;
+  if (t) document.getElementById("regionCoThead").innerHTML +=
+    `<tr class="ana-total"><td>区域小计</td>` + grpCells(t) +
+    YS.map(([k, , ty]) => yoyTd(t, k, ty)).join("") + "</tr>";
+  document.getElementById("regionCoTbody").innerHTML = body;
+  fixAnaHead("regionCoTable");
+}
+function splitMetricKey(k) {
+  // "v" 为派生指标单值子列（如 bsf_net_profit_cur_adj_v，2026-12-03 二级下钻通用化）
+  for (const s of ["y1231", "prev", "cur", "v"]) {
+    if (k.endsWith("_" + s)) return { m: k.slice(0, -s.length - 1), s };
+  }
+  return { m: k, s: "" };
+}
+async function openDrill(td) {
+  closeDrill();
+  const m = td.dataset.m, s = td.dataset.s, label = td.dataset.label || m;
+  const key = td.closest("tr")?.dataset?.key || "";
+  const keyCn = key ? key.split("|").map((v, i) => ["业态:", "状态:", "时间窗:", "区域:"][i] + v).join("　") : "";
+  const isYoy = s === "yoy", isDer = !!DERIVED_INPUTS[m], isPair = repPairMetric(m);
+  const cell = drillCell(key);
+  let fmlRows = "", pairHtml = "";
+  drillEl = document.createElement("div");
+  drillEl.id = "drillPop";
+  drillEl._inputs = [];  // 公式输入行 → {key, m, s, compare}，供「查看明细」二次穿透
+  if (isPair) {
+    // 汇总对比行：保留原明细/公式逻辑，另在顶部并列展示去年、今年、同比数、同比百分点
+    const y = repYoy(cell, m);
+    const fmt = v => v == null ? "—" : (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+    const diffHtml = y ? `<span class="${repTone(y.diff)}">${fmt(y.diff)}</span>` : "—";
+    const pctHtml = y && y.pct != null ? `<span class="${repTone(y.pct)}">${repPctText(y)}</span>` : "—";
+    const card = (t, v) => `<div class="ps-item"><div class="ps-label">${t}</div><div class="ps-value">${v}</div></div>`;
+    pairHtml = `<div class="pair-summary">`
+      + card("去年数据（万元）", y ? fmt(y.p) : "—")
+      + card("今年数据（万元）", y ? fmt(y.q) : "—")
+      + card("同比数（万元）", diffHtml)
+      + card("同比百分点", pctHtml)
+      + `</div>`;
+  }
+  if (isYoy) {
+    const p = cell?.[`${m}_prev`], q = cell?.[`${m}_cur`];
+    const row = (n, v, k) => { let idx = -1;
+      if (k) { idx = drillEl._inputs.length; drillEl._inputs.push({ key, ...splitMetricKey(k) }); }
+      return `<tr><td>${n}</td><td class="num">${v}</td>${idx >= 0 ? `<td><a href="javascript:void(0)" onclick="drillInput(${idx})">查看明细</a></td>` : "<td></td>"}</tr>`; };
+    const fmlTxt = m === "discount"
+      ? "（今年力度−去年力度）/去年力度×100%（折让库内为负，按力度=绝对值计算），加大红↑ 减小绿↓"
+      : "（今年−去年）/|去年|×100%，>0红↑ <0绿↓";
+    fmlRows = row("同比公式", fmlTxt, null)
+      + row("去年", p == null ? "—" : wan0(p) + " 万", `${m}_prev`)
+      + row("今年", q == null ? "—" : wan0(q) + " 万", `${m}_cur`);
+  } else if (isDer) {
+    const seg = s === "yoy" ? ["prev", "cur"] : [s];
+    // 公式涉及指标清单：中文指标名 + 中文来源表 + 当前汇总值（2026-12-02 用户确定）
+    fmlRows = `<tr><th>公式涉及指标</th><th>来源数据库表</th><th class="num">当前汇总值（万元）</th></tr>`;
+    (DERIVED_INPUTS[m](seg[0]) || []).forEach(k => {
+      const v = cell?.[k];
+      fmlRows += `<tr><td>${esc(repInputCn(k))}</td><td>${esc(repSourceCn(k))}</td>`
+        + `<td class="num">${v == null || !isFinite(v) ? "—" : wan0(v)}</td></tr>`;
+    });
+  }
+  const fmlHtml = fmlRows ? `<table class="fml">${fmlRows}</table>` : "";
+  const doc = REP_DOC[m + "_" + s] || REP_DOC[m] || "口径说明待补充。";  // 细项级口径优先（2026-12-03）
+  const dims = `<div class="doc">${doc}${keyCn ? "\n行维度：　" + keyCn : "\n（小计/合计 = 可见行动态累加，无单一明细清单）"}</div>`;
+  drillEl._meta = { label, metric: m, key, month: state.month || "", compare: isPair };
+  drillEl.innerHTML = `<h4><span>${label} · 统计逻辑</span><span class="h4-actions">`
+    + `<button class="drill-exp" onclick="exportDrill()">导出明细</button>`
+    + `<span class="x" onclick="closeDrill()">✕ 关闭</span></span></h4>`
+    + `<div class="head-fixed">${dims}${pairHtml}${fmlHtml}<div id="drillHead"></div></div>`
+    + `<div class="scroll"><div id="drillDetail"></div></div>`;
+  document.body.appendChild(drillEl);  // 居中定位由 CSS（left/top 50% + translate）完成
+  // 派生指标：自动拉逐项目「输入值 + 计算结果」明细；单表指标：普通明细清单
+  if (key && isDer) drillDerived(key, m, s);
+  else if (key && !isDer && !isYoy) drillInput(-1, { key, m, s, compare: isPair });
+}
+async function drillInput(idx, direct) {
+  const spec = direct || drillEl._inputs[idx];
+  const holder = document.getElementById("drillDetail");
+  const headEl = document.getElementById("drillHead");
+  if (!spec || !holder) return;
+  headEl.innerHTML = "";
+  holder.innerHTML = "加载明细中…";
+  try {
+    const base = `/api/rep_drill?month=${state.month || ""}&key=${encodeURIComponent(spec.key)}`
+      + `&metric=${spec.m}&legal_mode=${state.repLegal || "exclude"}`;
+    const fetchJson = sub => fetch(base + "&sub=" + encodeURIComponent(sub)).then(r => r.json());
+    const compare = !!spec.compare && repPairMetric(spec.m);
+    let d, dp = null, dc = null;
+    if (compare) { [dp, dc] = await Promise.all([fetchJson("prev"), fetchJson("cur")]); d = dp; }
+    else d = await fetchJson(spec.s);
+    if (d.error || (compare && (dp.error || dc.error))) {
+      holder.innerHTML = `<div class="doc">明细穿透不可用：${esc(d.error || (dp && dp.error) || (dc && dc.error))}</div>`;
+      return;
+    }
+    const fmt = v => v == null || !isFinite(Number(v)) ? "—"
+      : (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+    const pctText = (cur, prev) => {
+      if (cur == null || prev == null || Number(prev) === 0) return "—";
+      const r = (Number(cur) - Number(prev)) / Math.abs(Number(prev)) * 100;
+      if (Math.abs(r) < 0.005) return `<span class="flat">0.00%</span>`;
+      return `<span class="${r > 0 ? "up" : "down"}">${r > 0 ? "↑" : "↓"}${Math.abs(r).toFixed(2)}%</span>`;
+    };
+    const yoyCls = v => Math.abs(v) < 0.005 ? "flat" : v > 0 ? "up" : "down";
+    const region = (spec.key || "").split("|")[3] || "—";
+    drillEl._meta = { ...(drillEl._meta || {}), metric: spec.m, region, compare,
+                      detailLabel: d.value_label || (dp && dp.value_label) || (dc && dc.value_label) || "钻取明细" };
+    let COLS, headRow, sumRow, rowHtml;
+    if (compare) {
+      // 去年/今年明细按立项编码合并成同一行项目：保留项目名称、法人、状态、日期等维度，金额并列对比
+      const map = new Map();
+      const put = (r, side) => {
+        if (!r) return;
+        const id = String(r.code || r.name || "");
+        let it = map.get(id);
+        if (!it) {
+          it = { code: r.code, name: r.name, legal: r.legal, status: r.status,
+                 entry: r.entry, exit: r.exit, prev: 0, cur: 0 };
+          map.set(id, it);
+        }
+        it[side] += Number(r.value || 0);
+        // 展示维度取今年行优先，去年行兜底；避免某年缺行时维度空白
+        if (side === "cur") {
+          it.name = r.name || it.name; it.legal = r.legal || it.legal;
+          it.status = r.status || it.status; it.entry = r.entry || it.entry; it.exit = r.exit || it.exit;
+        }
+      };
+      (dp.rows || []).forEach(r => put(r, "prev"));
+      (dc.rows || []).forEach(r => put(r, "cur"));
+      const rows = Array.from(map.values()).map(it => ({ ...it, yoy: it.cur - it.prev }));
+      rows.sort((a, b) => Math.abs(b.cur || b.prev) - Math.abs(a.cur || a.prev));
+      const tp = Number(dp.total || 0), tc = Number(dc.total || 0), ty = tc - tp;
+      // 区域公司、项目状态独立列；进/撤日期合并一列，窄屏仍保持金额完整可读
+      COLS = `<colgroup><col style="width:17%"><col style="width:13%"><col style="width:7%">`
+        + `<col style="width:7%"><col style="width:11%">`
+        + `<col style="width:13%"><col style="width:13%"><col style="width:11%"><col style="width:8%"></colgroup>`;
+      headRow = `<tr><th>项目（编码/名称）</th><th>法人名称</th><th>区域公司</th><th>项目状态</th><th>时间（进/撤）</th>`
+        + `<th class="num">去年（万元）</th><th class="num">今年（万元）</th>`
+        + `<th class="num">同比数（万元）</th><th class="num">百分点</th></tr>`;
+      sumRow = `<tr class="sum"><td colspan="5">合计（${rows.length} 行，去年/今年口径与格子一致）</td>`
+        + `<td class="num">${fmt(tp)}</td><td class="num">${fmt(tc)}</td>`
+        + `<td class="num"><span class="${yoyCls(ty)}">${fmt(ty)}</span></td><td class="num pctCell">${pctText(tc, tp)}</td></tr>`;
+      rowHtml = rows.map(r => {
+        const lg = r.legal || "";
+        const proj = [esc(r.code || ""), esc(r.name || "")].filter(Boolean).join("<br>");
+        const time = [r.entry ? "进" + esc(r.entry) : "进—", r.exit ? "撤" + esc(r.exit) : "撤—"].join("<br>");
+        return `<tr><td class="projCell">${proj}</td>`
+          + `<td title="${esc(lg)}">${esc(lg.length > 12 ? lg.slice(0, 12) + "…" : lg)}</td>`
+          + `<td class="dimCell">${esc(region)}</td><td class="dimCell">${esc(r.status || "—")}</td>`
+          + `<td class="dimCell">${time}</td>`
+          + `<td class="num">${fmt(r.prev)}</td><td class="num">${fmt(r.cur)}</td>`
+          + `<td class="num"><span class="${yoyCls(r.yoy)}">${fmt(r.yoy)}</span></td>`
+          + `<td class="num pctCell">${pctText(r.cur, r.prev)}</td></tr>`; }).join("");
+    } else {
+      COLS = `<colgroup><col style="width:12%"><col style="width:12%"><col style="width:20%">`
+        + `<col style="width:8%"><col style="width:7%"><col style="width:9%"><col style="width:9%"><col style="width:23%"></colgroup>`;
+      headRow = `<tr><th>立项编码</th><th>项目名称</th><th>法人名称</th><th>区域公司</th><th>项目状态</th><th>进场日期</th><th>撤场日期</th><th class="num">${esc(d.value_label || "指标")}（万元）</th></tr>`;
+      sumRow = `<tr class="sum"><td colspan="7">合计（${d.count} 行，口径与格子一致）</td><td class="num">${fmt(d.total)}</td></tr>`;
+      rowHtml = (d.rows || []).map(r => { const lg = r.legal || "";
+        return `<tr><td>${esc(r.code || "")}</td><td>${esc(r.name || "")}</td>`
+          + `<td title="${esc(lg)}">${esc(lg.length > 10 ? lg.slice(0, 10) + "…" : lg)}</td>`
+          + `<td class="dimCell">${esc(region)}</td><td>${esc(r.status || "")}</td>`
+          + `<td>${esc(r.entry || "")}</td><td>${esc(r.exit || "")}</td>`
+          + `<td class="num">${fmt(r.value ?? 0)}</td></tr>`; }).join("");
+    }
+    // 两张物理独立的表：表头+合计行固定在 .head-fixed，明细行在 .scroll 滚动；colgroup 保证列对齐
+    headEl.innerHTML = `<table class="drill-t">${COLS}<thead>${headRow}${sumRow}</thead></table>`;
+    holder.innerHTML = `<table class="drill-t">${COLS}<tbody>${rowHtml}</tbody></table>`;
+  } catch (e) { holder.innerHTML = `<div class="doc">明细加载失败：${esc(String(e))}</div>`; }
+}
+// 派生指标弹窗：按项目列出公式直接构成项（派生/原始均可）的值、来源（中文）与最终计算结果；
+// 构成项全部可点击 → 单项目小弹窗（2026-12-03 用户确定，与半收付净利润同比额同款二级下钻）
+async function drillDerived(key, m, s) {
+  const holder = document.getElementById("drillDetail");
+  const headEl = document.getElementById("drillHead");
+  if (!holder || !headEl) return;
+  headEl.innerHTML = "";
+  holder.innerHTML = "正在加载项目明细…";
+  try {
+    const seg = s === "yoy" ? ["prev", "cur"] : [s];
+    // 公式直接构成项：派生构成项按各自 DERIVED_INPUTS 取数后计算，原始构成项直接取数
+    const comps = (DERIVED_INPUTS[m](seg[0]) || []).map(k => {
+      const sp = splitMetricKey(k);
+      const isDer = !!DERIVED_INPUTS[sp.m];
+      return { key: k, cn: repInputCn(k), src: repSourceCn(k), isDer,
+               rawKeys: isDer ? (DERIVED_INPUTS[sp.m](sp.s) || []) : [k] };
+    });
+    const rawList = [...new Set(comps.flatMap(c => c.rawKeys))];
+    const specs = rawList.map(k => {
+      const sp = splitMetricKey(k);
+      return { key: k, m: sp.m, s: sp.s, cn: repInputCn(k), src: repSourceCn(k) };
+    });
+    const base = `/api/rep_drill?month=${state.month || ""}&key=${encodeURIComponent(key)}`
+      + `&legal_mode=${state.repLegal || "exclude"}`;
+    const ds = await Promise.all(specs.map(sp =>
+      fetch(base + `&metric=${encodeURIComponent(sp.m)}&sub=${encodeURIComponent(sp.s)}`).then(r => r.json())));
+    const bad = ds.find(d => d.error);
+    if (bad) throw new Error(bad.error);
+    // 按立项编码合并各输入指标；缺失视为 0（与服务端聚合口径一致）
+    const map = new Map();
+    specs.forEach((sp, i) => (ds[i].rows || []).forEach(r => {
+      const id = String(r.code || r.name || "");
+      let it = map.get(id);
+      if (!it) { it = { code: r.code, name: r.name, legal: r.legal, status: r.status, vals: specs.map(() => 0) }; map.set(id, it); }
+      it.vals[i] += Number(r.value || 0);
+      if (!it.name && r.name) it.name = r.name;
+      if (!it.legal && r.legal) it.legal = r.legal;
+    }));
+    const fn = REP_DERIVED_FN[m];
+    const idxOf = k => rawList.indexOf(k);
+    const colCalc = (c, vals) => c.isDer
+      ? REP_DERIVED_FN[splitMetricKey(c.key).m](c.rawKeys.map(k => vals[idxOf(k)] ?? 0))
+      : (vals[idxOf(c.key)] ?? 0);
+    const rows = Array.from(map.values()).map(it => {
+      const colVals = comps.map(c => colCalc(c, it.vals));
+      return { ...it, colVals, result: fn ? fn(colVals) : null };
+    });
+    rows.sort((a, b) => Math.abs(b.result || 0) - Math.abs(a.result || 0));
+    const negCount = rows.filter(r => (r.result ?? 0) < 0).length;
+    const totals = specs.map((sp, i) => Number(ds[i].total || 0));
+    const colTotals = comps.map(c => colCalc(c, totals));
+    const totalResult = fn ? fn(colTotals) : null;
+    const fmt = v => v == null || !isFinite(Number(v)) ? "—"
+      : (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+    const region = (key || "").split("|")[3] || "—";
+    drillEl._meta = { ...(drillEl._meta || {}), metric: m, region,
+                      detailLabel: (drillEl._meta && drillEl._meta.label) || "派生指标" };
+    const nCols = comps.length;
+    const fixed = [11, 14, 16, 9], rest = (100 - fixed.reduce((a, b) => a + b, 0)) / (nCols + 1);
+    const COLS = `<colgroup>` + fixed.map(w => `<col style="width:${w}%">`).join("")
+      + Array.from({ length: nCols + 1 }, () => `<col style="width:${rest}%">`).join("") + `</colgroup>`;
+    const headRow = `<tr><th>立项编码</th><th>项目名称</th><th>法人名称</th><th>项目状态</th>`
+      + comps.map(c => `<th class="num nest" data-nest-k="${c.key}" title="点击查看该列${c.isDer ? "的算法与相关指标" : "的取值来源"}">`
+        + `${esc(c.cn)}（万元）<br><span style="font-weight:400;color:#64748b">${esc(c.src)}</span></th>`).join("")
+      + `<th class="num">${esc((drillEl._meta && drillEl._meta.label) || "计算结果")}（万元）</th></tr>`;
+    const sumRow = `<tr class="sum"><td colspan="4">合计（${rows.length} 个项目，其中 ${negCount} 个为负）</td>`
+      + colTotals.map(v => `<td class="num">${fmt(v)}</td>`).join("")
+      + `<td class="num">${fmt(totalResult)}</td></tr>`;
+    const rowHtml = rows.map(r => {
+      const lg = r.legal || "";
+      const neg = (r.result ?? 0) < 0;   // 结果为负：整行浅绿底 + 结果列绿字加粗
+      const valCells = comps.map((c, ci) => `<td class="num nest" data-nest-k="${c.key}" title="点击查看该项目 ${esc(c.cn)} 的${c.isDer ? "计算过程" : "取值来源"}">${fmt(r.colVals[ci])}</td>`).join("");
+      return `<tr${neg ? ' class="neg"' : ""}><td>${esc(r.code || "")}</td><td>${esc(r.name || "")}</td>`
+        + `<td title="${esc(lg)}">${esc(lg.length > 12 ? lg.slice(0, 12) + "…" : lg)}</td>`
+        + `<td class="dimCell">${esc(r.status || "—")}</td>`
+        + valCells
+        + `<td class="num">${fmt(r.result)}</td></tr>`;
+    }).join("");
+    headEl.innerHTML = `<table class="drill-t">${COLS}<thead>${headRow}${sumRow}</thead></table>`;
+    holder.innerHTML = `<table class="drill-t">${COLS}<tbody>${rowHtml}</tbody></table>`;
+  } catch (e) { holder.innerHTML = `<div class="doc">项目明细加载失败：${esc(String(e))}</div>`; }
+}
+// 钻取弹窗独立导出（2026-11-30 用户确定）：导出当前弹窗展示的汇总、公式与明细，单位与页面一致（万元）
+function exportDrill() {
+  if (!drillEl) return;
+  const meta = drillEl._meta || {};
+  const safe = s => String(s || "").replace(/[\\/:*?"<>|]/g, "_");
+  const doc = drillEl.querySelector(".doc")?.textContent.trim() || "";
+  const ps = Array.from(drillEl.querySelectorAll(".pair-summary .ps-item"))
+    .map(it => `<td>${esc(it.querySelector(".ps-label")?.textContent || "")}：${esc(it.querySelector(".ps-value")?.textContent || "")}</td>`).join("");
+  const summaryTable = ps ? `<table border="1"><tr>${ps}</tr></table>` : "";
+  const fml = drillEl.querySelector("table.fml")?.outerHTML || "";
+  const h = document.querySelector("#drillHead table"), b = document.querySelector("#drillDetail table");
+  const detail = h && b
+    ? `<table border="1">${h.querySelector("colgroup")?.outerHTML || ""}<thead>${h.querySelector("thead")?.innerHTML || ""}</thead><tbody>${b.querySelector("tbody")?.innerHTML || ""}</tbody></table>`
+    : "";
+  const html = xlsSigned(`<html><head><meta charset="utf-8"></head><body>`
+    + `<table border="1"><tr><td><b>${esc(meta.detailLabel || meta.label || "钻取明细")} · 钻取明细（${esc(meta.month || "")}・区域：${esc(meta.region || "—")}）</b></td></tr>`
+    + `<tr><td>${esc(doc)}</td></tr></table><br>`
+    + summaryTable + (summaryTable ? "<br>" : "") + fml + (fml ? "<br>" : "") + detail + `</body></html>`);
+  const blob = new Blob(['\ufeff' + html], { type: "application/vnd.ms-excel" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `钻取明细_${safe(meta.detailLabel || meta.label || "指标")}_${safe(meta.month || "")}.xls`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+// 事件委托：点击带 data-m 的数字格弹悬浮窗；点击空白处关闭
+document.getElementById("repTable").addEventListener("click", e => {
+  if (e.target.closest("tr.rep-unmatched")) return;  // 异常数据行由行内 onclick=repUnDrill 处理，避免同一事件冒泡到此处把刚打开的弹窗立即关闭
+  const td = e.target.closest("td.num[data-m]");
+  if (td && drillEl && drillEl.contains(e.target)) return;
+  if (td) openDrill(td);
+  else if (drillEl && !drillEl.contains(e.target)) closeDrill();
+});
+
+// 二级下钻小弹窗（2026-12-03 用户确定，适用于所有派生列）：基于点击行的单个项目，公式与指标一一对应展示该项目数值；
+// 构成项为派生指标时展示其完整公式步骤，为原始指标时展示单步取值；点击小弹窗外自动关闭
+document.addEventListener("click", e => {
+  const t = e.target.closest("#drillPop .nest[data-nest-k]");
+  if (t && drillEl) {
+    const tr = t.closest("tr"), isHeader = t.tagName === "TH";
+    drillNested(t.dataset.nestK,
+      isHeader ? null : tr?.children[0]?.textContent.trim(),
+      isHeader ? null : tr?.children[1]?.textContent.trim());
+    return;
+  }
+  if (nestPop && !nestPop.contains(e.target)) closeNestPop();
+});
+let nestPop = null;
+function closeNestPop() { if (nestPop) { nestPop.remove(); nestPop = null; } }
+async function drillNested(k, code, name) {
+  if (!drillEl) return;
+  const key = drillEl._meta && drillEl._meta.key;
+  if (!key || !k) return;
+  const sp = splitMetricKey(k);
+  const isDer = !!DERIVED_INPUTS[sp.m];
+  const label = repInputCn(k);
+  closeNestPop();
+  nestPop = document.createElement("div");
+  nestPop.id = "nestPop";
+  const projTxt = code
+    ? `立项编码：${esc(code)}　　项目名称：${esc(name || "—")}`
+    : "全部项目合计（当前行维度汇总口径）";
+  nestPop.innerHTML = `<h4><span>${esc(label)} · 项目计算明细</span><span class="x" onclick="closeNestPop()">✕ 关闭</span></h4>`
+    + `<div class="body">正在加载…</div>`;
+  document.body.appendChild(nestPop);
+  const body = nestPop.querySelector(".body");
+  try {
+    // 派生构成项：取其自身 DERIVED_INPUTS 展示公式步骤；原始构成项：单步取值
+    const inputKeys = isDer ? (DERIVED_INPUTS[sp.m](sp.s) || []) : [k];
+    const ops = isDer ? (DERIVED_OPS[sp.m] || []) : [];
+    const base = `/api/rep_drill?month=${state.month || ""}&key=${encodeURIComponent(key)}`
+      + `&legal_mode=${state.repLegal || "exclude"}`;
+    const ds = await Promise.all(inputKeys.map(k2 => {
+      const sp2 = splitMetricKey(k2);
+      return fetch(base + `&metric=${encodeURIComponent(sp2.m)}&sub=${encodeURIComponent(sp2.s)}`).then(r => r.json());
+    }));
+    const bad = ds.find(d => d.error);
+    if (bad) throw new Error(bad.error);
+    const fn = isDer ? REP_DERIVED_FN[sp.m] : null;
+    // 单项目模式：仅取点击行项目（按立项编码匹配）的各指标值；缺失视为 0（与聚合口径一致）
+    let vals;
+    if (code) {
+      vals = inputKeys.map(() => 0);
+      inputKeys.forEach((k2, i) => (ds[i].rows || []).forEach(r => {
+        if (String(r.code || "") === code) vals[i] += Number(r.value || 0);
+      }));
+    } else vals = inputKeys.map((k2, i) => Number(ds[i].total || 0));
+    const fmt = v => v == null || !isFinite(Number(v)) ? "—"
+      : (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+    const result = fn ? fn(vals) : vals[0];
+    // 公式与数值一一对应：公式行 + 该项目数值逐项代入行
+    const fmlTxt = inputKeys.map((k2, i) => `${i ? (ops[i - 1] + " ") : ""}${repInputCn(k2)}`).join(" ");
+    const subTxt = inputKeys.map((k2, i) => `${i ? (ops[i - 1] + " ") : ""}${fmt(vals[i])}`).join(" ");
+    const fmlRowTxt = isDer ? `公式　${label} ＝ ${fmlTxt}`
+      : `取值　${label}（原始指标，无派生公式）`;
+    const subRowTxt = isDer ? `代入　${subTxt} ＝` : `取值 ＝`;
+    const stepRows = inputKeys.map((k2, i) => `<tr><td>${i + 1}</td><td>${i === 0 ? "取值" : esc(ops[i - 1])}</td>`
+      + `<td>${esc(repInputCn(k2))}</td><td>${esc(repSourceCn(k2))}</td><td class="num">${fmt(vals[i])}</td></tr>`).join("");
+    body.innerHTML = `<div class="doc">${esc(REP_DOC[sp.m + "_" + sp.s] || REP_DOC[sp.m] || "")}</div>`
+      + `<div class="proj-line">${projTxt}</div>`
+      + `<table><tr><th>步骤</th><th>运算</th><th>指标</th><th>来源数据库表</th><th class="num">数值（万元）</th></tr>`
+      + `<tr><td colspan="4" class="fml-cell">${fmlRowTxt}</td><td class="num">—</td></tr>`
+      + stepRows
+      + `<tr><td colspan="4" class="fml-cell">${subRowTxt}</td><td class="num">${fmt(result)}</td></tr></table>`;
+  } catch (e) { body.innerHTML = `<div class="doc">加载失败：${esc(String(e))}</div>`; }
+}
+
+/* ══ 报表导出（Excel 兼容 HTML .xls，2026-11-26）══
+   total = 合计导出：两级表头 + 当前筛选的总合计行（不带明细数据行）
+   all   = 全表导出：忽略筛选，全部行维度 + 组小计 + 总合计 */
+function repExcelHead() {
+  const DIMS = ["业态", "项目状态", "时间条件", "区域公司"];
+  let r1 = DIMS.map(t => `<td rowspan="2"><b>${t}</b></td>`).join("");
+  let r2 = "";
+  REP_HEADERS.forEach((h, i) => {
+    const subs = repSubs(i);
+    if (h.subs.length === 1 && !h.subs[0]) r1 += `<td rowspan="2"><b>${h.label}</b></td>`;
+    else { r1 += `<td colspan="${subs.length}"><b>${h.label}</b></td>`;
+           r2 += subs.map(s => `<td>${s || ""}</td>`).join(""); }
+  });
+  return `<tr>${r1}</tr>${r2 ? `<tr>${r2}</tr>` : ""}`;
+}
+function repExcelCells(c) {
+  const money = x => (x == null || (typeof x === "number" && !isFinite(x)))
+    ? "<td></td>" : `<td style="mso-number-format:'#,##0'">${wan0(x)}</td>`;
+  const pct = (o, m) => {
+    const p = o?.[`${m}_prev`], q = o?.[`${m}_cur`];
+    if (p == null || q == null || p === 0) return "<td></td>";
+    const r = (q - p) / Math.abs(p) * 100;
+    if (Math.abs(r) < 0.005) return "<td>0.00%</td>";
+    const color = r > 0 ? "#ff6b6b" : "#4ade80", arrow = r > 0 ? "↑" : "↓";
+    return xlsSigned(`<td><span style="color:${color};font-weight:600">${arrow}${Math.abs(r).toFixed(2)}%</span></td>`);
+  };
+  return REP_DATA_COLS.map((it, i) => {
+    if (!it) return `<td colspan="${repSubs(i).length}"></td>`;
+    const base = (it.subs || ["prev", "cur"]).map(s => {
+      const v = c?.[`${it.m}_${s}`];
+      if (it.m === "bsf_net_profit_yoy_amt")
+        return v == null || !isFinite(v) ? "<td></td>"
+          : `<td style="mso-number-format:'#,##0';color:${repYoyColor(v)}">${wan0(v)}</td>`;
+      return (it.pct && it.pct.includes(s)) ? pct(c, it.m) : money(v);
+    }).join("");
+    if (!REP_PAIR(i)) return base;
+    const y = repYoy(c, it.m);
+    return base + repDiffExcel(y) + repPctExcel(y);
+  }).join("");
+}
+function exportRep(kind) {
+  const D = state.repData && state.repData.month === state.month ? state.repData.data : null;
+  if (!D || (kind === "total" && !state.repTot)) { alert("报表数据尚未加载完成，请稍候重试"); return; }
+  const rows = [];
+  if (kind === "total") {
+    rows.push(`<tr><td><b>合计：</b></td><td></td><td></td><td></td>${repExcelCells(state.repTot)}</tr>`);
+  } else {
+    const Y = repYear();
+    const tot = {};
+    const acc = (o, c) => { if (c) for (const fld in c) o[fld] = (o[fld] || 0) + c[fld]; return o; };
+    repGroups(Y).forEach(g => {          // 全表导出：忽略筛选，全部组 × 全部区域（区域名单=区域公司配置）
+      const sub = {};
+      cfgRegions().forEach(rg => {
+        const c = D[`${g.biz}|${g.status}|${g.code}|${rg}`];
+        acc(sub, c); acc(tot, c);
+        rows.push(`<tr><td>${g.biz}</td><td>${g.status}</td><td>${g.cond}</td><td>${rg}</td>${repExcelCells(c)}</tr>`);
+      });
+      rows.push(`<tr><td></td><td></td><td>本组小计</td><td>合计</td>${repExcelCells(sub)}</tr>`);
+    });
+    // 异常数据行（2026-12-03 用户确定）：与页面一致，勾选「加入异常数据」时计入合计
+    const un = D["__unmatched__"];
+    if (un && Object.keys(un).length) {
+      rows.push(`<tr><td>异常数据</td><td>—</td><td>状态/时间未匹配</td><td>—</td>${repExcelCells(un)}</tr>`);
+      if (state.repUn) acc(tot, un);
+    }
+    rows.push(`<tr><td><b>合计：</b></td><td></td><td></td><td></td>${repExcelCells(tot)}</tr>`);
+  }
+  const html = `<table border="1">${repExcelHead()}${rows.join("")}</table>`;
+  const blob = new Blob(['\ufeff<html><head><meta charset="utf-8"></head><body>' + html + "</body></html>"],
+    { type: "application/vnd.ms-excel" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `项目状态分析_${kind === "total" ? "合计" : "全表"}_${state.month || ""}.xls`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// 区域公司利润分析导出（2026-11-26 用户确定）：一个文件上下两张表，与页面布局一致。
+// 直接取渲染好的 DOM（rowspan/colspan 合并表头 Excel 可识别），照抄 exportRep 的 .xls 方案
+function exportProfitAnalysis() {
+  const titleRow = t => `<tr><td><b style="font-size:14px">${t}</b></td></tr>`;
+  const grab = id => xlsSigned(document.getElementById(id).outerHTML.replace("<table ", '<table border="1" '));
+  const html = `<table>${titleRow("住宅利润分析（单位：万元）")}</table>${grab("anaResTable")}` +
+               `<br><br><table>${titleRow("政企利润分析（单位：万元）")}</table>${grab("anaGovTable")}` +
+               `<br><br><table>${titleRow("区域公司数据（单位：万元）")}</table>${grab("regionCoTable")}`;
+  const blob = new Blob(['\ufeff<html><head><meta charset="utf-8"></head><body>' + html + "</body></html>"],
+    { type: "application/vnd.ms-excel" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `区域公司利润分析_${state.month || ""}.xls`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ================= 项目分析（2026-11-28 新增：行=项目，今年/去年逐项目对比） =================
+// 仅本路由使用 state.paData / state.paSel；筛选全在前端做（勾选维度/高低方向/区域/属性/搜索），小计=可见行之和。
+const PA_EPS = 0.005;  // 高低方向判定阈值（万元），与同比 0 展示阈值一致
+
+async function showProjectAnalysis() {
+  document.getElementById("grpReport").classList.remove("collapsed");
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "settingsView", "dashView"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+  document.getElementById("paView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+    document.getElementById(id).classList.remove("on"));
+  document.getElementById("navProjectAnalysis").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 住宅/政企项目同比分析`;
+  if (!state.paSel.dims) state.paSel.dims = [...PA_DEFAULT_DIMS];
+  if (!state.regionCfg) await loadRegionCfg();
+  await loadProjectAnalysis();
+  renderProjectAnalysis();
+}
+
+async function loadProjectAnalysis(m) {
+  const s = state.paSel;
+  try {
+    const d = await (await fetch("/api/project_analysis?month=" +
+      encodeURIComponent(m || state.month || "") + "&legal_mode=" + (s.legal ? "exclude" : "all"))).json();
+    if (d.error) { toast(d.error); return; }
+    state.paData = d;
+    state.month = d.month;
+    // 月份下拉 = 权责表可用数据月份（与看板同思路）
+    document.getElementById("monthSel").innerHTML = d.months.map(x =>
+      `<option value="${x}"${x === d.month ? " selected" : ""}>${fmtMonth(x)}</option>`).join("");
+    // 失效筛选自动清空；区域公司首次加载默认全选（2026-11-28 用户确定）
+    if (s.region === null) s.region = [...d.regions];
+    else if (s.region.length) s.region = s.region.filter(r => d.regions.includes(r));
+    if (s.attr && !d.attrs.includes(s.attr)) s.attr = "";
+    if (s.status && !(d.statuses || []).includes(s.status)) s.status = "";
+  } catch (e) { toast("项目分析数据加载失败: " + e.message); }
+}
+
+function paDims() {
+  const m = state.paData ? state.paData.metrics : {};
+  return Object.keys(m).filter(k => state.paSel.dims.includes(k));
+}
+
+// 主维度：同比上涨/下降判定与默认排序依据（2026-11-28 用户确定）。显式主维度被取消勾选时回退第一个勾选维度
+function paMain(dims) {
+  const s = state.paSel;
+  return (s.main && dims.includes(s.main)) ? s.main : dims[0];
+}
+// 同比百分比（%）：去年为 0/空或任一列为空 → null（与同比列显示规则一致）
+function paPct(r, k) {
+  const p = r.v[k] || [null, null];
+  if (p[0] == null || p[1] == null || Math.abs(p[1]) < PA_EPS) return null;
+  return (p[0] - p[1]) / Math.abs(p[1]) * 100;
+}
+// 同比值（万元差额）=今年−去年；任一列为空 → null（与同比值列显示规则一致）
+function paDiff(r, k) {
+  const p = r.v[k] || [null, null];
+  if (p[0] == null || p[1] == null) return null;
+  return p[0] - p[1];
+}
+// 重点项目（2026-12-03 用户确定，「或」关系）：满足任一即重点项目——
+// ① 成本汇总同比上涨（今年 > 去年）且 营业收入同比下降（今年 < 去年）；
+// ② 半收付净利润同比额下降（同比额 < 0，服务端按调整账期后口径算好放 r.yoy_bsf_adj，缺失不判定）。
+// 成本汇总口径（2026-12-04 用户确定表述）= 人力成本 + 工程成本 + 能耗成本净额；
+// 接口未单列该字段，按行内现有指标派生，任一侧全空则该条不成立。
+function paCost(r, i) {
+  const g = k => (r.v[k] || [null, null])[i];
+  const parts = [g("outsourcing_cost"), g("own_labor_cost"), g("engineering_cost"),
+                 g("energy_cost"), g("energy_service_income")];
+  if (parts.every(x => x == null)) return null;
+  return (parts[0] || 0) + (parts[1] || 0) + (parts[2] || 0) + (parts[3] || 0) - (parts[4] || 0);
+}
+function paIsKey(r) {
+  // 重点项目 = 所选条件（state.paSel.keyConds）的并集；空选集 → 无重点项目（2026-12-03 用户确定）
+  const conds = state.paSel.keyConds || [];
+  if (!conds.length) return false;
+  return conds.some(c => {
+    if (c === "cost_rev") {           // 条件①：成本汇总同比上涨（今年>去年）且营业收入同比下降（今年<去年）
+      const cc = paCost(r, 0), pc = paCost(r, 1);
+      const rc = (r.v.revenue || [])[0], rp = (r.v.revenue || [])[1];
+      return cc != null && pc != null && rc != null && rp != null && cc > pc && rc < rp;
+    }
+    if (c === "bsf_yoy") {            // 条件②：半收付净利润同比额下降（<0，元，调整账期后口径，服务端派生）
+      const yoy = r.yoy_bsf_adj;
+      return yoy != null && yoy < 0;
+    }
+    return false;
+  });
+}
+
+function paVisibleRows() {
+  const s = state.paSel, dims = paDims();
+  let rows = state.paData.rows;
+  if (s.region) rows = rows.filter(r => s.region.includes(r.region || ""));  // null=未初始化不过滤；勾选即包含，全不勾=0 行
+  if (s.attr) rows = rows.filter(r => (r.attr || "") === s.attr);
+  if (s.status) rows = rows.filter(r => (r.status || "") === s.status);  // 项目状态筛选（2026-11-30）
+  if (s.key === "key") rows = rows.filter(paIsKey);                       // 重点项目：满足所选重点条件任一（并集，见「重点条件」多选）
+  else if (s.key === "other") rows = rows.filter(r => !paIsKey(r));
+  if (s.q) {
+    const q = s.q.toLowerCase();  // 搜索范围仅限项目名称（2026-11-30 用户确定）
+    rows = rows.filter(r => String(r.name || "").toLowerCase().includes(q));
+  }
+  const key = paMain(dims);  // 主维度：方向筛选与默认排序依据
+  // 同比方向筛选（按主维度同比百分比：>0.005% 上涨 / <-0.005% 下降，与同比列 0.00% 阈值一致）
+  if (s.dir === "cur_high") rows = rows.filter(r => { const p = paPct(r, key); return p != null && p > PA_EPS; });
+  else if (s.dir === "prev_high") rows = rows.filter(r => { const p = paPct(r, key); return p != null && p < -PA_EPS; });
+  // 排序：表头点击优先（null 沉底），否则按同比方向默认序
+  const so = s.sort;
+  let cmp;
+  if (so && dims.includes(so.dim)) {
+    cmp = (a, b) => {
+      const pick = r => so.col === "yoy" ? paPct(r, so.dim)
+        : so.col === "diff" ? paDiff(r, so.dim)
+        : ((r.v[so.dim] || [null, null])[so.col === "prev" ? 1 : 0]);
+      const va = pick(a), vb = pick(b), na = va == null, nb = vb == null;
+      if (na && nb) return 0;
+      if (na) return 1;   // 空值固定沉底
+      if (nb) return -1;
+      return so.asc ? va - vb : vb - va;
+    };
+  } else if (s.dir === "cur_high") cmp = (a, b) => (paPct(b, key) ?? -Infinity) - (paPct(a, key) ?? -Infinity);
+  else if (s.dir === "prev_high") cmp = (a, b) => (paPct(a, key) ?? Infinity) - (paPct(b, key) ?? Infinity);
+  else cmp = (a, b) => ((b.v[key] || [0])[0] ?? 0) - ((a.v[key] || [0])[0] ?? 0);
+  return [...rows].sort(cmp);
+}
+
+function renderPaControls() {
+  const d = state.paData, s = state.paSel;
+  // 指标维度与区域公司 = 勾选面板式下拉框，点开后面板内勾选框多选（2026-11-28 用户确定）
+  // es=[[值,显示名]，isChecked=勾选判定，chg=checkbox 的 onchange 函数名
+  // es=[[值,显示名,悬停说明(可选)]，isChecked=勾选判定，chg=checkbox 的 onchange 函数名
+  const dd = (g, label, es, isChecked, chg, zeroTag) => {
+    const n = es.filter(([v]) => isChecked(v)).length;
+    const open = s.open === g;
+    const tag = !n ? (zeroTag || "（全部）") : n === es.length ? `（全选 ${n}）` : `（已选 ${n}）`;
+    return `<div class="pa-dd"><button class="pa-dd-btn${open ? " on" : ""}" onclick="paTogglePanel('${g}')">` +
+      `${esc(label)}${tag}▾</button>` +
+      `<div class="pa-dd-panel" style="display:${open ? "block" : "none"}">` +
+      es.map(([v, cn, t]) => `<label${t ? ` title="${esc(t)}"` : ""}><input type="checkbox" ${isChecked(v) ? "checked" : ""}` +
+        ` onchange="${chg}('${v}', this.checked)">${esc(cn)}</label>`).join("") +
+      `</div></div>`;
+  };
+  // 指标悬停说明：显示名 ← 源表 sheet「源表头」列（2026-12-03 用户确定）
+  const optTitle = k => {
+    const src = (d.metric_src || {})[k];
+    return src ? `${d.metrics[k] || k} ← 源表「${src[0]}」表头「${src[1]}」列` : "";
+  };
+  document.getElementById("paControls").innerHTML =
+    dd("权责收支表", "权责收支表指标", Object.entries(d.metric_groups["权责收支表"]).map(([k, cn]) => [k, cn, optTitle(k)]),
+       k => s.dims.includes(k), "paToggleDim") +
+    dd("半收付表", "半收付表指标", Object.entries(d.metric_groups["半收付表"]).map(([k, cn]) => [k, cn, optTitle(k)]),
+       k => s.dims.includes(k), "paToggleDim") +
+    dd("区域公司", "区域公司", d.regions.map(r => [r, r]),
+       r => s.region.includes(r), "paToggleRegion") +
+    `<label>主维度 <select onchange="state.paSel.main=this.value;state.paSel.sort=null;renderProjectAnalysis()">` +
+      paDims().map(k => `<option value="${k}"${paMain(paDims()) === k ? " selected" : ""}>${esc(d.metrics[k])}</option>`).join("") +
+      `</select></label>` +
+    `<label>同比方向 <select onchange="state.paSel.dir=this.value;renderProjectAnalysis()">` +
+      `<option value="all"${s.dir === "all" ? " selected" : ""}>全部项目</option>` +
+      `<option value="cur_high"${s.dir === "cur_high" ? " selected" : ""}>同比上涨</option>` +
+      `<option value="prev_high"${s.dir === "prev_high" ? " selected" : ""}>同比下降</option></select></label>` +
+    `<label>考核属性 <select onchange="state.paSel.attr=this.value;renderProjectAnalysis()">` +
+      `<option value="">全部</option>` +
+      d.attrs.map(a => `<option${s.attr === a ? " selected" : ""}>${esc(a)}</option>`).join("") + `</select></label>` +
+    `<label>项目状态 <select onchange="state.paSel.status=this.value;renderProjectAnalysis()">` +
+      `<option value="">全部</option>` +
+      (d.statuses || []).map(a => `<option${s.status === a ? " selected" : ""}>${esc(a)}</option>`).join("") + `</select></label>` +
+    `<label title="重点项目筛选：全部 / 仅重点项目 / 排除重点项目；重点项目=下方「重点条件」所选条件的并集">重点项目 <select onchange="state.paSel.key=this.value;renderProjectAnalysis()">` +
+      `<option value=""${s.key === "" ? " selected" : ""}>全部</option>` +
+      `<option value="key"${s.key === "key" ? " selected" : ""}>仅重点项目</option>` +
+      `<option value="other"${s.key === "other" ? " selected" : ""}>排除重点项目</option></select></label>` +
+    dd("keyCond", "重点条件", [["cost_rev", "① 成本汇总涨且营收降"], ["bsf_yoy", "② 半收付净利润同比额降"]],
+       c => (s.keyConds || []).includes(c), "paToggleKeyCond", "（未选条件→无重点项目）") +
+    `<input type="text" id="paQ" placeholder="搜索：项目名称…（回车查询）" value="${esc(s.q)}"` +
+    ` onkeydown="if(event.key==='Enter')paQuery(this.value)" style="flex:1 1 200px;min-width:200px">` +
+    `<button class="btn" onclick="paQuery(document.getElementById('paQ').value)">查询</button>` +
+    `<label><input type="checkbox" ${s.legal ? "checked" : ""}` +
+    ` onchange="state.paSel.legal=this.checked;loadProjectAnalysis().then(renderProjectAnalysis)">过滤法人</label>` +
+    `<button class="rep-export" onclick="exportProjectAnalysis()">导出 Excel</button>`;
+}
+
+function paTogglePanel(g) {
+  state.paSel.open = state.paSel.open === g ? "" : g;
+  renderPaControls();  // 只重绘控件条，保留当前输入焦点外的表格不动
+}
+function paToggleDim(k, on) {
+  const s = state.paSel;
+  if (on) { if (!s.dims.includes(k)) s.dims.push(k); }
+  else {
+    if (s.dims.length <= 1) { toast("至少保留一个对比维度"); renderPaControls(); return; }
+    s.dims = s.dims.filter(x => x !== k);
+    if (s.main === k) s.main = null;  // 主维度被取消勾选 → 回退跟随第一个勾选维度
+  }
+  renderProjectAnalysis();
+}
+function paToggleRegion(r, on) {
+  const s = state.paSel;
+  if (on) { if (!s.region.includes(r)) s.region.push(r); }
+  else s.region = s.region.filter(x => x !== r);
+  renderProjectAnalysis();
+}
+// 重点项目判定条件多选（并集，2026-12-03 用户确定）：至少不强制，空集=无重点项目
+function paToggleKeyCond(v, on) {
+  const s = state.paSel;
+  if (on) { if (!s.keyConds.includes(v)) s.keyConds.push(v); }
+  else s.keyConds = s.keyConds.filter(x => x !== v);
+  renderProjectAnalysis();
+}
+// 表头列头排序（三态）：首次点击降序 → 再点升序 → 三次取消恢复默认序；换列/换维度重新从降序开始
+function paSort(k, col) {
+  const s = state.paSel, cur = s.sort;
+  if (!cur || cur.dim !== k || cur.col !== col) s.sort = { dim: k, col, asc: false };
+  else if (!cur.asc) s.sort = { dim: k, col, asc: true };
+  else s.sort = null;
+  renderProjectAnalysis();
+}
+// 搜索：与基础数据同款交互（回车 / 查询按钮触发，2026-11-30 用户确定，替代原 300ms 防抖即时过滤）
+function paQuery(v) {
+  state.paSel.q = String(v || "").trim();
+  renderProjectAnalysis();
+}
+
+function renderProjectAnalysis() {
+  const d = state.paData;
+  if (!d) return;
+  renderPaControls();
+  document.getElementById("paNote").innerHTML =
+    `行=项目（立项编码，已排除调整行）· 数据月份 <b>${fmtMonth(d.month)}</b> · 金额单位：万元 · ` +
+    `今年←权责收支·当年 / 半收付·当年，去年←对应·去年表 · 同比值=今年−去年（万元差额），` +
+    `同比=(今年−去年)/|去年|，` +
+    `<span style="color:#ff6b6b">红↑</span>/<span style="color:#4ade80">绿↓</span>，无数据 — · ` +
+    `去年/当年半收付净利润（调整账期后）两列由服务端按项目计算（口径见表头徽章与下方红框提醒）· ` +
+    `暗红底色=重点项目（判定算法见下方红框提醒）· ` +
+    `各指标取数口径见表头彩色徽章标注`;
+  const dims = paDims();
+  // 表头第三行 = 指标取数口径（红色小字，2026-11-30 用户确定）：按指标来源表自动生成
+  const qzKeys = d.metric_groups?.["权责收支表"] || {};
+  // 2026-12-03 用户确定：取消立项编码列；营业收入前增加两列调整账期后数值（单值列，服务端按项目计算）
+  const ADJ_DOCS = {
+    prev: "口径：半收付净利润·去年 + 截至去年1月至目标月的未达账期 − 前年·截至前年1231（服务端按项目计算，未达账期取大业主未到账期金额·单一业权，缺失视为 0）",
+    cur: "口径：半收付净利润·今年 + 截至当年未达账期 − 截至去年1231（服务端按项目计算，未达账期取大业主未到账期金额·单一业权，缺失视为 0）"
+  };
+  let h1 = `<tr><th rowspan="3" style="min-width:150px">项目名称</th>` +
+    `<th rowspan="3" style="min-width:60px">区域公司</th><th rowspan="3">考核属性</th><th rowspan="3">项目状态</th>` +
+    `<th rowspan="3" style="min-width:96px;white-space:normal">去年半收付净利润（调整账期后）<div class="doc-inline" title="${esc(ADJ_DOCS.prev)}">${docHtml(ADJ_DOCS.prev)}</div></th>` +
+    `<th rowspan="3" style="min-width:96px;white-space:normal">当年半收付净利润（调整账期后）<div class="doc-inline" title="${esc(ADJ_DOCS.cur)}">${docHtml(ADJ_DOCS.cur)}</div></th>`;
+  let h2 = "<tr>", h3 = `<tr class="doc-row">`;
+  const so = state.paSel.sort;
+  dims.forEach(k => {
+    h1 += `<th colspan="4">${esc(d.metrics[k])}${paMain(dims) === k ? `<span style="color:var(--gold)" title="同比上涨/下降按此维度判定">（主）</span>` : ""}</th>`;
+    // 口径写明源表与源表头（2026-12-03 用户确定）：metric_src 由服务端按 step2_2 源表头映射下发
+    const src = (d.metric_src || {})[k];
+    const doc = src
+      ? `取数 = 「${src[0]}」表头「${src[1]}」列求和 · 今年←${src[0]}·当年表 / 去年←${src[0]}·去年表`
+      : (qzKeys[k] ? "权责表·" : "半收付表·") + (d.metrics[k] || "") + " 求和";
+    h3 += `<th colspan="4" title="${esc(doc)}">${docHtml(doc)}</th>`;
+    // 点击列头排序（三态：降序→升序→取消）；常驻 ⇅ 图标显性提示可点击
+    const lab = (c, t) => {
+      const on = so && so.dim === k && so.col === c;
+      const ico = on ? `<span class="pa-sort-ico on">${so.asc ? "▲" : "▼"}</span>`
+                     : `<span class="pa-sort-ico">⇅</span>`;
+      return `<th class="pa-sort" onclick="paSort('${k}','${c}')" title="点击按${t}排序">${t}${ico}</th>`;
+    };
+    h2 += lab("cur", "今年") + lab("prev", "去年") + lab("diff", "同比值") + lab("yoy", "同比");
+  });
+  document.getElementById("paThead").innerHTML = h1 + "</tr>" + h2 + "</tr>" + h3 + "</tr>";
+
+  const rows = paVisibleRows();
+  const cells = p => {
+    const f = x => x == null ? `<td class="ph">—</td>` : `<td class="num">${wan0(x)}</td>`;
+    // 同比值（2026-11-30 用户确定）：今年−去年（万元差额），>0 红 <0 绿，0 显示 0.00（与 repTable 同比值同款）
+    let diff;
+    if (p[0] == null || p[1] == null) diff = `<td class="ph">—</td>`;
+    else {
+      const d = p[0] - p[1];
+      diff = Math.abs(d) < PA_EPS ? `<td class="num"><span class="flat">0.00</span></td>`
+        : `<td class="num"><span class="${d > 0 ? "up" : "down"}">${wan0(d)}</span></td>`;
+    }
+    let yoy;
+    if (p[0] == null || p[1] == null || Math.abs(p[1]) < PA_EPS) yoy = `<td class="ph">—</td>`;
+    else {
+      const pct = (p[0] - p[1]) / Math.abs(p[1]) * 100;
+      yoy = Math.abs(pct) < PA_EPS ? `<td class="num"><span class="flat">0.00%</span></td>`
+        : `<td class="num"><span class="${pct > 0 ? "up" : "down"}">${pct > 0 ? "↑" : "↓"}${Math.abs(pct).toFixed(2)}%</span></td>`;
+    }
+    return f(p[0]) + f(p[1]) + diff + yoy;
+  };
+  let body = rows.map(r => `<tr` + (paIsKey(r)
+      ? ' class="pa-key" style="background:#6e2330;color:#ffe2e2" title="重点项目：满足「重点条件」所选条件任一（并集）"' : "") +
+    `><td class="txt" data-full="${esc(r.name)}">${esc(r.name)}</td>` +
+    `<td class="txt">${esc(r.region || "")}</td>` +
+    `<td class="txt">${esc(r.attr || "")}</td><td class="txt">${esc(r.status || "")}</td>` +
+    (r.bsf_adj_prev == null ? `<td class="ph">—</td>` : `<td class="num">${wan0(r.bsf_adj_prev)}</td>`) +
+    (r.bsf_adj_cur == null ? `<td class="ph">—</td>` : `<td class="num">${wan0(r.bsf_adj_cur)}</td>`) +
+    dims.map(k => cells(r.v[k] || [null, null])).join("") + "</tr>").join("");
+  // 小计 = 当前可见行之和（跟随筛选变化）；调整账期后两列同步求和
+  const tot = {};
+  let tPrev = null, tCur = null;
+  dims.forEach(k => { let c = 0, p = 0, has = false;
+    rows.forEach(r => { const v = r.v[k] || [null, null];
+      if (v[0] != null) { c += v[0]; has = true; }
+      if (v[1] != null) { p += v[1]; has = true; }
+      if (r.bsf_adj_prev != null) tPrev = (tPrev || 0) + r.bsf_adj_prev;
+      if (r.bsf_adj_cur != null) tCur = (tCur || 0) + r.bsf_adj_cur; });
+    tot[k] = has ? [c, p] : [null, null]; });
+  // 小计行放表头上方（2026-11-30 用户确定，与据项目状态分析同款），不再追加到表尾
+  document.getElementById("paThead").innerHTML +=
+    `<tr class="ana-total"><td>小计（${rows.length} 个项目）</td><td></td><td></td><td></td>` +
+    (tPrev == null ? `<td class="ph">—</td>` : `<td class="num">${wan0(tPrev)}</td>`) +
+    (tCur == null ? `<td class="ph">—</td>` : `<td class="num">${wan0(tCur)}</td>`) +
+    dims.map(k => cells(tot[k])).join("") + "</tr>";
+  document.getElementById("paTbody").innerHTML = body;
+  fixAnaHead("paTable");
+}
+
+// 项目分析导出：与页面表格一致（照抄 exportProfitAnalysis 的 .xls 方案）
+function exportProjectAnalysis() {
+  if (!state.paData) { toast("暂无数据可导出"); return; }
+  const titleRow = t => `<tr><td><b style="font-size:14px">${t}</b></td></tr>`;
+  const html = xlsSigned(`<table>${titleRow(`住宅/政企项目同比分析（单位：万元，数据月份 ${fmtMonth(state.paData.month)}）`)}</table>` +
+    document.getElementById("paTable").outerHTML.replace("<table ", '<table border="1" '));
+  const blob = new Blob(['\ufeff<html><head><meta charset="utf-8"></head><body>' + html + "</body></html>"],
+    { type: "application/vnd.ms-excel" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `住宅政企项目同比分析_${state.paData.month || ""}.xls`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+// 点击控件区以外关闭指标下拉。判断只找 .pa-dd（不限定 #paControls 祖先）：
+// 按钮点击会先重绘控件条，冒泡到 document 时 target 是旧节点（已脱离 DOM），
+// 限定祖先会匹配失败而误关刚打开的面板（2026-11-28 修复「点开即消失」）
+document.addEventListener("click", e => {
+  if (state.paSel.open && !e.target.closest(".pa-dd")) { state.paSel.open = ""; renderPaControls(); }
+  if (state.repOpen && !e.target.closest(".pa-dd")) { state.repOpen = ""; renderRepBarOnly(); }
+  if (state.anaOpen && !e.target.closest(".pa-dd")) { state.anaOpen = ""; renderProfitAnalysis(); }
+});
+
+function showReport() {
+  document.getElementById("grpReport").classList.remove("collapsed");  // 展开分组露出该项
+  document.getElementById("baseView").style.display = "none";
+  document.getElementById("qualityView").style.display = "none";
+  document.getElementById("analysisView").style.display = "none";
+  document.getElementById("acView").style.display = "none";
+  document.getElementById("settingsView").style.display = "none";
+  document.getElementById("dashView").style.display = "none";
+  document.getElementById("paView").style.display = "none";
+  document.getElementById("reportView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
+  document.getElementById("navStatus").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 据项目状态分析 · 分析报表`;
+  // 报表视图下账期下拉给出所有表月份并集，切年份即驱动时间窗滚动
+  const months = [...new Set(Object.values(state.monthsByTable).flat())].sort().reverse();
+  if (!months.includes(state.month)) state.month = months[0] || null;
+  document.getElementById("monthSel").innerHTML = months.map(m =>
+    `<option value="${m}"${m === state.month ? " selected" : ""}>${fmtMonth(m)}</option>`).join("");
+  loadRegionCfg().then(loadRepDims).then(loadRepData).then(renderStatusReport);  // 先取区域配置+动态维度+指标值再渲染
+}
+
+// ================= 首页看板（2026-11-27 新增独立模块，不改动既有取数与展示逻辑） =================
+// 区域公司维度营收/成本汇总（分组柱状图）+ 收入/成本/折让趋势（折线图），原生 SVG 无外部依赖。
+// 口径与「据项目状态分析」一致：营收=营业收入；成本=人力成本(外包+自有人力)+工程+能耗净额(能耗成本-能源服务收入)；
+// 折让=折让金额(库内负数)。数据来源：/api/dash（权责收支·当年表）。
+const DASH_COLORS = { revenue: "#4ea1ff", cost: "#ffb020", discount: "#ff6b6b" };
+const dashNice = v => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / (p / 2)) * (p / 2); };
+const dashLegend = items => `<div class="legend">` +
+  items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("") + `</div>`;
+
+async function showDash() {
+  document.getElementById("grpReport").classList.add("collapsed");
+  document.getElementById("grpBase").classList.add("collapsed");
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+  document.getElementById("dashView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+    document.getElementById(id).classList.remove("on"));
+  document.getElementById("navDash").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 首页看板`;
+  await loadDash();
+}
+
+async function loadDash(m) {
+  let d;
+  try {
+    d = await (await fetch("/api/dash?month=" + encodeURIComponent(m || state.month || ""))).json();
+  } catch (e) { toast("看板数据加载失败: " + e.message); return; }
+  if (d.error) { toast(d.error); return; }
+  state.month = d.month;
+  // 看板月份下拉 = 权责收支·当年表可用数据月份（「基于有的数据月份」）
+  document.getElementById("monthSel").innerHTML = d.months.map(x =>
+    `<option value="${x}"${x === d.month ? " selected" : ""}>${fmtMonth(x)}</option>`).join("");
+  renderDash(d);
+}
+
+const dashW = v => (v / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+
+function renderDash(d) {
+  const t = d.total || {};
+  const trend = d.trend || [];
+  const cur = trend.find(x => x.month === d.month);
+  const prev = trend[trend.findIndex(x => x.month === d.month) - 1] || null;
+  const badge = (key, goodUp, flip) => {
+    if (!cur || !prev) return `<div class="d">首个月份，无环比</div>`;
+    let p = (cur[key] - prev[key]) / Math.abs(prev[key] || 1) * 100;
+    if (flip) p = -p;
+    if (!isFinite(p)) return `<div class="d">—</div>`;
+    if (Math.abs(p) < 0.05) return `<div class="d">较上月持平</div>`;
+    const up = p > 0, cls = (up === goodUp) ? "d-good" : "d-bad";
+    return `<div class="d ${cls}">较上月 ${up ? "▲" : "▼"} ${Math.abs(p).toFixed(1)}%</div>`;
+  };
+  const cards = [
+    { k: "营收合计", sub: "营业收入", key: "revenue", c: "#4ea1ff", goodUp: true, flip: false },
+    { k: "成本合计", sub: "人力+工程+能耗净额", key: "cost", c: "#ffb020", goodUp: false, flip: false },
+    { k: "折让合计", sub: "折让力度 · 库内负数", key: "discount", c: "#ff6b6b", goodUp: false, flip: true },
+    { k: "考核净利润", sub: "未含管理费 · 权责口径", key: "net", c: "#58d68d", goodUp: true, flip: false },
+  ];
+  document.getElementById("dashCards").innerHTML = cards.map(x =>
+    `<div class="dash-card" style="--ac:${x.c}; background:linear-gradient(150deg, ${x.c}22, transparent 55%), var(--panel)">
+       <div class="k">${x.k}<span class="sub">${x.sub}</span></div>
+       <div class="v">${wan(t[x.key] || 0)}<small>万元</small></div>
+       ${badge(x.key, x.goodUp, x.flip)}
+     </div>`).join("");
+  dashRegionChart(document.getElementById("dashRegionChart"), d.regions || []);
+  dashTrendChart(document.getElementById("dashTrendChart"), d.trend || []);
+}
+
+// 区域公司营收/成本分组柱状图（渐变柱 + 悬停高亮 + 营收值标签）
+function dashRegionChart(box, regions) {
+  if (!regions.length) {
+    box.innerHTML = `<div style="padding:30px;color:var(--muted)">当前账期无权责收支数据</div>`;
+    return;
+  }
+  const data = regions.slice(0, 10);
+  const W = 960, H = 400, L = 88, B = 76, T = 34, R = 20, iw = W - L - R, ih = H - T - B;
+  const maxV = dashNice(Math.max(...data.map(r => Math.max(r.revenue || 0, r.cost || 0)), 1));
+  const y = v => T + ih - (v / maxV) * ih;
+  let s = `<defs>
+    <linearGradient id="gRev" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4ea1ff" stop-opacity=".95"/><stop offset="1" stop-color="#4ea1ff" stop-opacity=".22"/>
+    </linearGradient>
+    <linearGradient id="gCost" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb020" stop-opacity=".95"/><stop offset="1" stop-color="#ffb020" stop-opacity=".22"/>
+    </linearGradient>
+  </defs>`;
+  for (let i = 0; i <= 5; i++) {
+    const v = maxV * i / 5, yy = y(v);
+    s += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="#26303d"/>` +
+      `<text x="${L - 8}" y="${yy + 4}" text-anchor="end" font-size="11" fill="#7c8ba0">${dashW(v)}</text>`;
+  }
+  const gw = iw / data.length, bw = Math.min(gw * 0.24, 34);
+  data.forEach((r, i) => {
+    const cx = L + gw * i + gw / 2;
+    [["revenue", "gRev", -bw / 2 - 3, "营收"], ["cost", "gCost", bw / 2 + 3, "成本"]].forEach(([k, fill, off, lab]) => {
+      const v = r[k] || 0, h = v ? Math.max((v / maxV) * ih, 2) : 0;
+      s += `<rect class="bar" x="${cx + off - bw / 2}" y="${y(v)}" width="${bw}" height="${h}" rx="5" fill="url(#${fill})">` +
+        `<title>${esc(r.region)} ${lab}：${wan(v)} 万元</title></rect>`;
+    });
+    const rev = r.revenue || 0;
+    s += `<text class="lab" x="${cx - bw / 2 - 3}" y="${y(rev) - 7}" text-anchor="middle">${dashW(rev)}</text>`;
+    const nm = r.region.length > 7 ? r.region.slice(0, 7) + "…" : r.region;
+    s += `<text x="${cx}" y="${H - B + 22}" text-anchor="middle" font-size="12" fill="#c9d3e0">${esc(nm)}` +
+      `<title>${esc(r.region)}：营收 ${wan(r.revenue || 0)} 万 / 成本 ${wan(r.cost || 0)} 万</title></text>`;
+  });
+  box.innerHTML = dashLegend([[DASH_COLORS.revenue, "营收"], [DASH_COLORS.cost, "成本"]]) +
+    `<svg viewBox="0 0 ${W} ${H}">${s}</svg>` +
+    (regions.length > 10
+      ? `<div class="legend" style="justify-content:flex-start">仅展示营收前 10 个区域（共 ${regions.length} 个）</div>` : "");
+}
+
+// 收入/成本/折让趋势：平滑曲线 + 面积渐变 + 末点数值标签（悬停看各月数值）
+function dashTrendChart(box, trend) {
+  if (!trend.length) {
+    box.innerHTML = `<div style="padding:30px;color:var(--muted)">无可用数据月份</div>`;
+    return;
+  }
+  const W = 960, H = 380, L = 88, B = 46, T = 30, R = 60, iw = W - L - R, ih = H - T - B;
+  const series = [["revenue", "营收", "#4ea1ff", true], ["cost", "成本", "#ffb020", true], ["discount", "折让", "#ff6b6b", false]];
+  const vals = trend.flatMap(t => series.map(([k]) => t[k] || 0)).concat([0]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * 0.12, 1);
+  hi += pad; lo -= pad;
+  const x = i => trend.length === 1 ? L + iw / 2 : L + iw * i / (trend.length - 1);
+  const y = v => T + ih - ((v - lo) / (hi - lo)) * ih;
+  const smooth = pts => {
+    if (pts.length < 2) return `M ${pts[0][0]},${pts[0][1]}`;
+    let d = `M ${pts[0][0]},${pts[0][1]}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], mx = (x0 + x1) / 2;
+      d += ` C ${mx},${y0} ${mx},${y1} ${x1},${y1}`;
+    }
+    return d;
+  };
+  let defs = "";
+  series.forEach(([k, , c]) => {
+    defs += `<linearGradient id="a${k}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${c}" stop-opacity=".26"/><stop offset="1" stop-color="${c}" stop-opacity="0"/>
+    </linearGradient>`;
+  });
+  let s = `<defs>${defs}</defs>`;
+  for (let i = 0; i <= 5; i++) {
+    const v = lo + (hi - lo) * i / 5, yy = y(v);
+    s += `<line x1="${L}" y1="${yy}" x2="${W - R}" y2="${yy}" stroke="#26303d"/>` +
+      `<text x="${L - 8}" y="${yy + 4}" text-anchor="end" font-size="11" fill="#7c8ba0">${dashW(v)}</text>`;
+  }
+  if (lo < 0 && hi > 0)
+    s += `<line x1="${L}" y1="${y(0)}" x2="${W - R}" y2="${y(0)}" stroke="#3d4a5c" stroke-dasharray="5 4"/>` +
+      `<text x="${W - R}" y="${y(0) - 4}" text-anchor="end" font-size="10" fill="#7c8ba0">0</text>`;
+  series.forEach(([k, , c, area]) => {
+    const pts = trend.map((t, i) => [x(i), y(t[k] || 0)]);
+    if (area) {
+      const base = y(Math.max(Math.min(0, hi), lo));
+      s += `<path d="${smooth(pts)} L ${pts[pts.length - 1][0]},${base} L ${pts[0][0]},${base} Z" fill="url(#a${k})" stroke="none"/>`;
+    }
+    s += `<path d="${smooth(pts)}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/>`;
+    trend.forEach((t, i) => {
+      const v = t[k] || 0;
+      s += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${c}" stroke="#10161f" stroke-width="1.5">` +
+        `<title>${fmtMonth(t.month)} ${["营收", "成本", "折让"][series.findIndex(q => q[0] === k)]}：${wan(v)} 万元</title></circle>`;
+    });
+    const lv = trend[trend.length - 1][k] || 0;
+    s += `<text class="lab" x="${x(trend.length - 1) + 10}" y="${y(lv) + 4}">${dashW(lv)}</text>`;
+  });
+  trend.forEach((t, i) =>
+    s += `<text x="${x(i)}" y="${H - B + 22}" text-anchor="middle" font-size="11" fill="#c9d3e0">${fmtMonth(t.month)}</text>`);
+  box.innerHTML = dashLegend(series.map(([k, label, c]) => [c, label])) +
+    `<svg viewBox="0 0 ${W} ${H}">${s}</svg>`;
+}
+
+async function init() {
+  tipEl = document.getElementById("tip");
+  document.getElementById("now").textContent = new Date().toLocaleString("zh-CN");
+  document.getElementById("collapseBtn").onclick = () =>
+    setCollapsed(!document.body.classList.contains("collapsed"));
+  const tables = await (await fetch("/api/tables")).json();
+  const nav = document.getElementById("navTables");
+  tables.forEach(t => {
+    state.monthsByTable[t.id] = t.months;
+    const el = document.createElement("div");
+    el.className = "nav-item" + (t.id === state.table ? " on" : "");
+    el.dataset.t = t.id;
+    el.innerHTML = `<span>${esc(t.label)}</span><small>${t.rows.toLocaleString()}</small>`;
+    el.dataset.full = `${t.label} · ${t.rows.toLocaleString()} 行`;
+    el.onclick = () => selectTable(t.id, el);
+    nav.appendChild(el);
+  });
+  bindNavTips();
+  // 默认进入首页看板（2026-11-27 用户确定：打开/刷新默认加载看板）
+  await showDash();
+  refreshNavCounts();  // 导航角标（表行数 + 异常项目数）按当前账期刷新
+}
+
+async function refreshNavCounts() {
+  // 路由角标（2026-11-26 用户确定）：导航上的行数/异常数均按右上角数据月份统计
+  const m = encodeURIComponent(state.month || "");
+  const [tables, q] = await Promise.all([
+    fetch(`/api/tables?month=${m}`).then(r => r.json()),
+    fetch(`/api/quality?month=${m}`).then(r => r.json()),
+  ]);
+  if (Array.isArray(tables)) tables.forEach(t => {
+    const el = document.querySelector(`#navTables .nav-item[data-t="${t.id}"]`);
+    if (!el) return;
+    el.querySelector("small").textContent = t.rows.toLocaleString();
+    el.dataset.full = `${t.label} · ${t.rows.toLocaleString()} 行（${state.month || ""}）`;
+  });
+  if (q && !q.error) document.getElementById("qualityCount").textContent = q.total.toLocaleString();
+}
+function refreshMonthSelect(tableId) {
+  const months = state.monthsByTable[tableId] || [];
+  // 保留当前选择（若该表存在此账期），否则默认取最新账期
+  const changed = !months.includes(state.month);
+  if (changed) state.month = months[0] || null;
+  const sel = document.getElementById("monthSel");
+  sel.innerHTML = months.map(m =>
+    `<option value="${m}"${m === state.month ? " selected" : ""}>${fmtMonth(m)}</option>`).join("");
+  if (changed) refreshNavCounts();  // 切表导致账期变化时，角标跟着变
+}
+
+// 全局加载遮罩（2026-11-26 用户要求：切换数据月份要有加载感知）
+// 最少显示 400ms，避免快查询时一闪而过；切月完成后淡出
+let _maskShownAt = 0;
+function showLoading() {
+  _maskShownAt = Date.now();
+  const el = document.getElementById("loadingMask");
+  if (el) el.style.display = "flex";
+}
+function hideLoading() {
+  const wait = Math.max(0, 400 - (Date.now() - _maskShownAt));
+  setTimeout(() => {
+    const el = document.getElementById("loadingMask");
+    if (el) el.style.display = "none";
+  }, wait);
+}
+function syncMonthSelect(m) {
+  // 视图内切账期时同步顶栏「数据月份」选中项（不触发 onMonthChange，避免循环刷新）
+  const sel = document.getElementById("monthSel");
+  if (sel && [...sel.options].some(o => o.value === m)) sel.value = m;
+}
+async function onMonthChange(m) {
+  showLoading();  // 切数据月份期间显示加载动画
+  state.month = m;
+  // 下载面板若处于打开状态，切月后按新账期刷新源数据清单
+  if (document.getElementById("dlPanel").style.display !== "none") loadDlList();
+  try {
+    await Promise.all([
+      refreshNavCounts(),  // 导航数量角标随账期刷新
+      (async () => {
+    if (document.getElementById("analysisView").style.display !== "none")
+      await loadRepDims().then(loadRepData).then(loadRegionCo).then(renderProfitAnalysis);  // 利润分析：切账期重取数据重渲染（含区域公司数据表）
+    else if (document.getElementById("reportView").style.display !== "none")
+      await loadRegionCfg().then(loadRepDims).then(loadRepData).then(renderStatusReport);  // 报表：切账期重取区域配置+维度+指标+重渲染
+    else if (document.getElementById("acView").style.display !== "none") await showAc(m);  // 专业公司利润分析：跟随全局数据月份
+    else if (document.getElementById("qualityView").style.display !== "none") await showQuality();  // 异常核查：跟随全局数据月份
+    else if (document.getElementById("dashView").style.display !== "none") await loadDash(m);  // 首页看板：跟随全局数据月份
+    else if (document.getElementById("paView").style.display !== "none")
+      await loadProjectAnalysis(m).then(renderProjectAnalysis);  // 项目分析：切账期重取数据重渲染
+    else await doQuery(1);
+      })()
+    ]);
+  } finally {
+    hideLoading();
+  }
+}
+
+// ── 右上角文件下载（2026-11-30 新增）：源数据按数据月份取 datasource\{月}\，
+// 标准化数据按数据月份取 std\{月}\（2026-11-30 分年月改造，缺月回退 std 根目录）；
+// 清单勾选后打包成一个 ZIP 下载，
+// ZIP 内按「数据源表」「标准数据」两个文件夹归档。
+function toggleDlPanel() {
+  const p = document.getElementById("dlPanel");
+  if (p.style.display !== "none") { p.style.display = "none"; return; }
+  p.style.display = "block";
+  loadDlList();
+}
+async function loadDlList() {
+  const p = document.getElementById("dlPanel");
+  p.innerHTML = `<div style="padding:14px;color:var(--muted)">文件清单加载中…</div>`;
+  const m = document.getElementById("monthSel").value || "";
+  let d;
+  try { d = await (await fetch("/api/files_list?month=" + encodeURIComponent(m))).json(); }
+  catch (e) { p.innerHTML = `<div style="padding:14px;color:#ff8a8a">清单加载失败：${esc(e)}</div>`; return; }
+  if (d.error) { p.innerHTML = `<div style="padding:14px;color:#ff8a8a">${esc(d.error)}</div>`; return; }
+  const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : (n / 1024).toFixed(0) + " KB";
+  const grp = (title, arr, kind) => !arr.length
+    ? `<h4>${title}</h4><div class="dl-row" style="color:var(--muted)">无文件</div>`
+    : `<h4>${title}</h4>` + arr.map(f =>
+        `<label class="dl-row"><input type="checkbox" class="dl-chk" data-kind="${kind}" value="${esc(f.name)}">` +
+        `<span class="nm">${esc(f.name)}</span><span class="sz">${fmtSize(f.size)} · ${f.mtime}</span></label>`).join("");
+  p.innerHTML = grp(`数据源表 · ${fmtMonth(d.month) || d.month}（${esc(d.source_dir)}）`, d.source, "source") +
+                grp(`标准数据（数据月份文件夹 · ${esc(d.std_dir)}）`, d.std, "std") +
+                `<div id="dlFoot"><button class="btn" onclick="dlSelected()">打包下载 ZIP</button>
+                 <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12.5px;color:var(--muted)">
+                 <input type="checkbox" id="dlAll" onchange="document.querySelectorAll('#dlPanel .dl-chk').forEach(c=>c.checked=this.checked)"> 全选</label>
+                 <span class="tip">勾选文件打包为 ZIP（含「数据源表」「标准数据」两个文件夹），两类数据均按右上角「数据月份」取数</span></div>`;
+}
+async function dlSelected() {
+  const chks = [...document.querySelectorAll("#dlPanel .dl-chk:checked")];
+  if (!chks.length) { toast("请先勾选要下载的文件"); return; }
+  const m = document.getElementById("monthSel").value || "";
+  const files = chks.map(c => `${c.dataset.kind}:${c.value}`).join("|");
+  const url = `/api/files_zip?month=${encodeURIComponent(m)}&files=${encodeURIComponent(files)}`;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) {
+      let msg = `打包失败（HTTP ${r.status}）`;
+      try { const j = await r.json(); if (j && j.error) msg = `打包失败：${j.error}`; } catch (_) {}
+      toast(msg); return;
+    }
+    const packed = r.headers.get("X-Zip-Packed") || chks.length;
+    const skipped = (r.headers.get("X-Zip-Skipped") || "").trim();
+    const b = await r.blob(), a = document.createElement("a");
+    a.href = URL.createObjectURL(b); a.download = `数据文件_${m}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+    toast(skipped ? `已打包 ${packed} 个文件，跳过缺失：${skipped}` : `已打包 ${packed} 个文件`);
+  } catch (e) { toast(`打包下载失败：${esc(e)}`); }
+}
+// 点击面板外部时关闭下载面板（按钮点击由 toggleDlPanel 自行处理）
+document.addEventListener("click", e => {
+  const p = document.getElementById("dlPanel");
+  if (p && p.style.display !== "none" && !e.target.closest("#dlPanel") && e.target.id !== "dlBtn")
+    p.style.display = "none";
+});
+
+function showQuality() {
+  document.getElementById("grpBase").classList.remove("collapsed");  // 基础数据分组下展开露出
+  document.getElementById("grpReport").classList.add("collapsed");
+  document.getElementById("baseView").style.display = "none";
+  document.getElementById("reportView").style.display = "none";
+  document.getElementById("analysisView").style.display = "none";
+  document.getElementById("acView").style.display = "none";
+  document.getElementById("settingsView").style.display = "none";
+  document.getElementById("dashView").style.display = "none";
+  document.getElementById("paView").style.display = "none";
+  document.getElementById("qualityView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navStatus", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
+  document.getElementById("navStatus").classList.remove("on");
+  document.getElementById("navQuality").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 异常项目数据核查`;
+  return fetch("/api/quality?month=" + (state.month || "")).then(r => r.json()).then(d => {
+    if (d.error) { toast(d.error); return; }
+    document.getElementById("qualityCount").textContent = d.total.toLocaleString();
+    const QCN = { lixiang_code: "立项编码", project_name: "项目名称", legal_company_name: "法人名称",
+      service_team: "服务团队", project_status: "项目状态", entry_date: "进场时间", exit_date: "撤场时间" };
+    const stats = Object.entries(d.stats).map(([k, v]) => `${k} ${v} 个`).join("　·　");
+    document.getElementById("qualityStats").innerHTML =
+      (!d.available
+        ? `<b style="color:#ffd479">⚠ ${fmtMonth(d.month) || d.month} 无台账快照数据（最新快照为 ${fmtMonth(d.latest) || d.latest}）</b>`
+        : `<b style="color:#ff8a8a">共 ${d.total} 个异常项目</b>（台账快照 ${fmtMonth(d.month) || d.month}）　${stats}`);
+    const show = ["lixiang_code", "project_name", "legal_company_name", "service_team",
+      "project_status", "entry_date", "exit_date"].filter(c => d.columns.includes(c));
+    document.getElementById("qThead").innerHTML = "<tr>"
+      + show.map(c => `<th>${QCN[c] || esc(c)}</th>`).join("") + "<th>问题</th></tr>";
+    document.getElementById("qTbody").innerHTML = d.rows.map(r => "<tr class=\"row-focus\">"
+      + show.map(c => `<td class="txt" data-full="${esc(r[c] == null ? "" : r[c])}">${esc(r[c] == null ? "" : r[c])}</td>`).join("")
+      + `<td class="txt" style="color:#ff8a8a">${esc(r.problem)}</td></tr>`).join("");
+    bindTips(document.getElementById("qTbody"));
+  }).catch(e => toast("核查数据加载失败: " + e.message));
+}
+function selectTable(id, el) {
+  document.getElementById("reportView").style.display = "none";
+  document.getElementById("qualityView").style.display = "none";
+  document.getElementById("analysisView").style.display = "none";
+  document.getElementById("acView").style.display = "none";
+  document.getElementById("settingsView").style.display = "none";
+  document.getElementById("dashView").style.display = "none";
+  document.getElementById("paView").style.display = "none";
+  document.getElementById("baseView").style.display = "";
+  document.getElementById("navStatus").classList.remove("on");
+  state.table = id; state.page = 1; state.filterSel = {};  // 切表清空筛选
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(x => document.getElementById(x).classList.remove("on"));
+  document.getElementById("navQuality").classList.remove("on");
+  el.classList.add("on");
+  const label = el.querySelector("span").textContent;
+  document.getElementById("pageTitle").innerHTML =
+    `<span class="dot">◈</span> ${esc(label)} · 基础数据`;
+  refreshMonthSelect(id);  // 切表时若当前账期不在该表范围，自动落到该表最新账期
+  doQuery(1);
+}
+
+async function doQuery(page) {
+  const p = page || 1;
+  const params = new URLSearchParams({ t: state.table, page: p, size: state.size,
+    q: document.getElementById("q").value,
+    legal_mode: document.getElementById("legalMode").value });
+  if (state.month) params.set("f_period_month", state.month);  // 顶部账期切换 → 202610 等标签
+  document.querySelectorAll("#filters select").forEach(s => {
+    if (s.value && s.dataset.f !== "period_month") params.set("f_" + s.dataset.f, s.value); });
+  try {
+    const r = await (await fetch("/api/query?" + params)).json();
+    if (r.error) { toast(r.error); return; }
+    Object.assign(state, r);
+    render(r);
+  } catch (e) { toast("请求失败: " + e.message); }
+}
+
+function render(r) {
+  // 无法人字段的表（欠费·去年/前年、立项台账）隐藏法人过滤下拉
+  document.getElementById("legalMode").style.display = r.legal ? "" : "none";
+  // 筛选下拉（保留已选值）
+  const fbox = document.getElementById("filters");
+  fbox.style.display = "flex"; fbox.style.gap = "8px";
+  fbox.innerHTML = "";
+  Object.entries(r.options).forEach(([f, vals]) => {
+    if (!vals.length || f === "period_month") return;  // 月份已由顶部账期切换接管
+    const sel = document.createElement("select");
+    sel.dataset.f = f;
+    sel.innerHTML = `<option value="">${FILTER_LABELS[f] || f}: 全部</option>` +
+      vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+    // 修复：保留用户已选值（此前每次查询后下拉被重建重置回"全部"，看起来筛选没反应）
+    if (state.filterSel[f] && vals.includes(state.filterSel[f])) sel.value = state.filterSel[f];
+    sel.onchange = () => { state.filterSel[f] = sel.value; doQuery(1); };
+    fbox.appendChild(sel);
+  });
+  // 表头（服务端列注释中文名优先，前端映射兜底）
+  document.getElementById("thead").innerHTML = "<tr>" +
+    r.columns.map(c => `<th>${(r.col_labels && r.col_labels[c]) || COL_LABELS[c] || c}</th>`).join("") + "</tr>";
+  // 数据行
+  const tbody = document.getElementById("tbody");
+  if (!r.rows.length) {
+    tbody.innerHTML = `<tr><td class="empty" colspan="${r.columns.length}">无匹配数据</td></tr>`;
+  } else {
+    const onlyMode = document.getElementById("legalMode").value === "only";
+    tbody.innerHTML = r.rows.map(row => {
+      // 着重关注行（2026-11-26 规则修正）：日期与项目状态不匹配 → 整行红底色
+      // 已撤场缺撤场时间（缺进场不算）；已进场/待撤场缺进场时间；未进场无时间是正常状态
+      const stf = row.project_status || "";
+      const focus = (stf === "已撤场" && !row.exit_date)
+        || ((stf === "已进场" || stf === "待撤场") && !row.entry_date);
+      const trStyle = focus ? ' class="row-focus"'
+        : onlyMode ? ' style="background:#2a2413;"' : "";
+      return "<tr" + trStyle + ">" + r.columns.map(c => {
+        if (c === "period_month") return `<td class="txt">${shortMonth(row[c] ?? "")}</td>`;
+        if (r.money_keys.includes(c)) return fmtMoney(row[c]);
+        const v = row[c] ?? "";
+        const html = c === "lixiang_code" ? `<span class="code">${esc(v)}</span>` : esc(v);
+        return `<td class="txt" data-full="${esc(v)}">${html}</td>`;
+      }).join("") + "</tr>";
+    }).join("");
+    bindTips(tbody);
+  }
+  // 合计行：当前筛选下全部结果的金额汇总（非当前页）
+  document.getElementById("tfoot").innerHTML = "<tr>" + r.columns.map((c, i) => {
+    if (i === 0) return "<td>合计</td>";
+    if (i === 1) return `<td style="color:var(--muted);font-weight:400;">当前筛选 ${r.total.toLocaleString()} 行</td>`;
+    if (r.money_keys.includes(c)) return fmtMoney(r.sums[c]);
+    return "<td></td>";
+  }).join("") + "</tr>";
+  // 统计与分页
+  const pages = Math.max(Math.ceil(r.total / r.size), 1);
+  const mode = document.getElementById("legalMode").value;
+  const modeNote = mode === "only" ? `正在查看被过滤法人明细（共 <b>${r.excluded.toLocaleString()}</b> 行，金色高亮）`
+    : mode === "all" ? (r.excluded ? `其中 ${r.excluded.toLocaleString()} 行属过滤法人（未过滤）` : "")
+    : (r.excluded ? `已按配置排除过滤法人 <b class="green">${r.excluded.toLocaleString()}</b> 行` : "");
+  document.getElementById("stats").innerHTML =
+    `<div class="stat">当前表行数（当前口径）<b>${r.total.toLocaleString()}</b></div>` +
+    (modeNote ? `<div class="stat">${modeNote}</div>` : "") +
+    `<div class="stat">页 <b>${r.page}</b> / ${pages}</div>`;
+  document.getElementById("total").textContent = r.total.toLocaleString();
+  document.getElementById("pg").textContent = r.page;
+  document.getElementById("pgtotal").textContent = pages;
+  document.getElementById("excluded").textContent = "";
+  document.getElementById("prev").disabled = r.page <= 1;
+  document.getElementById("next").disabled = r.page >= pages;
+}
+
+document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") doQuery(1); });
+init();
+</script>
+<div id="loadingMask"><div class="spinner"></div><div class="ltext">数据加载中…</div></div>
+</body>
+</html>

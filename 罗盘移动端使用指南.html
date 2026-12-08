@@ -1,0 +1,1960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>罗盘移动端使用指南</title>
+<style>
+/* ================================================================
+   Dark Report — 暗色大厂发布会风格 CSS 设计系统（培训模板版）
+   ================================================================ */
+:root {
+  --bg-dark: #0A0A0A;
+  --bg-card: #111111;
+  --bg-elevated: #1A1A1A;
+  --border: #262626;
+  --border-hover: #404040;
+  --text-primary: #FAFAFA;
+  --text-secondary: #A3A3A3;
+  --text-tertiary: #737373;
+  --accent: #6366F1;
+  --accent-glow: rgba(99,102,241,0.3);
+  --green: #22C55E;
+  --green-glow: rgba(34,197,94,0.2);
+  --red: #EF4444;
+  --red-glow: rgba(239,68,68,0.15);
+  --amber: #F59E0B;
+  --amber-glow: rgba(245,158,11,0.2);
+  --cyan: #06B6D4;
+  --cyan-glow: rgba(6,182,212,0.2);
+  --purple: #A855F7;
+  --purple-glow: rgba(168,85,247,0.2);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg-dark);
+  color: var(--text-primary);
+  line-height: 1.7;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+  background-size: 60px 60px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.container {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 48px;
+  position: relative;
+  z-index: 1;
+}
+section {
+  padding: 100px 0;
+  position: relative;
+}
+
+/* ===== 滚动进度条 ===== */
+.scroll-progress {
+  position: fixed;
+  top: 0; left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--purple), #EC4899);
+  z-index: 1000;
+  transition: width 0.1s linear;
+}
+
+/* ===== 导航条 ===== */
+.nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  background: rgba(10,10,10,0.8);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  transition: all 0.3s;
+}
+.nav-inner {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 14px 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nav-logo {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.nav-logo:hover { color: var(--text-primary); }
+.nav-logo span { color: var(--accent); }
+.nav-actions { display: flex; align-items: center; gap: 12px; }
+.nav-btn {
+  padding: 6px 14px;
+  border-radius: 100px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.2s;
+  letter-spacing: 0.3px;
+  font-family: inherit;
+}
+.nav-btn:hover { border-color: var(--border-hover); color: var(--text-primary); background: rgba(255,255,255,0.04); }
+.nav-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(99,102,241,0.1); }
+
+/* ===== Hero 封面 ===== */
+.hero {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  padding: 120px 32px 80px;
+}
+.hero-glow-1 {
+  position: absolute;
+  width: 600px; height: 600px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%);
+  top: -100px; left: 50%;
+  transform: translateX(-50%);
+  filter: blur(40px);
+  animation: float 8s ease-in-out infinite;
+}
+.hero-glow-2 {
+  position: absolute;
+  width: 400px; height: 400px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(6,182,212,0.08) 0%, transparent 70%);
+  bottom: 10%; right: 10%;
+  filter: blur(30px);
+  animation: float 6s ease-in-out infinite reverse;
+}
+@keyframes float {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(0, -30px); }
+}
+.hero-content { position: relative; z-index: 2; }
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-radius: 100px;
+  background: rgba(99,102,241,0.1);
+  border: 1px solid rgba(99,102,241,0.2);
+  font-size: 13px;
+  color: var(--accent);
+  margin-bottom: 32px;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.hero-badge:hover { background: rgba(99,102,241,0.15); border-color: rgba(99,102,241,0.35); transform: translateY(-1px); }
+.hero-badge .dot-pulse {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(99,102,241,0.4); }
+  50% { opacity: 0.6; box-shadow: 0 0 0 8px rgba(99,102,241,0); }
+}
+.hero h1 {
+  font-size: clamp(36px, 6vw, 64px);
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1.15;
+  margin-bottom: 24px;
+}
+.hero h1 .gradient-text {
+  background: linear-gradient(135deg, #6366F1 0%, #A855F7 40%, #EC4899 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-sub {
+  font-size: 18px;
+  color: var(--text-secondary);
+  max-width: 560px;
+  margin: 0 auto 40px;
+  line-height: 1.7;
+}
+.hero-stats {
+  display: flex;
+  justify-content: center;
+  gap: 48px;
+  margin-top: 16px;
+}
+.hero-stat {
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.3s;
+}
+.hero-stat:hover { transform: scale(1.05); }
+.hero-stat .num {
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  background: linear-gradient(135deg, #FAFAFA, #A3A3A3);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  transition: all 0.3s;
+}
+.hero-stat:hover .num {
+  background: linear-gradient(135deg, var(--accent), var(--purple));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-stat .label { font-size: 13px; color: var(--text-tertiary); margin-top: 4px; }
+.hero-buttons { display: flex; justify-content: center; gap: 16px; margin-top: 40px; }
+
+/* ===== 按钮 ===== */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 32px;
+  border-radius: 100px;
+  background: var(--accent);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  letter-spacing: 0.3px;
+  font-family: inherit;
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.btn-primary:hover { background: #5558E6; box-shadow: 0 0 40px rgba(99,102,241,0.3); transform: translateY(-2px); }
+.btn-primary:hover::after { opacity: 1; }
+.btn-primary:active { transform: translateY(0) scale(0.98); }
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 32px;
+  border-radius: 100px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.3s;
+  letter-spacing: 0.3px;
+  font-family: inherit;
+}
+.btn-secondary:hover { border-color: var(--border-hover); background: rgba(255,255,255,0.04); transform: translateY(-2px); }
+.btn-secondary:active { transform: translateY(0) scale(0.98); }
+
+/* ===== 滚动指示器 ===== */
+.scroll-indicator {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  z-index: 2;
+  animation: bounce 2s ease-in-out infinite;
+  transition: opacity 0.3s;
+}
+.scroll-indicator:hover { opacity: 0.7; }
+@keyframes bounce {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(8px); }
+}
+.scroll-indicator span { font-size: 11px; letter-spacing: 2px; color: var(--text-tertiary); text-transform: uppercase; }
+.scroll-line { width: 1px; height: 40px; background: linear-gradient(to bottom, var(--text-tertiary), transparent); }
+
+/* ===== Section 标题 ===== */
+.section-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 16px;
+  display: block;
+}
+.section-title {
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1.2;
+  margin-bottom: 20px;
+}
+.section-desc {
+  font-size: 17px;
+  color: var(--text-secondary);
+  max-width: 600px;
+  line-height: 1.7;
+}
+.section-header { margin-bottom: 64px; }
+
+/* ===== 痛点网格 ===== */
+.pain-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.pain-item {
+  background: var(--bg-card);
+  padding: 40px 32px;
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.pain-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 0%, rgba(99,102,241,0.05), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.pain-item:hover::before { opacity: 1; }
+.pain-item:hover { background: var(--bg-elevated); }
+.pain-item:active { transform: scale(0.98); }
+.pain-icon { font-size: 28px; margin-bottom: 16px; display: block; filter: grayscale(0.3); transition: all 0.3s; }
+.pain-item:hover .pain-icon { filter: grayscale(0); transform: scale(1.1); }
+.pain-item h3 { font-size: 17px; font-weight: 600; margin-bottom: 8px; letter-spacing: -0.3px; }
+.pain-item p { font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
+.pain-item .pain-time {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: rgba(239,68,68,0.1);
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pain-item .pain-counter {
+  position: absolute;
+  top: 20px; right: 24px;
+  font-size: 48px;
+  font-weight: 800;
+  opacity: 0.03;
+  color: #fff;
+  pointer-events: none;
+}
+
+/* ===== 流程步骤 ===== */
+.flow-container {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  position: relative;
+  margin-top: 24px;
+}
+.flow-step {
+  flex: 1;
+  max-width: 220px;
+  text-align: center;
+  position: relative;
+  padding: 0 12px;
+  cursor: pointer;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.flow-step:hover { transform: translateY(-4px); }
+.flow-step.active { transform: translateY(-4px); }
+.flow-icon-wrap {
+  width: 72px; height: 72px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 20px;
+  font-size: 28px;
+  position: relative;
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.flow-icon-wrap.s1 { background: rgba(99,102,241,0.12); color: var(--accent); }
+.flow-icon-wrap.s2 { background: rgba(168,85,247,0.12); color: var(--purple); }
+.flow-icon-wrap.s3 { background: rgba(6,182,212,0.12); color: var(--cyan); }
+.flow-icon-wrap.s4 { background: rgba(34,197,94,0.12); color: var(--green); }
+.flow-step.active .flow-icon-wrap,
+.flow-step:hover .flow-icon-wrap { transform: scale(1.1); box-shadow: 0 0 30px rgba(99,102,241,0.15); }
+.flow-step h4 { font-size: 16px; font-weight: 600; margin-bottom: 8px; letter-spacing: -0.2px; transition: color 0.3s; }
+.flow-step.active h4 { color: var(--accent); }
+.flow-step p { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+.flow-connector {
+  display: flex;
+  align-items: center;
+  padding-top: 28px;
+  flex-shrink: 0;
+}
+.flow-connector svg { width: 40px; height: 20px; stroke: var(--border); stroke-width: 1.5; }
+.flow-step.active + .flow-connector svg,
+.flow-step:hover + .flow-connector svg { stroke: var(--accent); }
+.flow-steps-indicator { display: flex; justify-content: center; gap: 8px; margin-top: 20px; }
+.flow-dot-indicator {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.flow-dot-indicator.active {
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(99,102,241,0.4);
+  width: 24px;
+  border-radius: 4px;
+}
+.flow-detail-panel {
+  margin-top: 40px;
+  padding: 32px 36px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  display: none;
+  animation: fadeSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.flow-detail-panel.visible { display: flex; gap: 24px; align-items: flex-start; }
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.flow-detail-icon {
+  width: 56px; height: 56px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  flex-shrink: 0;
+}
+.flow-detail-icon.c1 { background: rgba(99,102,241,0.12); }
+.flow-detail-icon.c2 { background: rgba(168,85,247,0.12); }
+.flow-detail-icon.c3 { background: rgba(6,182,212,0.12); }
+.flow-detail-icon.c4 { background: rgba(34,197,94,0.12); }
+.flow-detail-content h5 { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+.flow-detail-content p { font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
+.flow-detail-content .flow-detail-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
+.flow-detail-content .tip {
+  margin-top: 12px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgba(99,102,241,0.06);
+  border-left: 3px solid var(--accent);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+/* 板块内子板块切换（区域排行 / 项目红黑榜） */
+.sub-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.sub-tab {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.02);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+}
+.sub-tab:hover { color: var(--text-primary); border-color: var(--border-hover); }
+.sub-tab.active {
+  background: rgba(99,102,241,0.15);
+  border-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.sub-panel { display: none; }
+.sub-panel.active { display: block; animation: fadeSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.vpanel { display: none; }
+.vpanel.active { display: block; animation: fadeSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.sub-tabs.small { margin: 6px 0 12px; }
+.sub-tabs.small .sub-tab { padding: 6px 12px; font-size: 12px; }
+.sub-scope { line-height: 1.9; }
+.scope-tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.scope-tag.group {
+  background: rgba(34,197,94,0.12);
+  color: var(--green);
+  border: 1px solid rgba(34,197,94,0.3);
+}
+.scope-tag.region {
+  background: rgba(99,102,241,0.12);
+  color: var(--accent);
+  border: 1px solid rgba(99,102,241,0.3);
+}
+
+/* 板块配图（手机截图） */
+.board-shots {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+/* 板块详情内的截图组：默认一行排满（等分宽度），小屏换行 */
+.board-shots > div {
+  flex: 1 1 0;
+  min-width: 150px;
+}
+.board-shots .board-shot {
+  max-width: 300px;
+  width: 100%;
+  margin: 0 auto;
+}
+.board-shot {
+  display: block;
+  max-width: 300px;
+  width: 100%;
+  border-radius: 16px;
+  border: 1px solid var(--border-hover);
+  box-shadow: 0 8px 40px rgba(99,102,241,0.15);
+}
+.board-caption {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin-top: 6px;
+}
+/* 截图待补充占位框 */
+.board-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  border: 1px dashed var(--border-hover);
+  border-radius: 16px;
+  background: rgba(255,255,255,0.02);
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+/* 入口三步图文 */
+.entry-steps {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 24px;
+  justify-content: center;
+}
+.entry-step {
+  position: relative;
+  flex: 1;
+  max-width: 300px;
+  text-align: center;
+}
+.entry-step .board-shot {
+  margin: 0 auto;
+  max-width: 240px;
+}
+.entry-step-badge {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent), #8b5cf6);
+  color: #fff;
+  font-weight: 700;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(99,102,241,0.4);
+  border: 2px solid var(--bg-card);
+}
+.entry-step-caption {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+.entry-step-caption strong { color: var(--text-primary); }
+.entry-arrow {
+  align-self: center;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-top: 100px;
+  flex-shrink: 0;
+}
+/* 人员范围组织架构图 */
+.org-chart {
+  margin-top: 40px;
+  text-align: center;
+}
+.org-root {
+  display: inline-block;
+  min-width: 300px;
+  padding: 18px 32px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(99,102,241,0.14), rgba(139,92,246,0.10));
+  border: 1px solid var(--border-hover);
+  box-shadow: 0 8px 32px rgba(99,102,241,0.15);
+}
+.org-root-title { font-size: 18px; font-weight: 700; color: var(--text-primary); }
+.org-root-sub { font-size: 12px; color: var(--text-tertiary); margin-top: 4px; }
+.org-chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.org-chip {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(99,102,241,0.12);
+  color: var(--accent);
+  border: 1px solid rgba(99,102,241,0.25);
+}
+.org-chip.leader {
+  background: rgba(34,197,94,0.10);
+  color: var(--green);
+  border-color: rgba(34,197,94,0.30);
+}
+.org-stem {
+  width: 2px;
+  height: 28px;
+  margin: 0 auto;
+  background: var(--border-hover);
+}
+.org-branches {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 28px;
+  justify-content: center;
+}
+/* 横向母线：长度随分支数 --n 自适应 */
+.org-branches::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(100% / var(--n) / 2);
+  right: calc(100% / var(--n) / 2);
+  height: 2px;
+  background: var(--border-hover);
+}
+.org-branch { flex: 1; min-width: 110px; max-width: 150px; position: relative; }
+.org-branch .org-node { padding: 14px 8px; }
+.org-branch .org-node-title { font-size: 13px; margin-bottom: 8px; }
+.org-branch .org-chip { font-size: 11px; padding: 3px 8px; }
+.org-branch::before {
+  content: '';
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  width: 2px;
+  height: 28px;
+  background: var(--border-hover);
+  transform: translateX(-50%);
+}
+.org-node {
+  height: 100%;
+  padding: 16px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  transition: border-color .25s, transform .25s;
+}
+.org-node:hover {
+  border-color: var(--accent);
+  transform: translateY(-3px);
+}
+/* 待开放层级（片区公司 / 项目） */
+.org-node.pending {
+  border-style: dashed;
+  border-color: var(--border-hover);
+  background: rgba(255,255,255,0.02);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 20px;
+}
+.org-node.pending:hover { transform: none; border-color: var(--amber, #f59e0b); }
+.org-node.pending.wide {
+  width: min(420px, 90%);
+  margin: 0 auto;
+}
+.org-pending-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(245,158,11,0.12);
+  color: #f59e0b;
+  border: 1px solid rgba(245,158,11,0.35);
+}
+.org-stem.dashed {
+  border-left: 2px dashed var(--border-hover);
+  background: none;
+  width: 0;
+}
+.org-node-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 10px;
+}
+.org-node .org-chips { margin-top: 0; }
+.org-note {
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+@media (max-width: 900px) {
+  .org-branches { flex-direction: column; align-items: center; gap: 12px; }
+  .org-branches::before { display: none; }
+  .org-branch::before { display: none; }
+  .org-node { width: 280px; }
+}
+@media (max-width: 900px) {
+  .entry-steps { flex-direction: column; align-items: center; }
+  .entry-arrow { transform: rotate(90deg); margin-top: 0; }
+  .entry-step .board-shot { max-width: 220px; }
+}
+@media (max-width: 900px) {
+  .board-shot { max-width: 240px; }
+}
+
+/* ===== 金句横幅 ===== */
+.banner {
+  margin: 80px 0 0;
+  padding: 48px 40px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(168,85,247,0.06) 100%);
+  border: 1px solid rgba(99,102,241,0.15);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.banner:hover { border-color: rgba(99,102,241,0.25); box-shadow: 0 0 40px rgba(99,102,241,0.06); }
+.banner::before {
+  content: '';
+  position: absolute;
+  width: 300px; height: 300px;
+  background: radial-gradient(circle, rgba(99,102,241,0.08), transparent);
+  top: -50%; left: 50%;
+  transform: translateX(-50%);
+  filter: blur(40px);
+}
+.banner-quote {
+  font-size: 26px;
+  font-weight: 300;
+  line-height: 1.5;
+  position: relative;
+  z-index: 1;
+  letter-spacing: -0.3px;
+}
+.banner-quote em {
+  font-style: normal;
+  background: linear-gradient(135deg, #6366F1, #A855F7);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  font-weight: 600;
+}
+.banner-author { font-size: 14px; color: var(--text-tertiary); margin-top: 16px; position: relative; z-index: 1; }
+.banner-copy-btn {
+  position: absolute;
+  top: 20px; right: 24px;
+  z-index: 2;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  color: var(--text-tertiary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.banner-copy-btn:hover { border-color: var(--border-hover); color: var(--text-secondary); }
+.banner-copy-btn.copied { border-color: var(--green); color: var(--green); background: rgba(34,197,94,0.1); }
+
+/* ===== Tab 切换组件 ===== */
+.case-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 32px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px;
+  flex-wrap: wrap;
+}
+.case-tab {
+  flex: 1;
+  min-width: 100px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+  text-align: center;
+  white-space: nowrap;
+}
+.case-tab:hover { color: var(--text-primary); background: rgba(255,255,255,0.03); }
+.case-tab.active {
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(99,102,241,0.25);
+}
+.case-tab .tab-num { display: block; font-size: 20px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 2px; }
+.case-tab.active .tab-num { color: white; }
+
+.case-panel { display: none; animation: fadeSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.case-panel.active { display: block; }
+
+/* 入口与人员：Tab 切换 */
+.etabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 32px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px;
+  flex-wrap: wrap;
+}
+.etab {
+  flex: 1;
+  min-width: 120px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: inherit;
+  text-align: center;
+}
+.etab:hover { color: var(--text-primary); background: rgba(255,255,255,0.03); }
+.etab.active {
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(99,102,241,0.25);
+}
+.etab .tab-num { font-size: 16px; margin-right: 6px; }
+.entry-panel { display: none; animation: fadeSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.entry-panel.active { display: block; }
+
+.case-card-full {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 40px;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 48px;
+}
+.case-card-left { display: flex; flex-direction: column; }
+.case-card-number { font-size: 72px; font-weight: 800; line-height: 1; letter-spacing: -3px; margin-bottom: 12px; }
+.case-card-title { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 8px; line-height: 1.3; }
+.case-card-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  border-radius: 100px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  width: fit-content;
+}
+.case-card-tag.theme-indigo  { background: rgba(99,102,241,0.1); color: var(--accent); }
+.case-card-tag.theme-purple  { background: rgba(168,85,247,0.1); color: var(--purple); }
+.case-card-tag.theme-cyan    { background: rgba(6,182,212,0.1); color: var(--cyan); }
+.case-card-tag.theme-amber   { background: rgba(245,158,11,0.1); color: var(--amber); }
+.case-card-tag.theme-green   { background: rgba(34,197,94,0.1); color: var(--green); }
+.case-card-number.theme-indigo  { color: var(--accent); }
+.case-card-number.theme-purple  { color: var(--purple); }
+.case-card-number.theme-cyan    { color: var(--cyan); }
+.case-card-number.theme-amber   { color: var(--amber); }
+.case-card-number.theme-green   { color: var(--green); }
+
+.case-card-right { display: flex; flex-direction: column; gap: 20px; }
+.case-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.case-box {
+  padding: 20px 24px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.case-box.before { background: rgba(239,68,68,0.06); border: 1px solid rgba(239,68,68,0.12); }
+.case-box.after  { background: rgba(34,197,94,0.06); border: 1px solid rgba(34,197,94,0.12); }
+.case-box .label { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; display: block; }
+.case-box.before .label { color: var(--red); }
+.case-box.after .label  { color: var(--green); }
+.case-box p { color: var(--text-secondary); }
+.case-highlight {
+  padding: 16px 20px;
+  border-radius: 10px;
+  background: rgba(99,102,241,0.04);
+  border: 1px solid rgba(99,102,241,0.08);
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.case-highlight .hl-icon {
+  flex-shrink: 0;
+  width: 24px; height: 24px;
+  border-radius: 6px;
+  background: rgba(99,102,241,0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.case-highlight strong { color: var(--text-primary); }
+.case-time-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(34,197,94,0.08);
+  color: var(--green);
+}
+.case-time-badge .arrow { font-size: 10px; opacity: 0.6; }
+
+.case-nav-row { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; }
+.case-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.case-nav-btn:hover { border-color: var(--border-hover); color: var(--text-primary); }
+.case-nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.case-nav-dots { display: flex; gap: 6px; }
+.case-nav-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--border);
+  cursor: pointer;
+  transition: all 0.3s;
+  border: none;
+}
+.case-nav-dot.active { background: var(--accent); box-shadow: 0 0 8px rgba(99,102,241,0.4); }
+
+/* ===== 数据对比表格 ===== */
+.table-wrap { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--bg-card); }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table thead th {
+  padding: 18px 20px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  background: rgba(255,255,255,0.02);
+  border-bottom: 1px solid var(--border);
+}
+.data-table tbody td {
+  padding: 18px 20px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  vertical-align: middle;
+  transition: background 0.2s;
+}
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr:hover td { background: rgba(255,255,255,0.015); cursor: default; }
+.data-table tbody tr.clickable-row { cursor: pointer; }
+.data-table tbody tr.clickable-row:hover td { background: rgba(99,102,241,0.04); }
+.data-table .old-time { color: var(--red); font-weight: 600; }
+.data-table .new-time { color: var(--green); font-weight: 600; }
+.data-table .total-row td {
+  background: rgba(99,102,241,0.04);
+  font-weight: 700;
+  color: var(--text-primary);
+  border-top: 1px solid rgba(99,102,241,0.15);
+}
+.data-table .stage-col { font-weight: 600; color: var(--text-primary); }
+.data-table .boost-col { font-weight: 700; }
+@keyframes rowFlash {
+  0% { background: rgba(99,102,241,0.08); }
+  100% { background: rgba(99,102,241,0); }
+}
+.data-table tbody tr.flash td { animation: rowFlash 0.8s ease-out; }
+
+/* ===== 心得卡片 ===== */
+.insight-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.insight-card {
+  background: var(--bg-card);
+  padding: 36px 32px;
+  transition: background 0.3s;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+.insight-card:hover { background: var(--bg-elevated); }
+.insight-card:active { transform: scale(0.99); }
+.insight-num {
+  font-size: 48px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1;
+  margin-bottom: 16px;
+  background: linear-gradient(135deg, rgba(99,102,241,0.3), rgba(99,102,241,0.05));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  transition: all 0.3s;
+}
+.insight-card:hover .insight-num {
+  background: linear-gradient(135deg, var(--accent), var(--purple));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.insight-card h4 { font-size: 17px; font-weight: 600; margin-bottom: 8px; letter-spacing: -0.2px; }
+.insight-card p { font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
+.insight-more {
+  display: none;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-tertiary);
+  line-height: 1.6;
+  animation: fadeSlideIn 0.3s ease;
+}
+.insight-card.expanded .insight-more { display: block; }
+
+/* ===== 建议卡片 ===== */
+.advice-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.advice-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 32px 28px;
+  transition: all 0.3s;
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.advice-card:hover { border-color: var(--border-hover); background: var(--bg-elevated); transform: translateY(-2px); }
+.advice-card:active { transform: translateY(0) scale(0.99); }
+.advice-icon {
+  width: 48px; height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+  transition: transform 0.3s;
+}
+.advice-card:hover .advice-icon { transform: scale(1.1); }
+.advice-card:nth-child(1) .advice-icon { background: rgba(99,102,241,0.1); }
+.advice-card:nth-child(2) .advice-icon { background: rgba(168,85,247,0.1); }
+.advice-card:nth-child(3) .advice-icon { background: rgba(6,182,212,0.1); }
+.advice-card:nth-child(4) .advice-icon { background: rgba(34,197,94,0.1); }
+.advice-content h4 { font-size: 16px; font-weight: 600; margin-bottom: 6px; letter-spacing: -0.2px; }
+.advice-content p { font-size: 13px; color: var(--text-secondary); line-height: 1.6; }
+.advice-check {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  flex-shrink: 0;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s;
+  font-size: 10px;
+  opacity: 0;
+}
+.advice-card.checked .advice-check { opacity: 1; border-color: var(--green); background: var(--green); color: white; }
+
+/* ===== 结尾 ===== */
+.closing { text-align: center; padding: 120px 32px; }
+.closing-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 20px;
+  border-radius: 100px;
+  border: 1px solid rgba(255,255,255,0.08);
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 32px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.closing-badge:hover { border-color: rgba(255,255,255,0.15); color: var(--text-primary); }
+.closing h2 {
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  margin-bottom: 24px;
+  line-height: 1.3;
+}
+.closing h2 .gradient-text {
+  background: linear-gradient(135deg, #6366F1, #A855F7, #EC4899);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.closing-sub { font-size: 17px; color: var(--text-secondary); max-width: 500px; margin: 0 auto 48px; line-height: 1.7; }
+.closing-actions { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.closing-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 32px;
+  border-radius: 100px;
+  background: var(--accent);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.3s;
+  letter-spacing: 0.3px;
+  font-family: inherit;
+}
+.closing-cta:hover { background: #5558E6; box-shadow: 0 0 40px rgba(99,102,241,0.3); transform: translateY(-2px); }
+.closing-cta:active { transform: translateY(0) scale(0.98); }
+.closing-cta.secondary { background: transparent; border: 1px solid var(--border); }
+.closing-cta.secondary:hover { background: rgba(255,255,255,0.04); border-color: var(--border-hover); box-shadow: none; }
+
+/* ===== Toast ===== */
+.toast {
+  position: fixed;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  padding: 12px 28px;
+  border-radius: 100px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  z-index: 999;
+  opacity: 0;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  font-family: inherit;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.success { border-color: rgba(34,197,94,0.3); color: var(--green); }
+
+/* ===== 图片放大灯箱 ===== */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(10,10,15,0.88);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  cursor: zoom-out;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.lightbox.show { display: flex; opacity: 1; }
+.lightbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  border-radius: 12px;
+  border: 1px solid var(--border-hover);
+  box-shadow: 0 24px 80px rgba(0,0,0,0.6);
+}
+.lightbox-hint {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: rgba(255,255,255,0.6);
+}
+
+/* ===== Footer ===== */
+footer { border-top: 1px solid var(--border); padding: 32px 0; text-align: center; font-size: 13px; color: var(--text-tertiary); }
+
+/* ===== 响应式 ===== */
+@media (max-width: 900px) {
+  .case-card-full { grid-template-columns: 1fr; gap: 24px; }
+  .case-compare { grid-template-columns: 1fr; }
+  .pain-grid { grid-template-columns: 1fr; }
+  .insight-grid { grid-template-columns: 1fr; }
+  .advice-grid { grid-template-columns: 1fr; }
+  .flow-container { flex-direction: column; align-items: center; gap: 24px; }
+  .flow-connector { transform: rotate(90deg); padding: 0; }
+  .hero-stats { gap: 24px; }
+  .case-tabs { flex-direction: column; }
+  .case-card-full { padding: 28px; }
+}
+
+@media print {
+  body { background: white; color: #111; }
+  .nav, .scroll-progress, .toast { display: none; }
+  section { padding: 40px 0; }
+  .hero { min-height: auto; padding: 60px 32px; }
+  .flow-detail-panel { display: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- ===== 滚动进度条 ===== -->
+<div class="scroll-progress" id="scrollProgress"></div>
+
+<!-- ===== Toast ===== -->
+<div class="toast" id="toast"></div>
+
+<!-- ===== 图片放大灯箱 ===== -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <img id="lightboxImg" alt="放大查看">
+  <div class="lightbox-hint">点击任意处或按 Esc 关闭</div>
+</div>
+
+<!-- ===== 导航条 ===== -->
+<nav class="nav">
+  <div class="nav-inner">
+    <div class="nav-logo" onclick="scrollToTop()">数字罗盘<span>移动端</span></div>
+    <div class="nav-actions">
+      <button class="nav-btn" onclick="scrollToSection('pain')">背景</button>
+      <button class="nav-btn" style="display:none" onclick="scrollToSection('stack')">技术架构</button>
+      <button class="nav-btn" onclick="scrollToSection('entry')">入口与人员</button>
+      <button class="nav-btn" onclick="scrollToSection('method')">平台板块</button>
+      <button class="nav-btn" onclick="scrollToSection('closing')">优化方向</button>
+      <button class="nav-btn" onclick="scrollToSection('support')">异常处理</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ===== Hero 封面 ===== -->
+<header class="hero">
+  <div class="hero-glow-1"></div>
+  <div class="hero-glow-2"></div>
+  <div class="hero-content">
+    <div class="hero-badge" onclick="showToast('👋 欢迎参加本次分享！')">
+      <span class="dot-pulse"></span> 2026 年 11 月 10 日 · 运营管理中心-向航延
+    </div>
+    <h1>数字罗盘<span class="gradient-text">移动端</span>，<br>把数据装进每个人的口袋</h1>
+    <p class="hero-sub">基于帆软 FR 搭建，打通 PC 端数字罗盘数据并嵌入企业微信——总部与区域公司相关角色的同事，打开手机即可查看各自管辖范围内组织的业务运营指标。</p>
+    <div class="hero-stats">
+      <div class="hero-stat" onclick="scrollToSection('method')">
+        <div class="num">4 个</div>
+        <div class="label">开放功能板块</div>
+      </div>
+      <div class="hero-stat" onclick="showToast('📱 入口：企业微信 → 工作台 → 数智罗盘')">
+        <div class="num">1 个</div>
+        <div class="label">统一入口（企业微信）</div>
+      </div>
+    </div>
+    <div class="hero-buttons">
+      <button class="btn-primary" onclick="scrollToSection('method')">开始了解 →</button>
+      <button class="btn-secondary" onclick="showToast('📱 入口：企业微信 → 工作台 → 数智罗盘')">如何打开</button>
+    </div>
+  </div>
+  <div class="scroll-indicator" onclick="scrollToSection('pain')">
+    <span>SCROLL</span>
+    <div class="scroll-line"></div>
+  </div>
+</header>
+
+<!-- ===== 第一部分：为什么学（痛点） ===== -->
+<section id="pain">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">01 / BACKGROUND</span>
+      <h2 class="section-title">为什么要做移动端？</h2>
+      <p class="section-desc">数字罗盘作为业务运营数据平台，此前只能在 PC 端查看。移动端最大的价值，就是把"看数据"这件事变得随手可得。</p>
+    </div>
+    <div class="pain-grid" style="grid-template-columns: 1fr;">
+      <div class="pain-item" onclick="showToast('解决方案：数据上手机，随时随地方便看')">
+        <span class="pain-counter">01</span>
+        <span class="pain-icon">📱</span>
+        <h3>随时随地，打开手机就能看</h3>
+        <p>此前数据只能在 PC 端查看，外出、出差、开会时无法及时掌握经营动态。移动端把数据接入企业微信，无需登录电脑、无需等报表转发——通勤路上、会议间隙、出差途中，掏出手机点开就能看到自己管辖范围内组织的业务运营指标，把"专门抽时间看数据"变成"顺手就能看一眼"。</p>
+        <span class="pain-time">便捷性：打开即看，不受场景限制</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 第二部分：技术架构 ===== -->
+<!-- 技术架构（用什么做的）暂时隐藏：恢复时去掉本节 style="display:none"、
+     导航按钮的 display:none，并把 'stack' 加回 sectionIds -->
+<section id="stack" style="display:none">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">02 / TECH STACK</span>
+      <h2 class="section-title">用什么做的？</h2>
+      <p class="section-desc">三个工具各司其职，串成一条完整的数据链路——从数据源头到指尖查看，一步到位。</p>
+    </div>
+    <div class="flow-container">
+      <div class="flow-step active" onclick="showToast('🧭 数据源头：PC 端数字罗盘')">
+        <div class="flow-icon-wrap s1">🧭</div>
+        <h4>数智罗盘 · 数据源头</h4>
+        <p>PC 端数字罗盘作为唯一数据源，移动端与 PC 端数据同源</p>
+      </div>
+      <div class="flow-connector"><svg viewBox="0 0 40 20"><path d="M0 10 H32 M28 4 L36 10 L28 16" fill="none"/></svg></div>
+      <div class="flow-step" onclick="showToast('📊 呈现工具：帆软 FineReport')">
+        <div class="flow-icon-wrap s2">📊</div>
+        <h4>帆软 FR · 呈现工具</h4>
+        <p>基于帆软 FineReport 搭建移动端报表与看板</p>
+      </div>
+      <div class="flow-connector"><svg viewBox="0 0 40 20"><path d="M0 10 H32 M28 4 L36 10 L28 16" fill="none"/></svg></div>
+      <div class="flow-step" onclick="showToast('💬 查看主体：企业微信')">
+        <div class="flow-icon-wrap s3">💬</div>
+        <h4>企业微信 · 查看主体</h4>
+        <p>嵌入企业微信工作台，免登录、点击即达</p>
+      </div>
+    </div>
+    <div class="pain-grid" style="grid-template-columns: 1fr 1fr; margin-top: 40px;">
+      <div class="pain-item" style="cursor:default">
+        <span class="pain-counter">01</span>
+        <span class="pain-icon">🎯</span>
+        <h3>数据准确性有保障</h3>
+        <p>移动端直接读取数智罗盘数据，<strong>与 PC 端同源同口径</strong>，不存在二次加工和数据不一致的问题，看到的数字可以放心用。</p>
+        <span class="pain-time" style="background: rgba(34,197,94,0.1); color: var(--green)">同源同口径，数字一致</span>
+      </div>
+      <div class="pain-item" style="cursor:default">
+        <span class="pain-counter">02</span>
+        <span class="pain-icon">⚡</span>
+        <h3>查看便捷性拉满</h3>
+        <p>依托企业微信这个日常已经在用的载体，<strong>打开就能看到数据</strong>——不用记网址、不用装新 App、不用单独登录。</p>
+        <span class="pain-time" style="background: rgba(99,102,241,0.1); color: var(--accent)">打开企业微信，随时能看到</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 第三部分：入口与使用人员 ===== -->
+<section id="entry">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">03 / ENTRY &amp; USERS</span>
+      <h2 class="section-title">从哪进、谁能用</h2>
+      <p class="section-desc">在介绍功能板块之前，先说清楚两件事：移动端的统一入口，以及当前开放登录的人员范围。</p>
+    </div>
+    <div class="etabs">
+      <button class="etab active" data-etab="1" onclick="switchEntryTab(1)"><span class="tab-num">📱</span>登录入口</button>
+      <button class="etab" data-etab="2" onclick="switchEntryTab(2)"><span class="tab-num">👥</span>可登录人员</button>
+    </div>
+
+    <div class="entry-panel active" data-etab="1">
+    <div class="pain-grid" style="grid-template-columns: 1fr; max-width: 760px; margin: 0 auto;">
+      <div class="pain-item" onclick="showToast('📱 入口：企业微信 → 工作台 → 数智罗盘')" style="cursor:default">
+        <span class="pain-counter">01</span>
+        <span class="pain-icon">🚪</span>
+        <h3>移动端入口</h3>
+        <p>统一入口在企业微信：打开<strong>企业微信 → 工作台 → 数智罗盘</strong>，点击即进、免登录。建议把应用置顶或添加到桌面，一次设置长期方便。</p>
+        <span class="pain-time" style="background: rgba(34,197,94,0.1); color: var(--green)">入口：企业微信工作台</span>
+      </div>
+    </div>
+    <div class="entry-steps">
+      <div class="entry-step">
+        <div class="entry-step-badge">1</div>
+        <img class="board-shot" src="images/entry_step1_workbench.jpg" alt="第一步：打开企业微信，点击底部工作台">
+        <p class="entry-step-caption">打开<strong>企业微信</strong>，点击底部<strong>「工作台」</strong></p>
+      </div>
+      <div class="entry-arrow">→</div>
+      <div class="entry-step">
+        <div class="entry-step-badge">2</div>
+        <img class="board-shot" src="images/entry_step2_app.jpg" alt="第二步：在工作台找到数智罗盘应用">
+        <p class="entry-step-caption">在工作台找到<strong>「数智罗盘」</strong>应用，点击进入</p>
+      </div>
+      <div class="entry-arrow">→</div>
+      <div class="entry-step">
+        <div class="entry-step-badge">3</div>
+        <img class="board-shot" src="images/entry_step3_enter.jpg" alt="第三步：点击底部数智罗盘菜单进入首页">
+        <p class="entry-step-caption">进入应用后，点击底部<strong>「数智罗盘」</strong>菜单，即可进入移动端首页</p>
+      </div>
+    </div>
+    </div>
+
+    <div class="entry-panel" data-etab="2">
+    <div class="pain-grid" style="grid-template-columns: 1fr; max-width: 760px; margin: 0 auto;">
+      <div class="pain-item" style="cursor:default">
+        <span class="pain-counter">01</span>
+        <span class="pain-icon">👥</span>
+        <h3>当前可登录人员</h3>
+        <p>目前已开放<strong>总部的领导及职能同事、区域公司领导及职能同事</strong>。登录后按角色/组织权限自动适配，各自看到自己管辖范围内的数据；后续会逐步覆盖更多角色。</p>
+        <span class="pain-time" style="background: rgba(99,102,241,0.1); color: var(--accent)">范围：总部领导及职能同事 + 区域领导及职能同事</span>
+      </div>
+    </div>
+
+    <!-- 人员范围组织架构图 -->
+    <div class="org-chart" style="--n: 7;">
+      <div class="org-root">
+        <div class="org-root-title">🏢 总部</div>
+        <div class="org-root-sub">数字罗盘移动端 · 当前开放</div>
+        <div class="org-chips">
+          <span class="org-chip leader">👔 总部领导</span>
+          <span class="org-chip">🧑‍💼 总部职能同事</span>
+        </div>
+      </div>
+      <div class="org-stem"></div>
+      <div class="org-branches">
+        <div class="org-branch">
+          <div class="org-node">
+            <div class="org-node-title">重庆</div>
+            <div class="org-chips">
+              <span class="org-chip leader">👔 领导</span>
+              <span class="org-chip">🧑‍💼 职能同事</span>
+            </div>
+          </div>
+        </div>
+        <div class="org-branch">
+          <div class="org-node">
+            <div class="org-node-title">华中</div>
+            <div class="org-chips">
+              <span class="org-chip leader">👔 领导</span>
+              <span class="org-chip">🧑‍💼 职能同事</span>
+            </div>
+          </div>
+        </div>
+        <div class="org-branch">
+          <div class="org-node">
+            <div class="org-node-title">东部</div>
+            <div class="org-chips">
+              <span class="org-chip leader">👔 领导</span>
+              <span class="org-chip">🧑‍💼 职能同事</span>
+            </div>
+          </div>
+        </div>
+        <div class="org-branch">
+          <div class="org-node">
+            <div class="org-node-title">渝西</div>
+            <div class="org-chips">
+              <span class="org-chip leader">👔 领导</span>
+              <span class="org-chip">🧑‍💼 职能同事</span>
+            </div>
+          </div>
+        </div>
+        <div class="org-branch">
+          <div class="org-node">
+            <div class="org-node-title">四川</div>
+            <div class="org-chips">
+              <span class="org-chip leader">👔 领导</span>
+              <span class="org-chip">🧑‍💼 职能同事</span>
+            </div>
+          </div>
+        </div>
+        <div class="org-branch">
+          <div class="org-node">
+            <div class="org-node-title">云贵</div>
+            <div class="org-chips">
+              <span class="org-chip leader">👔 领导</span>
+              <span class="org-chip">🧑‍💼 职能同事</span>
+            </div>
+          </div>
+        </div>
+        <div class="org-branch">
+          <div class="org-node">
+            <div class="org-node-title">华北</div>
+            <div class="org-chips">
+              <span class="org-chip leader">👔 领导</span>
+              <span class="org-chip">🧑‍💼 职能同事</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="org-stem dashed"></div>
+      <div class="org-node pending wide">
+        <div class="org-node-title">🏬 片区公司</div>
+        <span class="org-pending-badge">待开放</span>
+      </div>
+      <div class="org-stem dashed"></div>
+      <div class="org-node pending wide">
+        <div class="org-node-title">🏗️ 项目</div>
+        <span class="org-pending-badge">待开放</span>
+      </div>
+      <p class="org-note">当前已开放：总部及 7 个区域公司的领导与职能同事；片区公司、项目层级为后续开放规划</p>
+    </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 第三部分：功能板块 ===== -->
+<section id="method">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">04 / MODULES</span>
+      <h2 class="section-title">移动端做了哪几个板块</h2>
+      <p class="section-desc">基于【帆软 FineReport】开发，PC 端数字罗盘数据直接接入，本次开放了 4 个功能板块。点击每个板块查看详细说明。</p>
+    </div>
+    <div class="flow-container">
+      <div class="flow-step active" onclick="activateFlowStep(1)">
+        <div class="flow-icon-wrap s1">📊</div>
+        <h4>基础数据看板</h4>
+        <p>集团 / 区域 / 项目经营关键数据，随切随看</p>
+      </div>
+      <div class="flow-connector"><svg viewBox="0 0 40 20"><path d="M0 10 H32 M28 4 L36 10 L28 16" fill="none"/></svg></div>
+      <div class="flow-step" onclick="activateFlowStep(2)">
+        <div class="flow-icon-wrap s2">🏆</div>
+        <h4>排行与红黑榜</h4>
+        <p>区域排行（集团）+ 项目红黑榜（集团/区域）</p>
+      </div>
+      <div class="flow-connector"><svg viewBox="0 0 40 20"><path d="M0 10 H32 M28 4 L36 10 L28 16" fill="none"/></svg></div>
+      <div class="flow-step" onclick="activateFlowStep(3)">
+        <div class="flow-icon-wrap s3">📉</div>
+        <h4>连续三月回款率下降</h4>
+        <p>预警回款走弱项目（总部 / 区域）</p>
+      </div>
+      <div class="flow-connector"><svg viewBox="0 0 40 20"><path d="M0 10 H32 M28 4 L36 10 L28 16" fill="none"/></svg></div>
+      <div class="flow-step" onclick="activateFlowStep(4)">
+        <div class="flow-icon-wrap s4">💰</div>
+        <h4>大额欠费项目清单</h4>
+        <p>大额欠费项目与去化跟踪（总部 / 区域）</p>
+      </div>
+    </div>
+    <div class="flow-steps-indicator">
+      <div class="flow-dot-indicator active" onclick="activateFlowStep(1)"></div>
+      <div class="flow-dot-indicator" onclick="activateFlowStep(2)"></div>
+      <div class="flow-dot-indicator" onclick="activateFlowStep(3)"></div>
+      <div class="flow-dot-indicator" onclick="activateFlowStep(4)"></div>
+    </div>
+    <div class="flow-detail-panel" id="flowDetail">
+      <div class="flow-detail-icon c1" id="flowDetailIcon">📊</div>
+      <div class="flow-detail-content">
+        <h5 id="flowDetailTitle">板块 1：基础数据看板</h5>
+        <div id="flowDetailDesc" class="flow-detail-desc">首页聚焦营收比、回款、预存等板块的指标和同比进行详细展示。组织选择仅限权限范围内的组织——集团看所有组织，区域公司看本区域内的片区和项目；日期可自由选择，往期数据随时回看。</div>
+        <div class="tip" id="flowDetailTip" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 第六部分：课后行动 ===== -->
+<section id="closing">
+  <div class="container">
+    <div class="section-header" style="text-align:center">
+      <span class="section-label">05 / ROADMAP</span>
+      <h2 class="section-title">后续优化方向</h2>
+      <p class="section-desc" style="margin:0 auto">移动端会持续迭代，以下是目前规划的方向。</p>
+    </div>
+    <div class="advice-grid">
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">🧑‍💼</div>
+        <div class="advice-content">
+          <h4>片区和项目的数据看板优先上线</h4>
+          <p>本次只上线了总部和区域的职能员工，片区和项目负责人因罗盘权限问题暂时未进行上线；待罗盘完善权限体系后，将会逐步优先推进。</p>
+        </div>
+        <div class="advice-check">👍</div>
+      </div>
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">💬</div>
+        <div class="advice-content">
+          <h4>异常项目快速分享</h4>
+          <p>看板上发现异常项目，可直接通过企业微信 / 绿微分享给相关责任人，不用截图不用口头转达，随时随地快速找人。</p>
+        </div>
+        <div class="advice-check">👍</div>
+      </div>
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">🎯</div>
+        <div class="advice-content">
+          <h4>欠费户流失预警清单</h4>
+          <p>依托罗盘现有流失模型——PC 端已将户位划分为「不欠费 / 流失 / 长期欠费」三类状态，持续跟踪户位流转与流失速率。移动端将把流失预警推送到项目一线：注明项目流失情况与实际业户清单，标注流失风险与原因，反馈项目实际欠费业户情况与趋势，让项目经理与管家在外勤途中就能看到「哪户正在流失、欠了多少」，及时上门干预。</p>
+        </div>
+        <div class="advice-check">👍</div>
+      </div>
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">🧭</div>
+        <div class="advice-content">
+          <h4>指标说明与释义</h4>
+          <p>针对看板上的每一个指标，都会配套说明与释义：点开就能看到这个数是怎么算出来的、口径是什么、数据来自哪里。不用再问人、不用再猜，先让项目经理看得懂每个数，再谈用数据做管理。</p>
+        </div>
+        <div class="advice-check">👍</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 第六部分：异常处理 ===== -->
+<section id="support">
+  <div class="container">
+    <div class="section-header" style="text-align:center">
+      <span class="section-label">06 / SUPPORT</span>
+      <h2 class="section-title">使用异常处理方案</h2>
+      <p class="section-desc" style="margin:0 auto">使用过程中可能遇到的异常情况与对应处理方案，遇到问题先对照自查，解决不了随时反馈。</p>
+    </div>
+    <div class="advice-grid" style="grid-template-columns:1fr">
+      <div class="advice-card">
+        <div class="advice-icon">🔄</div>
+        <div class="advice-content">
+          <h4>部分数据未返回 / 显示不全？点右上角「刷新」</h4>
+          <p>手机和电脑不同：电脑网络较为稳定，手机有时网络情况不太好，加上罗盘数据量非常大，<strong>部分数据可能未正常返回、看不到</strong>。这时不用退出重来，点击右上角「···」（更多），在弹出的菜单中点<strong>「刷新」</strong>，重新加载页面即可。</p>
+          <div class="board-shots">
+            <div><img class="board-shot" src="images/support_more_menu.jpg" alt="右上角更多菜单入口"><div class="board-caption">▲ 第一步：点击右上角「···」，弹出更多菜单</div></div>
+            <div><img class="board-shot" src="images/support_refresh.jpg" alt="更多菜单中的刷新按钮"><div class="board-caption">▲ 第二步：在菜单中点「刷新」，重新加载数据</div></div>
+          </div>
+          <p>若刷新后仍有问题，退出工作台重新进入；依旧不行请截图当前页面并附上时间，反馈到集团运营向航延处。</p>
+        </div>
+      </div>
+      <div class="advice-card">
+        <div class="advice-icon">🕐</div>
+        <div class="advice-content">
+          <h4>手机端数据与 PC 罗盘不一致？</h4>
+          <p>手机端是实时获取数据的，可能会比 PC 罗盘更快一些。<strong>信息部正在统一进行调整，预计 12 月份完成两端的数据同步展示</strong>，届时手机端与 PC 端看到的数据将完全一致。过渡期间如对数据有疑问，可直接反馈集团运营向航延、邱燕梅核实。</p>
+        </div>
+      </div>
+      <div class="advice-card">
+        <div class="advice-icon">📍</div>
+        <div class="advice-content">
+          <h4>小部分项目未展示片区信息</h4>
+          <p>目前小部分项目存在未展示片区信息的情况：<strong>信息部正在切换项目数据源，预计 12 月份切换完成</strong>，届时片区信息将完整展示。切换完成前如遇到该情况请知悉，有疑问可反馈集团运营向航延、邱燕梅。</p>
+        </div>
+      </div>
+      <div class="advice-card">
+        <div class="advice-icon">🔐</div>
+        <div class="advice-content">
+          <h4>提示「企业微信授权未完成」</h4>
+          <p>打开罗盘出现下图这样的提示，说明<strong>罗盘的权限正在更新</strong>。碰到这种情况不用着急，在自己的手机上<strong>关掉企业微信 App，重新进入企业微信，再打开「工作台 → 罗盘」即可</strong>。</p>
+          <div class="board-shots">
+            <div><img class="board-shot" src="images/support_auth_error.jpg" alt="企业微信授权未完成提示"><div class="board-caption">▲ 出现「企业微信授权未完成」提示时的界面</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 结尾 ===== -->
+<div class="closing" id="closing-cta-area">
+  <div class="closing-badge" onclick="showToast('🎉 感谢参与！欢迎随时反馈使用问题')">📱 数字罗盘移动端 · 上线分享</div>
+  <h2>"数据不用等、不用找，<br><span class="gradient-text">打开手机就在手边</span>"</h2>
+  <p class="closing-sub">使用中遇到任何问题，或有新的指标和板块需求，欢迎随时反馈，移动端会持续迭代优化。</p>
+  <div class="closing-actions">
+    <button class="closing-cta" onclick="scrollToSection('method')">回顾平台板块</button>
+    <button class="closing-cta secondary" onclick="showToast('📮 反馈渠道：【填写反馈群 / 联系人】')">反馈问题与需求</button>
+  </div>
+</div>
+
+<!-- ===== Footer ===== -->
+<footer>
+  <div class="container">
+    内部分享材料 · 数据来自公司数字罗盘平台，内容已脱敏，不含具体业务数据 · 生成于 2026-11
+  </div>
+</footer>
+
+<script>
+/* ================================================================
+   Dark Report — 交互式 JS 工具库（培训模板版，3 个案例）
+   ================================================================ */
+
+// ===== 滚动进度条 =====
+window.addEventListener('scroll', function() {
+  var scrollTop = window.scrollY;
+  var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  var progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+  var bar = document.getElementById('scrollProgress');
+  if (bar) bar.style.width = progress + '%';
+});
+
+// ===== 滚动到指定区域 =====
+function scrollToSection(id) {
+  var el = document.getElementById(id);
+  if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ===== Toast 提示 =====
+var _toastTimer;
+function showToast(msg, type) {
+  var toast = document.getElementById('toast');
+  if (!toast) return;
+  clearTimeout(_toastTimer);
+  toast.textContent = msg;
+  toast.className = 'toast ' + (type || '');
+  requestAnimationFrame(function() { toast.classList.add('show'); });
+  _toastTimer = setTimeout(function() { toast.classList.remove('show'); }, 2000);
+}
+
+// ===== 金句复制 =====
+// ===== 板块详情（4 个功能板块，修改内容请同步修改 flowDetails 数组和 HTML 中的板块卡片） =====
+var flowDetails = [
+  {
+    icon: '📊', color: 'c1',
+    title: '板块 1：基础数据看板',
+    desc: '首页聚焦<strong>营收比、回款、预存</strong>等板块的指标和同比，进行详细展示。<br>• <strong>考核口径四项核心指标</strong>：回款营收比、当期回款率、历次回款率、连续 23 月回款率，及同比变化<br>• <strong>完成情况</strong>：完成值、目标金额缺口、剩余天数、日均目标、前三日环比<br>• <strong>回款情况</strong>：累计回款额（含现金回款、预存结转）、当月/当日回款及三日环比<br>• <strong>组织选择</strong>：只能选择<strong>权限范围内的组织</strong>——集团可以看到所有组织，区域公司只能看到本区域内的片区和项目，支持搜索快速定位；总部和区域公司进入后默认展示各自默认视图，区域公司还有「查看区域风险清单」入口<br>• <strong>日期自由选择</strong>：右上角日期可随意切换，往期数据随时回看<div class="board-shots"><div><img class="board-shot" src="images/board1_hq.png" alt="总部看板"><div class="board-caption">▲ 总部视图：全集团完成情况一览</div></div><div><img class="board-shot" src="images/board1_region.jpg" alt="区域公司视图"><div class="board-caption">▲ 区域公司视图：含区域风险清单入口</div></div><div><img class="board-shot" src="images/board1_org_tree.png" alt="组织选择树"><div class="board-caption">▲ 组织选择：权限范围内逐级下钻，可搜索</div></div><div><img class="board-shot" src="images/board1_project.png" alt="项目级数据"><div class="board-caption">▲ 项目级视图：单项目经营数据</div></div></div>',
+    tip: ''
+  },
+  {
+    icon: '🏆', color: 'c2',
+    title: '板块 2：排行与红黑榜',
+    desc: '<div class="sub-tabs"><button class="sub-tab active" data-sub="1" onclick="switchSubTab(this)">① 区域排行 · 仅集团可看</button><button class="sub-tab" data-sub="2" onclick="switchSubTab(this)">② 项目红黑榜 · 集团 / 区域均可看</button></div><div class="sub-panel active" data-sub="1"><div class="sub-scope"><span class="scope-tag group">集团视角</span>按季度 / 月度对<strong>区域公司回款表现</strong>排名，一屏看清各区域差距。<br>• <strong>切换维度</strong>：顶部可切「季度排行 / 月度排行」<br>• <strong>排行指标</strong>：达成率、营收比完成值、季度目标值、预估缺口金额（万），并展示各区域完成趋势折线<br>• <strong>排序</strong>：点击任意表头切换升序 / 降序，按关心的维度看排名<br>• <strong>下钻</strong>：点击区域公司名称，进入该区域的<strong>项目红黑榜</strong><div class="board-shots"><div><img class="board-shot" src="images/board2_rank_entry.png" alt="区域排行入口"><div class="board-caption">▲ 入口：首页右上角「查看区域排行」（集团权限）</div></div><div><img class="board-shot" src="images/board2_rank_page.png" alt="区域公司排行页面"><div class="board-caption">▲ 区域排行：季度/月度切换、点表头排序、点区域名下钻</div></div><div><img class="board-shot" src="images/board2_group_entry.png" alt="点击区域公司弹出跳转菜单"><div class="board-caption">▲ 点区域公司弹出「跳转到」菜单，可进入项目红黑榜</div></div></div></div></div><div class="sub-panel" data-sub="2"><div class="sub-scope"><span class="scope-tag group">集团视角</span><span class="scope-tag region">区域视角</span>按四个维度评价项目，红榜为表现靠前项目，黑榜为需重点关注项目，各取 <strong>Top 20</strong>。<br>• <strong>页面筛选</strong>：顶部可切<strong>日期、区域公司、红榜 / 黑榜</strong>，并用四个维度 Tab（回款营收比、当期回款率、历欠回款率、累计回款额）决定按哪个维度排行<br>• <strong>榜单内容</strong>：列示排行、片区公司、项目名称（可点击进入项目），以及当前维度的指标值和同比变化（红升绿降一目了然）<br>• <strong>排序</strong>：点击任意表头切换升序 / 降序，快速锁定需要跟进的项目<br><div class="sub-tabs small"><button class="sub-tab active" data-vtab="g" onclick="switchViewTab(this)">👔 集团怎么看</button><button class="sub-tab" data-vtab="r" onclick="switchViewTab(this)">🏬 区域公司怎么看</button></div><div class="vpanel active" data-vtab="g">• <strong>进入路径</strong>：首页右上角「查看区域排行」→ 区域排行榜 → 点击区域公司名称，弹出「跳转到」菜单 → 选择<strong>「项目红黑榜」</strong>，即可查看该区域项目红黑榜（可逐区下钻）<br>• <strong>数据范围</strong>：可看<strong>全部区域</strong>，按区域逐个下钻<div class="board-shots"><div><img class="board-shot" src="images/board2_redlist.png" alt="项目红榜"><div class="board-caption">▲ 红榜（云贵区域公司）：按累计回款额排行，表现靠前项目</div></div><div><img class="board-shot" src="images/board2_blacklist.png" alt="项目黑榜"><div class="board-caption">▲ 黑榜（云贵区域公司）：按历欠回款率排行，需重点关注项目</div></div></div></div><div class="vpanel" data-vtab="r">• <strong>进入路径</strong>：右上角「查看区域风险清单」→ 弹出「交互事件」菜单 → 选择<strong>「项目排行榜」</strong>，进入本区域的红黑榜页面<br>• <strong>数据范围</strong>：只能看<strong>本区域项目</strong>，看不到其他区域数据<div class="board-shots"><div><img class="board-shot" src="images/board2_region_entry.png" alt="区域风险清单入口"><div class="board-caption">▲ 第1步：首页右上角「查看区域风险清单」（区域权限）</div></div><div><img class="board-shot" src="images/board2_region_menu.png" alt="交互事件菜单"><div class="board-caption">▲ 第2步：弹出「交互事件」菜单，选择「项目排行榜」</div></div><div><img class="board-shot" src="images/board2_region_board.png" alt="区域红黑榜页面"><div class="board-caption">▲ 第3步：进入红黑榜页面，默认本区域，可切日期/红榜黑榜/维度</div></div></div></div></div></div>',
+    tip: '💡 <strong>小提示：</strong>区域排行是集团专属视角；项目红黑榜集团与区域公司都能看，区别只在数据范围——集团逐区下钻，区域只看本区域。'
+  },
+  {
+    icon: '📉', color: 'c3',
+    title: '板块 3：连续三月回款率下降项目',
+    desc: '<span class="scope-tag group">总部视角</span><span class="scope-tag region">区域视角</span>按区域公司列出<strong>当期回款率连续三个月持续下降</strong>的项目。<br>• <strong>榜单内容</strong>：项目名称、所属片区公司、当期回款率及连续三月的变化趋势<br>• <strong>用途</strong>：总部用于横向对比各区域风险项目数量；区域公司用于锁定本区域需重点跟进的欠费项目<div class="sub-tabs small"><button class="sub-tab active" data-vtab="g" onclick="switchViewTab(this)">👔 总部怎么看</button><button class="sub-tab" data-vtab="r" onclick="switchViewTab(this)">🏬 区域公司怎么看</button></div><div class="vpanel active" data-vtab="g">• <strong>进入路径</strong>：首页右上角「查看区域排行」→ 区域排行榜 → 点击区域公司名称，弹出「跳转到」菜单 → 选择<strong>「连续三月当期回款率同步下降项目清单」</strong><br>• <strong>页面筛选</strong>：顶部可切<strong>区域公司、日期、项目状态（在管 / 入库 / 出库）</strong><br>• <strong>榜单内容</strong>：列示片区、项目名称（<strong>点击可查看明细</strong>）、当月当期回款率、同比，以及近几个月回款率逐月对比，下降幅度一目了然<br>• <strong>数据范围</strong>：可看<strong>全部区域</strong>，按区域逐个下钻<div class="board-shots"><div><img class="board-shot" src="images/board3_group_entry.png" alt="总部跳转菜单入口"><div class="board-caption">▲ 总部入口：区域排行内点区域公司 → 「跳转到」菜单选「连续三月当期回款率同步下降项目清单」</div></div><div><img class="board-shot" src="images/board3_group_page.png" alt="连续三月回款率下降项目清单"><div class="board-caption">▲ 清单页面：按区域筛选，列示片区/项目/当期回款率及多月对比</div></div></div></div><div class="vpanel" data-vtab="r">• <strong>进入路径</strong>：右上角「查看区域风险清单」→ 弹出「交互事件」菜单 → 选择<strong>「连续三月当期回款率下降项目清单」</strong><br>• <strong>数据范围</strong>：只能看<strong>本区域项目</strong>，看不到其他区域<div class="board-shots"><div><img class="board-shot" src="images/board3_region_entry.png" alt="区域交互事件菜单入口"><div class="board-caption">▲ 区域入口：首页右上角「查看区域风险清单」→ 交互事件菜单选「连续三月当期回款率下降项目清单」</div></div><div><img class="board-shot" src="images/board3_region_page.png" alt="区域连续三月回款率下降清单"><div class="board-caption">▲ 清单页面：默认本区域，列示片区/项目/当期回款率及多月对比</div></div></div></div>',
+    tip: '💡 <strong>小提示：</strong>总部与区域看到的清单口径一致，区别只在范围——总部逐区下钻，区域只看本区域。'
+  },
+  {
+    icon: '💰', color: 'c4',
+    title: '板块 4：大额欠费项目清单',
+    desc: '<span class="scope-tag group">总部视角</span><span class="scope-tag region">区域视角</span>聚焦<strong>欠费金额较大的项目</strong>，展示「大额欠费项目去化趋势」，盯住大额欠费的消化进度。<br>• <strong>榜单内容</strong>：页面标题为<strong>「大额欠费项目去化趋势(本月)」</strong>，列示片区、项目名称（<strong>点击可查看明细</strong>）、欠费金额（万）、去化金额（万）<br>• <strong>页面筛选</strong>：顶部可切<strong>片区、日期</strong>；欠费金额列可点击表头排序（升 / 降序），快速锁定金额最大的项目<br>• <strong>金额配色</strong>：欠费 / 去化金额红绿着色，去化进度一眼可辨<div class="sub-tabs small"><button class="sub-tab active" data-vtab="g" onclick="switchViewTab(this)">👔 总部怎么看</button><button class="sub-tab" data-vtab="r" onclick="switchViewTab(this)">🏬 区域公司怎么看</button></div><div class="vpanel active" data-vtab="g">• <strong>进入路径</strong>：首页右上角「查看区域排行」→ 区域排行榜 → 点击区域公司名称，弹出「跳转到」菜单 → 选择<strong>「大额欠费项目清单」</strong><br>• <strong>数据范围</strong>：可看<strong>全部区域</strong>，按区域逐个下钻<div class="board-shots"><div><img class="board-shot" src="images/board4_group_entry.png" alt="总部跳转菜单入口"><div class="board-caption">▲ 总部入口：区域排行内点区域公司 → 「跳转到」菜单选「大额欠费项目清单」</div></div><div><img class="board-shot" src="images/board4_group_page.png" alt="大额欠费项目去化趋势页面"><div class="board-caption">▲ 清单页面：片区筛选 + 欠费金额/去化金额（万），项目点击查看明细</div></div></div></div><div class="vpanel" data-vtab="r">• <strong>进入路径</strong>：右上角「查看区域风险清单」→ 弹出「交互事件」菜单 → 选择<strong>「大额欠费项目清单」</strong><br>• <strong>数据范围</strong>：只能看<strong>本区域项目</strong>，看不到其他区域<div class="board-shots"><div><img class="board-shot" src="images/board4_region_entry.png" alt="区域交互事件菜单入口"><div class="board-caption">▲ 区域入口：首页右上角「查看区域风险清单」→ 交互事件菜单选「大额欠费项目清单」</div></div><div><img class="board-shot" src="images/board4_region_page.png" alt="区域大额欠费项目去化趋势页面"><div class="board-caption">▲ 清单页面：默认本区域，片区筛选 + 欠费金额/去化金额（万）</div></div></div></div>',
+    tip: '💡 <strong>小提示：</strong>总部与区域看到的清单口径一致，区别只在范围——总部逐区下钻，区域只看本区域。'
+  }
+];
+
+// 页面加载即完整展示板块 1 的详情（含截图），点击其他卡片可切换
+activateFlowStep(1);
+
+function activateFlowStep(stepNum) {
+  var steps = document.querySelectorAll('.flow-step');
+  steps.forEach(function(el, i) { el.classList.toggle('active', i + 1 === stepNum); });
+
+  var dots = document.querySelectorAll('.flow-dot-indicator');
+  dots.forEach(function(el, i) { el.classList.toggle('active', i + 1 === stepNum); });
+
+  var detail = flowDetails[stepNum - 1];
+  if (!detail) return;
+  var panel = document.getElementById('flowDetail');
+  var iconEl = document.getElementById('flowDetailIcon');
+  var titleEl = document.getElementById('flowDetailTitle');
+  var descEl = document.getElementById('flowDetailDesc');
+  var tipEl = document.getElementById('flowDetailTip');
+
+  if (iconEl) { iconEl.textContent = detail.icon; iconEl.className = 'flow-detail-icon ' + detail.color; }
+  if (titleEl) titleEl.textContent = detail.title;
+  if (descEl) descEl.innerHTML = detail.desc;
+  if (tipEl) { tipEl.innerHTML = detail.tip; tipEl.style.display = detail.tip ? '' : 'none'; }
+  if (panel) panel.classList.add('visible');
+}
+
+// ===== Tab 案例切换（共 3 个案例，如增减请同步修改 TOTAL_CASES） =====
+var TOTAL_CASES = 3;
+var currentCase = 1;
+
+// ===== 入口与人员：Tab 切换 =====
+function switchEntryTab(tabNum) {
+  document.querySelectorAll('.etab').forEach(function(t) {
+    t.classList.toggle('active', parseInt(t.dataset.etab) === tabNum);
+  });
+  document.querySelectorAll('.entry-panel').forEach(function(p) {
+    p.classList.toggle('active', parseInt(p.dataset.etab) === tabNum);
+  });
+}
+
+// ===== 板块内子板块切换（区域排行 / 项目红黑榜） =====
+function switchSubTab(btn) {
+  var idx = btn.dataset.sub;
+  var wrap = btn.closest('.flow-detail-content') || document;
+  wrap.querySelectorAll('.sub-tab').forEach(function(t) {
+    t.classList.toggle('active', t.dataset.sub === idx);
+  });
+  wrap.querySelectorAll('.sub-panel').forEach(function(p) {
+    p.classList.toggle('active', p.dataset.sub === idx);
+  });
+}
+
+// ===== 项目红黑榜：集团/区域视角切换 =====
+function switchViewTab(btn) {
+  var idx = btn.dataset.vtab;
+  var wrap = btn.closest('.sub-panel') || document;
+  wrap.querySelectorAll('.vtab').forEach(function(t) {
+    t.classList.toggle('active', t.dataset.vtab === idx);
+  });
+  wrap.querySelectorAll('.vpanel').forEach(function(pt) {
+    pt.classList.toggle('active', pt.dataset.vtab === idx);
+  });
+}
+
+// ===== 图片点击放大（灯箱） =====
+function openLightbox(src) {
+  document.getElementById('lightboxImg').src = src;
+  document.getElementById('lightbox').classList.add('show');
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('show');
+}
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeLightbox();
+});
+document.querySelectorAll('.board-shot').forEach(function(img) {
+  img.style.cursor = 'zoom-in';
+  img.addEventListener('click', function(e) {
+    e.stopPropagation();
+    openLightbox(img.src);
+  });
+});
+
+function switchCase(caseNum) {
+  currentCase = caseNum;
+  document.querySelectorAll('.case-tab').forEach(function(t) {
+    t.classList.toggle('active', parseInt(t.dataset.case) === caseNum);
+  });
+  document.querySelectorAll('.case-panel').forEach(function(p) {
+    p.classList.toggle('active', parseInt(p.dataset.case) === caseNum);
+  });
+  document.querySelectorAll('.case-nav-dot').forEach(function(d) {
+    d.classList.toggle('active', parseInt(d.dataset.dot) === caseNum);
+  });
+  var prevBtn = document.getElementById('casePrevBtn');
+  var nextBtn = document.getElementById('caseNextBtn');
+  if (prevBtn) prevBtn.disabled = caseNum === 1;
+  if (nextBtn) nextBtn.disabled = caseNum === TOTAL_CASES;
+}
+
+function navigateCase(direction) {
+  var newCase = currentCase + direction;
+  if (newCase >= 1 && newCase <= TOTAL_CASES) { switchCase(newCase); }
+}
+
+// ===== 表格行闪烁 =====
+function flashRow(row) {
+  row.classList.add('flash');
+  setTimeout(function() { row.classList.remove('flash'); }, 800);
+}
+
+// ===== 心得卡片展开/收起 =====
+function toggleInsight(card) {
+  var wasExpanded = card.classList.contains('expanded');
+  document.querySelectorAll('.insight-card').forEach(function(c) { c.classList.remove('expanded'); });
+  if (!wasExpanded) { card.classList.add('expanded'); }
+}
+
+// ===== 优化方向卡片"点赞" =====
+function toggleAdviceCheck(card) {
+  card.classList.toggle('checked');
+  var checkedCount = document.querySelectorAll('.advice-card.checked').length;
+  if (card.classList.contains('checked')) {
+    showToast('👍 已关注 ' + checkedCount + '/4 个优化方向');
+  }
+}
+
+// ===== 键盘导航 =====
+document.addEventListener('keydown', function(e) {
+  var casesSection = document.getElementById('cases');
+  if (!casesSection) return;
+  var rect = casesSection.getBoundingClientRect();
+  var isVisible = rect.top < window.innerHeight && rect.bottom > 0;
+  if (isVisible) {
+    if (e.key === 'ArrowLeft') navigateCase(-1);
+    if (e.key === 'ArrowRight') navigateCase(1);
+  }
+});
+
+// ===== 导航按钮高亮当前区域 =====
+var sectionIds = ['pain', 'entry', 'method', 'closing', 'support'];
+window.addEventListener('scroll', function() {
+  var navBtns = document.querySelectorAll('.nav-btn');
+  var currentSection = '';
+  sectionIds.forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) {
+      var rect = el.getBoundingClientRect();
+      if (rect.top <= 100 && rect.bottom > 100) { currentSection = id; }
+    }
+  });
+  navBtns.forEach(function(btn) {
+    var onclick = btn.getAttribute('onclick') || '';
+    var target = onclick.match(/'(\w+)'/);
+    if (target && target[1] === currentSection) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+});
+</script>
+</body>
+</html>

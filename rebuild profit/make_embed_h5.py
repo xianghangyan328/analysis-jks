@@ -1,0 +1,347 @@
+# -*- coding: utf-8 -*-
+"""生成数据全量内嵌的离线 H5（2026-11-30 用户明确要求）。
+
+内嵌范围：
+① 所有账期的 rep_dims / rep_data(两种法人口径) / drill 明细索引；
+② 基础数据全部表、全部月份、全部行 × 全部列（本地实现 /api/query）；
+③ 页面当前调用的全部 GET 接口：tables / quality / dash / region_company /
+   project_analysis(两种法人口径) / ac_data / ac_rule_get / files_list；
+④ 右上角数据源表、标准数据文件的原始字节（Base64），离线仍可下载；
+⑤ 系统设置保存接口在离线版改为内存态更新，不写库。
+
+全部 /api/* 由内嵌数据应答，双击即开，无需服务器与 MySQL。"""
+import sys, io, json, os, re, base64, urllib.request
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+import pymysql
+import step7_1_h5_server as S  # 复用 BIZ/window_hits/METRICS/EXTRA/TABLES/DB_NAME/get_columns/_jsonify
+
+BASE = "http://localhost:8899"
+SRC = r"C:\Users\admin\CodeBuddy\AI Analysis\rebuild profit\h5\profit_query.html"
+
+
+def get(path):
+    return json.loads(urllib.request.urlopen(BASE + path).read().decode())
+
+
+print("① 拉取全部接口与账期清单…")
+tables_all = get("/api/tables")
+MONTHS = sorted({str(m) for t in tables_all for m in t.get("months", []) if re.match(r"^\d{6}$", str(m))})
+if not MONTHS:
+    raise RuntimeError("未从 /api/tables 获取到账期清单")
+MONTH = MONTHS[-1]
+OUT = rf"C:\Users\admin\Desktop\据项目状态分析_全量内嵌_{MONTH}.html"
+print(f"   账期：{', '.join(MONTHS)}（当前 {MONTH}）")
+
+api = {
+    "tables": tables_all,
+    "tablesByMonth": {m: get(f"/api/tables?month={m}") for m in MONTHS},
+    "dims": {m: get(f"/api/rep_dims?month={m}") for m in MONTHS},
+    "rep": {m: {mode: get(f"/api/rep_data?month={m}&legal_mode={mode}")
+                for mode in ("exclude", "all")} for m in MONTHS},
+    "repUnmatched": {m: {mode: get(f"/api/rep_unmatched?month={m}&legal_mode={mode}")
+                         for mode in ("exclude", "all")} for m in MONTHS},  # 异常数据下钻（2026-12-03 新增路由同步内嵌）
+    "quality": {m: get(f"/api/quality?month={m}") for m in MONTHS},
+    "dash": {m: get(f"/api/dash?month={m}") for m in MONTHS},
+    "regionCompany": {m: get(f"/api/region_company?month={m}") for m in MONTHS},
+    "projectAnalysis": {m: {mode: get(f"/api/project_analysis?month={m}&legal_mode={mode}")
+                            for mode in ("exclude", "all")} for m in MONTHS},
+    "acData": {m: get(f"/api/ac_data?month={m}") for m in MONTHS},
+    "filesList": {m: get(f"/api/files_list?month={m}") for m in MONTHS},
+}
+rules = {t: get(f"/api/ac_rule_get?table={t}") for t in ("sector", "metric", "region", "legal")}
+print("   接口清单已拉取完成")
+
+print("② 生成各账期 drill 明细（复用服务端聚合逻辑，全量口径）…")
+conn = pymysql.connect(host=S.MYSQL_HOST, port=S.MYSQL_PORT, user=S.MYSQL_USER,
+                       password=S.MYSQL_PASSWORD, database=S.DB_NAME, charset="utf8mb4",
+                       cursorclass=pymysql.cursors.DictCursor)
+cur = conn.cursor()
+
+locs = {}
+for m, (pk, ck, col) in S.METRICS.items():
+    locs[f"{m}_prev"] = (pk, col, "")
+    locs[f"{m}_cur"] = (ck, col, "")
+for ek, (tk, col, extra) in S.EXTRA.items():
+    locs[ek] = (tk, col, extra)
+combos = {}
+for out, (tk, col, extra) in locs.items():
+    combos.setdefault((S.TABLES[tk]["table"], extra), set()).add(col)
+
+tbls = {}
+for mon in MONTHS:
+    Y = int(mon[:4])
+    per_month = {}
+    for (tb, extra), cols in combos.items():
+        cur.execute(f"SHOW COLUMNS FROM `{S.DB_NAME}`.`{tb}`")
+        cs = {r["Field"] for r in cur.fetchall()}
+        proj = "assess_project" if "assess_project" in cs else ("project_name" if "project_name" in cs else None)
+        legal = "legal_company" if "legal_company" in cs else ("legal_entity" if "legal_entity" in cs else None)
+        collist = ", ".join(f"`{c}`" for c in sorted(cols))
+        proj_sel = f"`{proj}` AS proj" if proj else "'' AS proj"
+        legal_sel = f"`{legal}` AS legal" if legal else "'' AS legal"
+        cur.execute(
+            f"SELECT lixiang_code, {proj_sel}, {legal_sel}, region, assess_attr, "
+            f"project_status, entry_date, exit_date, {collist} "
+            f"FROM `{S.DB_NAME}`.`{tb}` WHERE period_month = %s {extra}", (mon,))
+        rows, keys = [], {}
+        for r in cur.fetchall():
+            biz = S.BIZ.get((r["assess_attr"] or "").strip())
+            rg = (r["region"] or "").strip()
+            if not biz or not rg:
+                continue
+            st = (r["project_status"] or "").strip()
+            hits = S.window_hits(st, r["entry_date"], r["exit_date"], Y)
+            if not hits:
+                continue
+            seen, parts = set(), []
+            for p in (r["legal"] or "").split(","):
+                p = p.strip()
+                if p and p not in seen:
+                    seen.add(p)
+                    parts.append(p)
+            idx = len(rows)
+            rows.append({"c": r["lixiang_code"], "n": r["proj"] or "", "l": ",".join(parts),
+                         "s": st, "e": str(r["entry_date"] or ""), "x": str(r["exit_date"] or ""),
+                         "v": {c: round(float(r[c] or 0.0), 2) for c in cols}})
+            for w in hits:
+                keys.setdefault(f"{mon}|{biz}|{st}|{w}|{rg}", []).append(idx)
+        per_month[tb] = {"rows": rows, "keys": keys}
+    tbls[mon] = per_month
+    print(f"   {mon}: " + " / ".join(f"{tb.split('.')[-1]} {v['rows'].__len__()}行" for tb, v in per_month.items()))
+
+drill_idx = {}
+for out, (tk, col, extra) in locs.items():
+    drill_idx[out] = {"tb": S.TABLES[tk]["table"], "col": col}
+
+print("③ 内嵌基础数据（全部表 × 全部月份 × 全列）…")
+base = {}
+for tid, cfg in S.TABLES.items():
+    cols = S.get_columns(cur, cfg["table"])
+    names = [n for n, _ in cols]
+    cur.execute(f"SELECT {', '.join('`' + c + '`' for c in names)} "
+                f"FROM `{S.DB_NAME}`.`{cfg['table']}` "
+                f"ORDER BY {', '.join(f'`{c}`' for c in ('period_month', 'region', 'lixiang_code') if c in names)}")
+    rows = [[S._jsonify(v) for v in r.values()] for r in cur.fetchall()]
+    options = {}
+    for f in cfg["filters"]:
+        if f not in names:
+            continue
+        i = names.index(f)
+        options[f] = sorted({str(r[i]) for r in rows if r[i] not in (None, "")})
+    base[tid] = {"label": cfg["label"], "columns": names,
+                 "col_labels": {n: l for n, l in cols},
+                 "money_keys": sorted(n for n in names if n in S.MONEY_KEYS),
+                 "search": cfg["search"], "filters": cfg["filters"],
+                 "legal_col": cfg["legal_col"], "rows": rows, "options": options}
+    print(f"   {tid}（{cfg['label']}）: {len(rows)} 行 × {len(names)} 列")
+
+kws = S.load_legal_kws(cur, "exclude")
+conn.close()
+
+print("④ 内嵌数据源表 / 标准数据原始文件（Base64）…")
+files_b64, raw_bytes = {}, 0
+for mon in MONTHS:
+    fl = api["filesList"][mon]
+    for kind, directory, arr in (("source", fl.get("source_dir", ""), fl.get("source", [])),
+                                 ("std", fl.get("std_dir", ""), fl.get("std", []))):
+        for f in arr:
+            p = os.path.join(directory, f["name"])
+            if not os.path.isfile(p):
+                print(f"   [跳过] 文件不存在：{p}")
+                continue
+            with open(p, "rb") as fp:
+                data = fp.read()
+            raw_bytes += len(data)
+            files_b64[f"{kind}|{mon}|{f['name']}"] = base64.b64encode(data).decode("ascii")
+print(f"   已内嵌 {len(files_b64)} 个文件，原始大小 {raw_bytes / 1024 / 1024:.2f} MB")
+
+EMBED = {"month": MONTH, "months": MONTHS, "api": api, "rules": rules, "kws": kws,
+         "tbls": tbls, "drillIdx": drill_idx, "base": base, "filesB64": files_b64}
+embed_js = json.dumps(EMBED, ensure_ascii=False, separators=(",", ":"))
+
+print("⑤ 校验：内嵌 drill 合计 == rep_data 键值（all 口径抽样）…")
+bad = 0
+for mon in MONTHS:
+    d = api["rep"][mon]["all"]["data"]
+    for out, loc in drill_idx.items():
+        m, _, s = out.rpartition("_")
+        for k, c in list(d.items()):
+            if k.startswith("__"):
+                continue  # __unmatched__ 为异常行聚合（drill 明细只含匹配行，不参与此校验；异常明细由 repUnmatched 内嵌）
+            v = c.get(out)
+            if v is None:
+                continue
+            tb = tbls[mon][loc["tb"]]
+            tot = round(sum(tb["rows"][i]["v"].get(loc["col"], 0.0)
+                            for i in tb["keys"].get(f"{mon}|{k}", [])), 2)
+            if abs(tot - v) > 0.02:
+                bad += 1
+                print(f"   FAIL {mon} {out} {k}: drill={tot} rep={v}")
+            break
+print(f"   校验完成，不一致 {bad} 处 {'✅' if bad == 0 else '❌'}")
+
+print("⑥ 注入 fetch shim 并写出桌面 H5 …")
+html = open(SRC, encoding="utf-8").read()
+shim = """<script>
+/* ══ 数据全量内嵌离线版（make_embed_h5.py 生成）══ 全部 /api/* 由内嵌数据应答 */
+const EMBED = %s;
+const qp = u => Object.fromEntries(new URLSearchParams(String(u).split("?")[1] || ""));
+const rsp = o => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(o) });
+const monOf = q => (q.month && EMBED.months.includes(q.month)) ? q.month : EMBED.month;
+const DRILL_CN = { revenue: "营业收入", operating_cost: "营业成本合计", outsourcing_cost: "业务外包成本", own_labor_cost: "项目自有人力",
+  engineering_cost: "工程成本", energy_service_income: "能源服务收入", energy_cost: "能耗成本",
+  assess_net_profit: "考核净利润（未含管理费）", cash_income_incl_tax: "累计回收现金收入（含税）",
+  bsf_net_profit: "半收付净利润（调整账期前）", discount: "折让金额" };
+/* 本地 /api/query：搜索/筛选/法人过滤(exclude|only|all)/排序/分页/金额汇总，与在线版字段结构一致 */
+function queryLocal(u) {
+  const q = qp(u);
+  const T = EMBED.base[q.t];
+  if (!T) return { error: "未知表: " + (q.t || "") };
+  const idx = {}; T.columns.forEach((c, i) => idx[c] = i);
+  let rows = T.rows, excluded = 0;
+  const mode = q.legal_mode || "exclude";
+  if (mode !== "all" && T.legal_col && EMBED.kws.length) {
+    const li = idx[T.legal_col];
+    const hit = r => EMBED.kws.some(kw => String(r[li] || "").includes(kw));
+    excluded = rows.filter(hit).length;
+    rows = mode === "only" ? rows.filter(hit) : rows.filter(r => !hit(r));
+  }
+  const s = (q.q || "").trim();
+  if (s) {
+    const sis = T.search.map(c => idx[c]).filter(i => i != null);
+    rows = rows.filter(r => sis.some(i => String(r[i] == null ? "" : r[i]).includes(s)));
+  }
+  (T.filters || []).forEach(f => {
+    const v = q["f_" + f];
+    if (v) { const i = idx[f]; if (i != null) rows = rows.filter(r => String(r[i] == null ? "" : r[i]) === v); }
+  });
+  const oi = ["period_month", "region", "lixiang_code"].map(c => idx[c]).filter(i => i != null);
+  rows = rows.slice().sort((a, b) =>
+    oi.map(i => String(a[i] == null ? "" : a[i])).join("\\u0001")
+      .localeCompare(oi.map(i => String(b[i] == null ? "" : b[i])).join("\\u0001"), "zh-CN"));
+  const sums = {};
+  T.money_keys.forEach(c => { const i = idx[c];
+    sums[c] = rows.length ? Math.round(rows.reduce((t, r) => t + (Number(r[i]) || 0), 0) * 100) / 100 : null; });
+  const page = Math.max(parseInt(q.page) || 1, 1), size = Math.min(Math.max(parseInt(q.size) || 15, 1), 500);
+  const paged = rows.slice((page - 1) * size, page * size).map(r => {
+    const o = {}; T.columns.forEach((c, i) => o[c] = r[i]); return o; });
+  return { total: rows.length, page, size, excluded, legal: !!T.legal_col,
+    columns: T.columns, col_labels: T.col_labels, money_keys: T.money_keys,
+    sums, rows: paged, options: T.options };
+}
+function b64Blob(b64) {
+  const bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+/* 离线 ZIP 打包（store 不压缩）：CRC32 + 本地文件头 + 中央目录，与在线 /api/files_zip 结构一致 */
+const CRC_T = (() => { const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(entries) {  // entries: [{name, u8}]
+  const enc = new TextEncoder(), chunks = [], cd = [];
+  let off = 0;
+  const w = (arr) => { chunks.push(arr); off += arr.length; };
+  entries.forEach(en => {
+    const nb = enc.encode(en.name), crc = crc32(en.u8);
+    const lh = new Uint8Array(30 + nb.length), dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true);
+    dv.setUint16(8, 0, true); dv.setUint16(10, 0, true); dv.setUint16(12, 0, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, en.u8.length, true);
+    dv.setUint32(22, en.u8.length, true); dv.setUint16(26, nb.length, true); dv.setUint16(28, 0, true);
+    lh.set(nb, 30); w(lh); w(en.u8);
+    const cdh = new Uint8Array(46 + nb.length), cv = new DataView(cdh.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0, true); cv.setUint32(16, crc, true); cv.setUint32(20, en.u8.length, true);
+    cv.setUint32(24, en.u8.length, true); cv.setUint16(28, nb.length, true);
+    cv.setUint32(42, off - en.u8.length - 30 - nb.length, true); cdh.set(nb, 46);
+    cd.push(cdh);
+  });
+  const cdStart = off;
+  cd.forEach(w);
+  const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true); ev.setUint32(12, off - cdStart, true);
+  ev.setUint32(16, cdStart, true); w(eocd);
+  return new Blob(chunks, { type: "application/zip" });
+}
+window.fetch = (url, init) => {
+  const u = String(url), q = qp(u), mon = monOf(q);
+  if (u.startsWith("/api/tables")) {
+    const m = q.month;
+    return rsp(m && EMBED.api.tablesByMonth[m] ? EMBED.api.tablesByMonth[m] : EMBED.api.tables);
+  }
+  if (u.startsWith("/api/rep_dims")) return rsp(EMBED.api.dims[mon] || EMBED.api.dims[EMBED.month]);
+  if (u.startsWith("/api/rep_data")) {
+    const mode = q.legal_mode === "all" ? "all" : "exclude";
+    return rsp((EMBED.api.rep[mon] || EMBED.api.rep[EMBED.month])[mode]);
+  }
+  if (u.startsWith("/api/rep_drill")) {
+    const loc = EMBED.drillIdx[q.metric + "_" + q.sub];
+    if (!loc) return rsp({ error: "该指标不支持明细穿透" });
+    const tb = (EMBED.tbls[mon] || EMBED.tbls[EMBED.month])[loc.tb];
+    let rows = (tb.keys[mon + "|" + q.key] || []).map(i => tb.rows[i]);
+    if ((q.legal_mode || "exclude") !== "all")
+      rows = rows.filter(r => !EMBED.kws.some(kw => (r.l || "").includes(kw)));
+    const out = rows.map(r => ({ code: r.c, name: r.n, legal: r.l, status: r.s,
+      entry: r.e, exit: r.x, value: (r.v[loc.col] != null ? r.v[loc.col] : 0) }))
+      .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
+    return rsp({ month: mon, key: q.key, metric: q.metric, sub: q.sub, table: loc.tb,
+      value_label: DRILL_CN[q.metric] || "大业主未到账期金额",
+      count: out.length, total: Math.round(out.reduce((s, r) => s + r.value, 0) * 100) / 100, rows: out });
+  }
+  if (u.startsWith("/api/rep_unmatched")) {
+    const mode = q.legal_mode === "all" ? "all" : "exclude";
+    return rsp((EMBED.api.repUnmatched[mon] || EMBED.api.repUnmatched[EMBED.month])[mode]);
+  }
+  if (u.startsWith("/api/quality")) return rsp(EMBED.api.quality[mon] || EMBED.api.quality[EMBED.month]);
+  if (u.startsWith("/api/dash")) return rsp(EMBED.api.dash[mon] || EMBED.api.dash[EMBED.month]);
+  if (u.startsWith("/api/region_company")) return rsp(EMBED.api.regionCompany[mon] || EMBED.api.regionCompany[EMBED.month]);
+  if (u.startsWith("/api/project_analysis")) {
+    const mode = q.legal_mode === "all" ? "all" : "exclude";
+    return rsp((EMBED.api.projectAnalysis[mon] || EMBED.api.projectAnalysis[EMBED.month])[mode]);
+  }
+  if (u.startsWith("/api/ac_data")) return rsp(EMBED.api.acData[mon] || EMBED.api.acData[EMBED.month]);
+  if (u.startsWith("/api/ac_rule_get")) return rsp(EMBED.rules[q.table] || { table: q.table, rows: [] });
+  if (u.startsWith("/api/ac_rule_save")) {
+    let payload = {};
+    try { payload = JSON.parse((init && init.body) || "{}"); } catch (e) {}
+    if (EMBED.rules[payload.table]) EMBED.rules[payload.table].rows = payload.rows || [];
+    return rsp({ table: payload.table, saved: (payload.rows || []).length });
+  }
+  if (u.startsWith("/api/files_zip")) {
+    const parts = (q.files || "").split("|").filter(Boolean), entries = [];
+    parts.forEach(p => { const i = p.indexOf(":"); if (i < 0) return;
+      const kind = p.slice(0, i), name = p.slice(i + 1);
+      const b64 = EMBED.filesB64[kind + "|" + mon + "|" + name];
+      if (!b64) return;
+      const bin = atob(b64), u8 = new Uint8Array(bin.length);
+      for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
+      entries.push({ name: (kind === "source" ? "数据源表/" : "标准数据/") + name, u8 }); });
+    if (!entries.length) return rsp({ error: "所选文件均不在离线数据内" });
+    const blob = zipStore(entries);
+    return Promise.resolve({ ok: true, status: 200,
+      headers: new Headers({ "X-Zip-Packed": String(entries.length), "X-Zip-Skipped": "" }),
+      blob: () => Promise.resolve(blob) });
+  }
+  if (u.startsWith("/api/files_list")) return rsp(EMBED.api.filesList[mon] || EMBED.api.filesList[EMBED.month]);
+  if (u.startsWith("/api/file_download")) {
+    const b64 = EMBED.filesB64[q.kind + "|" + mon + "|" + q.name];
+    if (!b64) return Promise.resolve({ ok: false });
+    const blob = b64Blob(b64);
+    return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(blob) });
+  }
+  if (u.startsWith("/api/query")) return rsp(queryLocal(u));
+  return rsp({ error: "离线版仅内嵌本批次数据" });
+};
+setTimeout(() => { try { showReport(); } catch (e) {} }, 400);  // 打开即进报表视图
+</script>
+""" % embed_js
+html = html.replace("<script>", shim + "<script>", 1)
+open(OUT, "w", encoding="utf-8").write(html)
+print(f"✅ 已生成：{OUT}（{os.path.getsize(OUT) / 1024 / 1024:.2f} MB）")

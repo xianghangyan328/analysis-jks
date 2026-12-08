@@ -1,0 +1,59 @@
+{
+  "contract": "t1_sjy_sz",
+  "file": "D:\\sandbox\\analysis\\profit\\test\\当年S经营收支表.xlsx",
+  "generated_at": "2026-11-13 17:05:09",
+  "sheet": "权责收支明细表",
+  "header_row": 1,
+  "data_rows": 1794,
+  "columns_actual": 20,
+  "column_count": {
+    "pass": true,
+    "detail": ""
+  },
+  "resolved": {
+    "区域": "A",
+    "立项编码": "B",
+    "考核项目": "C",
+    "折让金额": "D",
+    "考核属性": "E",
+    "业权属性": "F",
+    "营业收入": "G",
+    "月租停车收入": "H",
+    "临停收入": "I",
+    "能源服务收入": "J",
+    "业务外包成本": "K",
+    "项目自有人力": "L",
+    "工程费用": "M",
+    "能耗成本": "N",
+    "管理费用": "P",
+    "考核净利润_未含管理费": "Q",
+    "项目状态": "R",
+    "进场时间": "S",
+    "撤场时间": "T"
+  },
+  "missing_required": [],
+  "ambiguous": [],
+  "checks": [
+    {
+      "check": "数据行数 >= 100",
+      "pass": true,
+      "detail": "实际 1794 行"
+    },
+    {
+      "check": "区域 填充率 >= 0.95",
+      "pass": true,
+      "detail": "实际 99.94%"
+    },
+    {
+      "check": "立项编码 填充率 >= 0.95",
+      "pass": true,
+      "detail": "实际 99.94%"
+    },
+    {
+      "check": "项目状态 取值合法",
+      "pass": true,
+      "detail": "4 种取值全部合法"
+    }
+  ],
+  "result": "PASS"
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "id": "t2_bsf_sz",
+  "display": "半收付明细表（标准视图，10 列）",
+  "produced_by": "profit/convert_bsf_data.py",
+  "consumed_by": [
+    "profit/profit_analysis.py",
+    "profit/profit_project_status_calc.py"
+  ],
+  "file_pattern": "^(当年|去年)半收付明细表\\.xlsx$",
+  "sheet": { "mode": "fixed", "name": "半收付收支明细表" },
+  "header": { "mode": "scan", "search_rows": 20, "require_any": ["序号", "区域"] },
+  "data_start": "header_row + 1",
+  "columns": [
+    { "std": "区域", "required": true, "aliases": ["区域"] },
+    { "std": "立项编码", "required": true, "aliases": ["立项编码"], "exclude": ["属地化"] },
+    { "std": "考核项目", "required": true, "aliases": ["考核项目"] },
+    { "std": "考核属性", "required": true, "aliases": ["考核属性"] },
+    { "std": "项目状态", "required": true, "aliases": ["项目状态"], "take": "last" },
+    { "std": "进场时间", "required": true, "aliases": ["进场时间"], "take": "last" },
+    { "std": "撤场时间", "required": true, "aliases": ["撤场时间"], "take": "last" },
+    { "std": "累计回收现金_不含税", "required": true, "aliases": ["累计回收现金收入（不含税）", "累计回收现金收入(不含税)"] },
+    { "std": "累计回收现金_含税", "required": true, "aliases": ["累计回收现金收入（含税）", "累计回收现金收入(含税)"] },
+    { "std": "考核净利润_未含管理费", "required": true, "aliases": ["考核净利润未含管理费", "考核净利润-未含管理费"] }
+  ],
+  "column_count": { "expected": 10, "tolerance": 0 },
+  "row_checks": [
+    { "type": "min_data_rows", "value": 100 },
+    { "type": "non_empty_ratio", "std": "区域", "min": 0.95 }
+  ],
+  "known_risk": "列数固定 10 列。上游规则若按原始底表列字母（如 AH）取值，会越界静默返回 0——必须在规则层阻断，见 docs/02 §4"
+}

@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>月度经营利润分析报告</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<style>
+/* ================================================================
+   Dark Report — 暗色大厂发布会风格 CSS 设计系统
+   ================================================================ */
+:root {
+  --bg-dark: #0A0A0A;
+  --bg-card: #111111;
+  --bg-elevated: #1A1A1A;
+  --border: #262626;
+  --border-hover: #404040;
+  --text-primary: #FAFAFA;
+  --text-secondary: #A3A3A3;
+  --text-tertiary: #737373;
+  --accent: #6366F1;
+  --accent-glow: rgba(99,102,241,0.3);
+  --green: #22C55E;
+  --red: #EF4444;
+  --amber: #F59E0B;
+  --cyan: #06B6D4;
+  --purple: #A855F7;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg-dark);
+  color: var(--text-primary);
+  line-height: 1.7;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+  background-size: 60px 60px;
+  pointer-events: none;
+  z-index: 0;
+}
+.container { max-width: 1400px; margin: 0 auto; padding: 0 48px; position: relative; z-index: 1; }
+section { padding: 100px 0; position: relative; }
+
+/* 滚动进度条 */
+.scroll-progress {
+  position: fixed; top: 0; left: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--purple), #EC4899);
+  z-index: 1000; transition: width 0.1s linear;
+}
+
+/* 导航条 */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(10,10,10,0.8);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  transition: all 0.3s;
+}
+.nav-inner { max-width: 1400px; margin: 0 auto; padding: 14px 48px; display: flex; align-items: center; justify-content: space-between; }
+.nav-logo { font-size: 14px; font-weight: 600; letter-spacing: 0.5px; color: var(--text-secondary); cursor: pointer; transition: color 0.2s; }
+.nav-logo:hover { color: var(--text-primary); }
+.nav-logo span { color: var(--accent); }
+.nav-actions { display: flex; align-items: center; gap: 12px; }
+.nav-btn {
+  padding: 6px 14px; border-radius: 100px; font-size: 12px; font-weight: 500;
+  border: 1px solid var(--border); background: transparent; color: var(--text-secondary);
+  cursor: pointer; transition: all 0.2s; letter-spacing: 0.3px; font-family: inherit;
+}
+.nav-btn:hover { border-color: var(--border-hover); color: var(--text-primary); background: rgba(255,255,255,0.04); }
+.nav-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(99,102,241,0.1); }
+
+/* Hero */
+.hero {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  text-align: center; position: relative; overflow: hidden; padding: 120px 32px 80px;
+}
+.hero-glow-1 {
+  position: absolute; width: 600px; height: 600px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%);
+  top: -100px; left: 50%; transform: translateX(-50%);
+  filter: blur(40px); animation: float 8s ease-in-out infinite;
+}
+.hero-glow-2 {
+  position: absolute; width: 400px; height: 400px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(6,182,212,0.08) 0%, transparent 70%);
+  bottom: 10%; right: 10%; filter: blur(30px);
+  animation: float 6s ease-in-out infinite reverse;
+}
+@keyframes float { 0%,100% { transform: translate(0,0); } 50% { transform: translate(0, -30px); } }
+.hero-content { position: relative; z-index: 2; }
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 16px; border-radius: 100px;
+  background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.2);
+  font-size: 13px; color: var(--accent); margin-bottom: 32px; letter-spacing: 0.5px;
+  cursor: pointer; transition: all 0.3s;
+}
+.hero-badge:hover { background: rgba(99,102,241,0.15); border-color: rgba(99,102,241,0.35); transform: translateY(-1px); }
+.hero-badge .dot-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse-dot 2s ease-in-out infinite; }
+@keyframes pulse-dot { 0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(99,102,241,0.4); } 50% { opacity: 0.6; box-shadow: 0 0 0 8px rgba(99,102,241,0); } }
+.hero h1 { font-size: clamp(36px, 6vw, 64px); font-weight: 700; letter-spacing: -1px; line-height: 1.15; margin-bottom: 24px; }
+.hero h1 .gradient-text {
+  background: linear-gradient(135deg, #6366F1 0%, #A855F7 40%, #EC4899 100%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+.hero-sub { font-size: 18px; color: var(--text-secondary); max-width: 560px; margin: 0 auto 40px; line-height: 1.7; }
+.hero-stats { display: flex; justify-content: center; gap: 48px; margin-top: 16px; }
+.hero-stat { text-align: center; cursor: pointer; transition: transform 0.3s; }
+.hero-stat:hover { transform: scale(1.05); }
+.hero-stat .num {
+  font-size: 36px; font-weight: 700; letter-spacing: -1px;
+  background: linear-gradient(135deg, #FAFAFA, #A3A3A3);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  transition: all 0.3s;
+}
+.hero-stat:hover .num {
+  background: linear-gradient(135deg, var(--accent), var(--purple));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+.hero-stat .label { font-size: 13px; color: var(--text-tertiary); margin-top: 4px; }
+.hero-buttons { display: flex; justify-content: center; gap: 16px; margin-top: 40px; }
+
+/* 按钮 */
+.btn-primary {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 32px; border-radius: 100px; background: var(--accent);
+  color: white; font-size: 15px; font-weight: 600; border: none; cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); letter-spacing: 0.3px; font-family: inherit;
+  position: relative; overflow: hidden;
+}
+.btn-primary::after { content: ''; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent); opacity: 0; transition: opacity 0.3s; }
+.btn-primary:hover { background: #5558E6; box-shadow: 0 0 40px rgba(99,102,241,0.3); transform: translateY(-2px); }
+.btn-primary:hover::after { opacity: 1; }
+.btn-primary:active { transform: translateY(0) scale(0.98); }
+.btn-secondary {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 32px; border-radius: 100px; background: transparent;
+  color: var(--text-primary); font-size: 15px; font-weight: 600;
+  border: 1px solid var(--border); cursor: pointer; transition: all 0.3s;
+  letter-spacing: 0.3px; font-family: inherit;
+}
+.btn-secondary:hover { border-color: var(--border-hover); background: rgba(255,255,255,0.04); transform: translateY(-2px); }
+
+/* 滚动指示器 */
+.scroll-indicator {
+  position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  cursor: pointer; z-index: 2; animation: bounce 2s ease-in-out infinite; transition: opacity 0.3s;
+}
+.scroll-indicator:hover { opacity: 0.7; }
+@keyframes bounce { 0%,100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(8px); } }
+.scroll-indicator span { font-size: 11px; letter-spacing: 2px; color: var(--text-tertiary); text-transform: uppercase; }
+.scroll-line { width: 1px; height: 40px; background: linear-gradient(to bottom, var(--text-tertiary), transparent); }
+
+/* Section */
+.section-label { font-size: 12px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); margin-bottom: 16px; display: block; }
+.section-title { font-size: clamp(28px, 4vw, 44px); font-weight: 700; letter-spacing: -0.5px; line-height: 1.2; margin-bottom: 20px; }
+.section-desc { font-size: 17px; color: var(--text-secondary); max-width: 600px; line-height: 1.7; }
+.section-header { margin-bottom: 64px; }
+
+/* KPI 卡片 */
+.kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 40px; }
+.kpi-card {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+  padding: 28px 24px; transition: all 0.3s; cursor: pointer; position: relative; overflow: hidden;
+}
+.kpi-card::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 0%, rgba(99,102,241,0.05), transparent 70%);
+  opacity: 0; transition: opacity 0.3s;
+}
+.kpi-card:hover { border-color: var(--border-hover); transform: translateY(-2px); }
+.kpi-card:hover::before { opacity: 1; }
+.kpi-icon { font-size: 28px; margin-bottom: 12px; display: block; }
+.kpi-label { font-size: 13px; color: var(--text-tertiary); margin-bottom: 6px; letter-spacing: 0.3px; }
+.kpi-value { font-size: 32px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+.kpi-sub { font-size: 12px; color: var(--text-tertiary); margin-top: 6px; }
+
+/* 图表区 */
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 40px; }
+.chart-card {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+  padding: 24px; overflow: hidden;
+}
+.chart-card.full { grid-column: 1 / -1; }
+.chart-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 16px; color: var(--text-primary); }
+.chart-box { width: 100%; height: 340px; }
+.chart-box.tall { height: 420px; }
+
+/* 数据表格 */
+.table-wrap { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--bg-card); margin-bottom: 32px; }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table thead th {
+  padding: 16px 20px; text-align: left; font-size: 11px; font-weight: 600;
+  letter-spacing: 0.8px; text-transform: uppercase; color: var(--text-tertiary);
+  background: rgba(255,255,255,0.02); border-bottom: 1px solid var(--border);
+}
+.data-table tbody td {
+  padding: 14px 20px; font-size: 14px; color: var(--text-secondary);
+  border-bottom: 1px solid rgba(255,255,255,0.03); vertical-align: middle;
+}
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr:hover td { background: rgba(255,255,255,0.015); }
+.data-table .total-row td { background: rgba(99,102,241,0.04); font-weight: 700; color: var(--text-primary); border-top: 1px solid rgba(99,102,241,0.15); }
+.data-table .highlight-up { color: var(--green); font-weight: 600; }
+.data-table .highlight-down { color: var(--red); font-weight: 600; cursor: pointer; position: relative; transition: all 0.2s; }
+.data-table .highlight-down:hover { text-decoration: underline; text-underline-offset: 3px; opacity: 0.8; }
+.data-table .highlight-down::after { content: '↗'; font-size: 10px; margin-left: 3px; opacity: 0; transition: opacity 0.2s; }
+.data-table .highlight-down:hover::after { opacity: 0.7; }
+.region-tag { background: rgba(99,102,241,0.1); color: var(--accent); padding: 2px 10px; border-radius: 20px; font-size: 12px; font-weight: 500; display: inline-block; }
+
+/* 金句横幅 */
+.banner {
+  margin: 80px 0 0; padding: 48px 40px; border-radius: 20px;
+  background: linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(168,85,247,0.06) 100%);
+  border: 1px solid rgba(99,102,241,0.15); text-align: center;
+  position: relative; overflow: hidden; cursor: pointer; transition: all 0.3s;
+}
+.banner:hover { border-color: rgba(99,102,241,0.25); box-shadow: 0 0 40px rgba(99,102,241,0.06); }
+.banner-quote { font-size: 26px; font-weight: 300; line-height: 1.5; position: relative; z-index: 1; letter-spacing: -0.3px; }
+.banner-quote em { font-style: normal; background: linear-gradient(135deg, #6366F1, #A855F7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; font-weight: 600; }
+
+/* Toast */
+.toast {
+  position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%) translateY(20px);
+  padding: 12px 28px; border-radius: 100px; background: var(--bg-elevated);
+  border: 1px solid var(--border); color: var(--text-primary); font-size: 14px; font-weight: 500;
+  z-index: 999; opacity: 0; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); pointer-events: none; font-family: inherit;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.success { border-color: rgba(34,197,94,0.3); color: var(--green); }
+
+/* 结尾 */
+.closing { text-align: center; padding: 120px 32px; }
+.closing h2 { font-size: clamp(28px, 4vw, 44px); font-weight: 700; letter-spacing: -0.5px; margin-bottom: 24px; line-height: 1.3; }
+.closing h2 .gradient-text {
+  background: linear-gradient(135deg, #6366F1, #A855F7, #EC4899);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+.closing-sub { font-size: 17px; color: var(--text-secondary); max-width: 500px; margin: 0 auto 48px; line-height: 1.7; }
+.closing-actions { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; }
+footer { border-top: 1px solid var(--border); padding: 32px 0; text-align: center; font-size: 13px; color: var(--text-tertiary); }
+
+/* 响应式 */
+@media (max-width: 900px) {
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .chart-grid { grid-template-columns: 1fr; }
+  .hero-stats { gap: 24px; }
+}
+@media (max-width: 640px) {
+  .kpi-grid { grid-template-columns: 1fr; }
+  .container { padding: 0 16px; }
+  .hero-stats { flex-direction: column; gap: 16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- 滚动进度条 -->
+<div class="scroll-progress" id="scrollProgress"></div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- 导航条 -->
+<nav class="nav" id="mainNav">
+  <div class="nav-inner">
+    <div class="nav-logo" onclick="scrollToTop()"><span>◆</span> 经营分析看板</div>
+    <div class="nav-actions">
+      <button class="nav-btn active" onclick="scrollToSection('hero')">概览</button>
+      <button class="nav-btn" onclick="scrollToSection('residential')">住宅服务</button>
+      <button class="nav-btn" onclick="scrollToSection('government')">政企服务</button>
+      <button class="nav-btn" onclick="scrollToSection('special')">专业公司</button>
+      <button class="nav-btn" onclick="scrollToSection('arrears')">欠费账期</button>
+      <button class="nav-btn" onclick="scrollToSection('summary')">综合结论</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ==================== HERO ==================== -->
+<section class="hero" id="hero">
+  <div class="hero-glow-1"></div>
+  <div class="hero-glow-2"></div>
+  <div class="hero-content">
+    <div class="hero-badge"><span class="dot-pulse"></span> 2026年1-2月 · 月度经营利润分析</div>
+    <h1>多维经营<span class="gradient-text">利润全景</span>分析</h1>
+    <p class="hero-sub">覆盖住宅/政企/专业公司三大业态，整合营收、成本、利润、欠费账期核心指标，助力管理层精准决策</p>
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <div class="num" id="heroRev">0</div>
+        <div class="label">总营业收入 (万元)</div>
+      </div>
+      <div class="hero-stat">
+        <div class="num" id="heroProfit">0</div>
+        <div class="label">住宅净利润 (万元)</div>
+      </div>
+      <div class="hero-stat">
+        <div class="num" id="heroRegions">0</div>
+        <div class="label">覆盖区域公司</div>
+      </div>
+    </div>
+    <div class="hero-buttons">
+      <button class="btn-primary" onclick="scrollToSection('residential')">📊 查看住宅分析</button>
+      <button class="btn-secondary" onclick="scrollToSection('summary')">📋 综合结论</button>
+    </div>
+  </div>
+  <div class="scroll-indicator" onclick="scrollToSection('residential')">
+    <span>SCROLL</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- ==================== 住宅服务分析 ==================== -->
+<section id="residential">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">RESIDENTIAL</span>
+      <h2 class="section-title">住宅服务<span class="gradient-text">经营全景</span></h2>
+      <p class="section-desc">7大区域公司营收、成本、利润多维度拆解，识别高/低效区域</p>
+    </div>
+
+    <!-- KPI 卡片 -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-icon">💰</span>
+        <div class="kpi-label">总营业收入</div>
+        <div class="kpi-value" style="color:#6366F1;">115,577</div>
+        <div class="kpi-sub">7个区域公司合计（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">📈</span>
+        <div class="kpi-label">权责净利润额</div>
+        <div class="kpi-value" style="color:#22C55E;">25,888</div>
+        <div class="kpi-sub">住宅服务净利润（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">👥</span>
+        <div class="kpi-label">总人力成本占比</div>
+        <div class="kpi-value" style="color:#F59E0B;">52.97%</div>
+        <div class="kpi-sub">人力成本 / 营业收入</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">⚡</span>
+        <div class="kpi-label">能耗净额占比</div>
+        <div class="kpi-value" style="color:#EF4444;">6.84%</div>
+        <div class="kpi-sub">能耗净额 / 营业收入</div>
+      </div>
+    </div>
+
+    <!-- 图表区 -->
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>🏙️ 各区域公司营业收入对比（万元）</h3>
+        <div class="chart-box" id="chartResRevenue"></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <h3>📊 住宅人力成本结构分解</h3>
+        <div class="chart-box" id="chartResLabor"></div>
+      </div>
+      <div class="chart-card">
+        <h3>⚡ 住宅能耗净额占营收比</h3>
+        <div class="chart-box" id="chartResEnergy"></div>
+      </div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>🔧 住宅工程成本占营收比</h3>
+        <div class="chart-box tall" id="chartResEngineer"></div>
+      </div>
+    </div>
+
+    <!-- 数据明细表格 -->
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>区域公司</th>
+            <th>营业收入</th>
+            <th>净利润额</th>
+            <th>净利润率</th>
+            <th>人力占比</th>
+            <th>能耗占比</th>
+            <th>工程占比</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="region-tag">重庆</span></td>
+            <td>20,067.83</td>
+            <td class="highlight-up">4,261.18</td>
+            <td class="highlight-up">21.23%</td>
+            <td>55.34%</td>
+            <td>7.02%</td>
+            <td>5.87%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">华中</span></td>
+            <td>24,485.25</td>
+            <td class="highlight-up">5,422.79</td>
+            <td class="highlight-up">22.14%</td>
+            <td>51.27%</td>
+            <td>8.50%</td>
+            <td>6.82%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">渝西</span></td>
+            <td>15,372.45</td>
+            <td class="highlight-up">3,287.86</td>
+            <td class="highlight-up">21.39%</td>
+            <td>55.14%</td>
+            <td>7.00%</td>
+            <td>6.45%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">东部</span></td>
+            <td>11,104.53</td>
+            <td class="highlight-up">2,264.51</td>
+            <td class="highlight-up">20.39%</td>
+            <td>55.94%</td>
+            <td>5.50%</td>
+            <td>7.80%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">云贵</span></td>
+            <td>11,350.68</td>
+            <td class="highlight-up">2,775.88</td>
+            <td class="highlight-up">24.46%</td>
+            <td>50.06%</td>
+            <td>6.92%</td>
+            <td>5.63%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">四川</span></td>
+            <td>17,888.03</td>
+            <td class="highlight-up">3,885.92</td>
+            <td class="highlight-up">21.72%</td>
+            <td>53.92%</td>
+            <td>7.76%</td>
+            <td>5.84%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">华北</span></td>
+            <td>15,308.49</td>
+            <td class="highlight-up">3,990.33</td>
+            <td class="highlight-up">26.06%</td>
+            <td>49.14%</td>
+            <td>5.18%</td>
+            <td>5.37%</td>
+          </tr>
+          <tr class="total-row">
+            <td>区域合计</td>
+            <td>115,577.26</td>
+            <td>25,888.47</td>
+            <td>22.40%</td>
+            <td>52.97%</td>
+            <td>6.84%</td>
+            <td>6.25%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 金句 -->
+    <div class="banner" onclick="showToast('💡 洞察已保存', 'success')">
+      <div class="banner-quote" id="quoteText">华北区域以 <em>49.14%</em> 的人力占比实现 <em>26.06%</em> 的净利润率，为全区域最优；东部区域工程成本占比 <em>7.80%</em> 偏高，需重点管控</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 政企服务分析 ==================== -->
+<section id="government">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">GOVERNMENT</span>
+      <h2 class="section-title">政企服务<span class="gradient-text">经营分析</span></h2>
+      <p class="section-desc">政企项目营收与利润同比分析，识别增长动力与风险点</p>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-icon">🏢</span>
+        <div class="kpi-label">总营业收入</div>
+        <div class="kpi-value" style="color:#6366F1;">25,717</div>
+        <div class="kpi-sub">7个区域公司合计（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">📈</span>
+        <div class="kpi-label">权责净利润额</div>
+        <div class="kpi-value" style="color:#22C55E;">2,820</div>
+        <div class="kpi-sub">政企服务净利润（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">📊</span>
+        <div class="kpi-label">平均净利润率</div>
+        <div class="kpi-value" style="color:#F59E0B;">10.97%</div>
+        <div class="kpi-sub">各区域算术平均</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">🔄</span>
+        <div class="kpi-label">净利润额同比增长</div>
+        <div class="kpi-value" style="color:#22C55E;">+171</div>
+        <div class="kpi-sub">同比增长（万元）</div>
+      </div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>🏢 政企服务营业收入 vs 净利润额</h3>
+        <div class="chart-box tall" id="chartGovProfit"></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>区域公司</th>
+            <th>营业收入(今年)</th>
+            <th>净利润额(今年)</th>
+            <th>净利润率</th>
+            <th>营业收入(去年)</th>
+            <th>净利润额(去年)</th>
+            <th>利润同比增长</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="region-tag">重庆</span></td>
+            <td>5,886.83</td>
+            <td class="highlight-up">764.24</td>
+            <td class="highlight-up">12.98%</td>
+            <td>4,777.21</td>
+            <td>444.80</td>
+            <td class="highlight-up">+319.44</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">华中</span></td>
+            <td>6,196.80</td>
+            <td class="highlight-up">498.68</td>
+            <td class="highlight-up">8.05%</td>
+            <td>7,316.64</td>
+            <td>355.55</td>
+            <td class="highlight-up">+143.13</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">渝西</span></td>
+            <td>5,143.22</td>
+            <td class="highlight-up">574.60</td>
+            <td class="highlight-up">11.17%</td>
+            <td>4,208.09</td>
+            <td>578.60</td>
+            <td class="highlight-down">-4.00</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">东部</span></td>
+            <td>2,160.24</td>
+            <td class="highlight-up">342.02</td>
+            <td class="highlight-up">15.83%</td>
+            <td>2,409.17</td>
+            <td>452.08</td>
+            <td class="highlight-down">-110.06</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">云贵</span></td>
+            <td>1,556.34</td>
+            <td class="highlight-up">165.63</td>
+            <td class="highlight-up">10.64%</td>
+            <td>1,726.68</td>
+            <td>186.03</td>
+            <td class="highlight-down">-20.40</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">四川</span></td>
+            <td>2,813.78</td>
+            <td class="highlight-up">309.69</td>
+            <td class="highlight-up">11.01%</td>
+            <td>3,281.35</td>
+            <td>515.18</td>
+            <td class="highlight-down">-205.49</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">华北</span></td>
+            <td>1,959.86</td>
+            <td class="highlight-up">165.24</td>
+            <td class="highlight-up">8.43%</td>
+            <td>1,679.92</td>
+            <td>116.04</td>
+            <td class="highlight-up">+49.20</td>
+          </tr>
+          <tr class="total-row">
+            <td>区域合计</td>
+            <td>25,717.07</td>
+            <td>2,820.10</td>
+            <td>10.97%</td>
+            <td>25,399.06</td>
+            <td>2,648.28</td>
+            <td class="highlight-up">+171.82</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 专业公司分析 ==================== -->
+<section id="special">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">SPECIAL CO</span>
+      <h2 class="section-title">专业公司<span class="gradient-text">营收利润</span>分析</h2>
+      <p class="section-desc">5家专业公司营业收入与半收付净利润全景对比</p>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-icon">🏗️</span>
+        <div class="kpi-label">总营业收入</div>
+        <div class="kpi-value" style="color:#6366F1;">16,806</div>
+        <div class="kpi-sub">5家专业公司合计（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">📉</span>
+        <div class="kpi-label">半收付净利润</div>
+        <div class="kpi-value" style="color:#EF4444;">-219</div>
+        <div class="kpi-sub">不含计提总部管理费（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">⚖️</span>
+        <div class="kpi-label">整体净利率</div>
+        <div class="kpi-value" style="color:#EF4444;">-1.31%</div>
+        <div class="kpi-sub">合计净利润 / 合计营收</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">🏆</span>
+        <div class="kpi-label">最优专业公司</div>
+        <div class="kpi-value" style="color:#22C55E;">金令金匠</div>
+        <div class="kpi-sub">净利率 +8.89%</div>
+      </div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>🏗️ 专业公司营业收入 vs 半收付净利润</h3>
+        <div class="chart-box tall" id="chartSpecial"></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>专业公司</th>
+            <th>营业收入(万元)</th>
+            <th>半收付净利润(万元)</th>
+            <th>净利率</th>
+            <th>营收占比</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="region-tag" style="background:rgba(239,68,68,0.1);color:#EF4444;">金易房</span></td>
+            <td>1,576.17</td>
+            <td class="highlight-down">-183.00</td>
+            <td class="highlight-down">-11.61%</td>
+            <td>9.38%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag" style="background:rgba(34,197,94,0.1);color:#22C55E;">金令金匠</span></td>
+            <td>5,236.81</td>
+            <td class="highlight-up">465.58</td>
+            <td class="highlight-up">8.89%</td>
+            <td>31.16%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag" style="background:rgba(239,68,68,0.1);color:#EF4444;">团餐</span></td>
+            <td>6,316.45</td>
+            <td class="highlight-down">-319.57</td>
+            <td class="highlight-down">-5.06%</td>
+            <td>37.59%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag" style="background:rgba(34,197,94,0.1);color:#22C55E;">涪陵酒店</span></td>
+            <td>1,133.93</td>
+            <td class="highlight-up">63.00</td>
+            <td class="highlight-up">5.56%</td>
+            <td>6.75%</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag" style="background:rgba(239,68,68,0.1);color:#EF4444;">安保</span></td>
+            <td>2,542.27</td>
+            <td class="highlight-down">-245.34</td>
+            <td class="highlight-down">-9.65%</td>
+            <td>15.13%</td>
+          </tr>
+          <tr class="total-row">
+            <td>合计</td>
+            <td>16,805.62</td>
+            <td>-219.31</td>
+            <td>-1.31%</td>
+            <td>100.00%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="banner" onclick="showToast('💡 洞察已保存', 'success')">
+      <div class="banner-quote" id="quoteText2">专业公司整体净利率为 <em>-1.31%</em>，其中金令金匠是唯一盈利且净利率达 <em>8.89%</em> 的公司；团餐营收占比最高（37.59%）但净利率 -5.06%，需重点改善经营效率</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 欠费账期分析 ==================== -->
+<section id="arrears">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">ARREARS</span>
+      <h2 class="section-title">欠费账期<span class="gradient-text">风险分析</span></h2>
+      <p class="section-desc">大业主欠费账期年度对比，识别欠款风险最高的区域与业态</p>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-icon">📋</span>
+        <div class="kpi-label">住宅总欠费账期（去年）</div>
+        <div class="kpi-value" style="color:#F59E0B;">116,233</div>
+        <div class="kpi-sub">大业主未到账期金额（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">📋</span>
+        <div class="kpi-label">住宅总欠费账期（今年）</div>
+        <div class="kpi-value" style="color:#EF4444;">93,243</div>
+        <div class="kpi-sub">大业主未到账期金额（万元）</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">📉</span>
+        <div class="kpi-label">住宅账期改善额</div>
+        <div class="kpi-value" style="color:#22C55E;">-22,990</div>
+        <div class="kpi-sub">今年 - 去年（万元），负值=改善</div>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-icon">⚠️</span>
+        <div class="kpi-label">政企账期恶化额</div>
+        <div class="kpi-value" style="color:#EF4444;">+5,617</div>
+        <div class="kpi-sub">今年 - 去年（万元），正值=恶化</div>
+      </div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="chart-card full">
+        <h3>📋 各区域住宅服务欠费账期对比（万元）</h3>
+        <div class="chart-box tall" id="chartArrears"></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>区域公司</th>
+            <th>业态</th>
+            <th>去年欠费账期</th>
+            <th>今年欠费账期</th>
+            <th>账期变化</th>
+            <th>半收付利润(调整后)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="region-tag">重庆</span></td>
+            <td>住宅服务</td>
+            <td>95,577.06</td>
+            <td class="highlight-down">0.00</td>
+            <td class="highlight-up">-95,577.06 ✅</td>
+            <td>-19,224,545.50</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">重庆</span></td>
+            <td>政企服务</td>
+            <td>19,053,782.74</td>
+            <td class="highlight-down">22,547,741.04</td>
+            <td class="highlight-down">+3,493,958.30 ⚠️</td>
+            <td>-367,196.46</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">华中</span></td>
+            <td>住宅服务</td>
+            <td>1,684,614.08</td>
+            <td class="highlight-down">339,097.35</td>
+            <td class="highlight-up">-1,345,516.73 ✅</td>
+            <td>-24,477,460.07</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">华中</span></td>
+            <td>政企服务</td>
+            <td>21,433,332.76</td>
+            <td>19,119,877.50</td>
+            <td class="highlight-up">-2,313,455.26 ✅</td>
+            <td>-2,194,953.59</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">渝西</span></td>
+            <td>住宅服务</td>
+            <td>7,353,742.02</td>
+            <td class="highlight-down">242,213.00</td>
+            <td class="highlight-up">-7,111,529.02 ✅</td>
+            <td>-7,239,430.83</td>
+          </tr>
+          <tr>
+            <td><span class="region-tag">渝西</span></td>
+            <td>政企服务</td>
+            <td>5,069,182.44</td>
+            <td>8,631,622.27</td>
+            <td class="highlight-down">+3,562,439.83 ⚠️</td>
+            <td>-941,165.33</td>
+          </tr>
+          <tr class="total-row">
+            <td>住宅合计</td>
+            <td>-</td>
+            <td>116,232,667.74</td>
+            <td>93,243,020.48</td>
+            <td class="highlight-up">-22,989,647.26</td>
+            <td>-67,407,118.72</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 综合结论 ==================== -->
+<section id="summary">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">SUMMARY</span>
+      <h2 class="section-title">综合<span class="gradient-text">结论与建议</span></h2>
+      <p class="section-desc">基于多维度数据分析，输出关键经营洞察与行动建议</p>
+    </div>
+
+    <!-- 核心结论卡片 -->
+    <div class="chart-grid" style="grid-template-columns: repeat(3, 1fr);">
+      <div class="chart-card" style="text-align:center; padding:32px 20px;">
+        <div style="font-size:48px; margin-bottom:12px;">🏆</div>
+        <h3 style="font-size:16px; margin-bottom:8px; color:var(--green);">优势区域</h3>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">华北区域人力占比最低(49.14%)，净利润率最高(26.06%)；云贵区域工程+能耗占比最优</p>
+      </div>
+      <div class="chart-card" style="text-align:center; padding:32px 20px;">
+        <div style="font-size:48px; margin-bottom:12px;">⚠️</div>
+        <h3 style="font-size:16px; margin-bottom:8px; color:var(--amber);">风险关注</h3>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">东部区域工程成本占比7.80%偏高；专业公司整体净利率-1.31%，团餐/金易房/安保均亏损</p>
+      </div>
+      <div class="chart-card" style="text-align:center; padding:32px 20px;">
+        <div style="font-size:48px; margin-bottom:12px;">📈</div>
+        <h3 style="font-size:16px; margin-bottom:8px; color:var(--accent);">改善亮点</h3>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">住宅欠费账期同比改善22,990万元；政企重庆/渝西账期恶化，需重点催收</p>
+      </div>
+    </div>
+
+    <!-- 行动建议 -->
+    <div style="margin-top:48px;">
+      <h3 class="section-label" style="margin-bottom:24px;">ACTION PLAN · 行动建议</h3>
+      <div class="chart-grid" style="grid-template-columns: repeat(2, 1fr);">
+        <div class="chart-card" style="border-left:3px solid var(--accent);">
+          <h4 style="font-size:15px; font-weight:600; margin-bottom:8px;">① 东部区域工程成本专项审计</h4>
+          <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">东部区域工程成本占营收比7.80%，高出均线1.55pp，建议开展专项成本审计，识别异常支出</p>
+        </div>
+        <div class="chart-card" style="border-left:3px solid var(--green);">
+          <h4 style="font-size:15px; font-weight:600; margin-bottom:8px;">② 专业公司亏损治理</h4>
+          <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">团餐（净利率-5.06%）、金易房（-11.61%）、安保（-9.65%）制定专项扭亏方案，对标金令金匠（净利率+8.89%）</p>
+        </div>
+        <div class="chart-card" style="border-left:3px solid var(--amber);">
+          <h4 style="font-size:15px; font-weight:600; margin-bottom:8px;">③ 政企欠费催收攻坚</h4>
+          <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">重庆/渝西政企账期分别恶化349/356万元，建议成立专项催收小组，建立账期预警机制</p>
+        </div>
+        <div class="chart-card" style="border-left:3px solid var(--cyan);">
+          <h4 style="font-size:15px; font-weight:600; margin-bottom:8px;">④ 华北人力模型推广</h4>
+          <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">华北区域以49.14%人力占比实现26.06%净利润率，建议将其人力配置模型推广至其他区域</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 最终金句 -->
+    <div class="banner" style="margin-top:64px;" onclick="showToast('💡 报告洞察已复制', 'success')">
+      <div class="banner-quote">数据驱动决策：<em>降本增效</em>的关键在于精准识别低效单元，将华北的<em>人力效能</em>与金令金匠的<em>盈利模型</em>复制推广，是实现整体利润突破的核心路径</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 结尾 ==================== -->
+<div class="closing" id="closing">
+  <div class="container">
+    <div class="closing-badge">📊 2026年1-2月经营利润分析报告 · 数据驱动决策</div>
+    <h2>让数据成为<span class="gradient-text">经营提效</span>的核心引擎</h2>
+    <p class="closing-sub">本报告基于月度利润汇算系统自动生成，覆盖住宅/政企/专业公司全业态，助力精细化管理</p>
+    <div class="closing-actions">
+      <button class="btn-primary" onclick="window.print()">🖨️ 导出打印版</button>
+      <button class="btn-secondary" onclick="scrollToTop()">⬆️ 返回顶部</button>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="container">
+    © 2026 经营分析看板 · 数据截止：2026年1-2月 · 本报表由 AI 自动分析生成
+  </div>
+</footer>
+
+<script>
+/* ===== 滚动进度条 ===== */
+window.addEventListener('scroll', function() {
+  var scrollTop = window.scrollY;
+  var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  var progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+  var bar = document.getElementById('scrollProgress');
+  if (bar) bar.style.width = progress + '%';
+});
+
+/* ===== 滚动到指定区域 ===== */
+function scrollToSection(id) {
+  var el = document.getElementById(id);
+  if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+function scrollToTop() { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+/* ===== Toast ===== */
+var _toastTimer;
+function showToast(msg, type) {
+  var toast = document.getElementById('toast');
+  if (!toast) return;
+  clearTimeout(_toastTimer);
+  toast.textContent = msg;
+  toast.className = 'toast ' + (type || '');
+  requestAnimationFrame(function() { toast.classList.add('show'); });
+  _toastTimer = setTimeout(function() { toast.classList.remove('show'); }, 2000);
+}
+
+/* ===== 导航高亮 ===== */
+var sectionIds = ['hero', 'residential', 'government', 'special', 'arrears', 'summary', 'closing'];
+window.addEventListener('scroll', function() {
+  var navBtns = document.querySelectorAll('.nav-btn');
+  var currentSection = '';
+  sectionIds.forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) { var rect = el.getBoundingClientRect(); if (rect.top <= 100 && rect.bottom > 100) { currentSection = id; } }
+  });
+  navBtns.forEach(function(btn) {
+    var onclick = btn.getAttribute('onclick') || '';
+    var target = onclick.match(/'(\w+)'/);
+    if (target && target[1] === currentSection) { btn.classList.add('active'); }
+    else { btn.classList.remove('active'); }
+  });
+});
+
+/* ===== Hero 数字动画 ===== */
+function animateNum(el, target, suffix, duration) {
+  var start = 0;
+  var startTime = null;
+  function step(ts) {
+    if (!startTime) startTime = ts;
+    var progress = Math.min((ts - startTime) / duration, 1);
+    var eased = 1 - Math.pow(1 - progress, 3);
+    var current = Math.floor(eased * target);
+    el.textContent = current.toLocaleString('en-US') + (suffix || '');
+    if (progress < 1) requestAnimationFrame(step);
+    else el.textContent = target.toLocaleString('en-US') + (suffix || '');
+  }
+  requestAnimationFrame(step);
+}
+setTimeout(function() {
+  animateNum(document.getElementById('heroRev'), 131324, '万', 1200);
+  animateNum(document.getElementById('heroProfit'), 25888, '万', 1200);
+  animateNum(document.getElementById('heroRegions'), 7, '', 800);
+}, 400);
+
+/* ===== ECharts 图表 ===== */
+var regions = ["重庆", "华中", "渝西", "东部", "云贵", "四川", "华北"];
+var colors = ['#6366F1','#A855F7','#06B6D4','#F59E0B','#22C55E','#EC4899','#F43F5E'];
+
+/* 图表1: 住宅营业收入 */
+var c1 = echarts.init(document.getElementById("chartResRevenue"));
+c1.setOption({
+  color: ['#6366F1'],
+  tooltip: {
+    trigger: 'axis', backgroundColor: 'rgba(17,17,17,0.95)', borderColor: '#333',
+    textStyle: { color: '#fff', fontSize: 13 },
+    formatter: function(p) { return '<b>'+p[0].name+'</b><br>营业收入：<span style="color:#6366F1;font-size:18px;font-weight:700;">'+p[0].value.toLocaleString('en-US')+'</span> 万元'; }
+  },
+  grid: { left: 60, right: 30, top: 30, bottom: 40 },
+  xAxis: { type: 'category', data: regions, axisLine: { lineStyle: { color: '#333' } }, axisLabel: { color: '#999', fontSize: 12 } },
+  yAxis: { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: '#1a1a1a' } }, axisLabel: { color: '#666', fontSize: 11 } },
+  series: [{
+    type: 'bar', data: [20067.83, 24485.25, 15372.45, 11104.53, 11350.68, 17888.03, 15308.49],
+    barWidth: '45%', itemStyle: { borderRadius: [8,8,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#6366F1'},{offset:1,color:'#3B3BD6'}]) },
+    label: { show: true, position: 'top', color: '#A3A3A3', fontSize: 11, formatter: function(p){ return (p.value/10000).toFixed(1)+'万'; } }
+  }]
+});
+
+/* 图表2: 住宅人力成本结构 */
+var c2 = echarts.init(document.getElementById('chartResLabor'));
+c2.setOption({
+  color: ['#6366F1','#A855F7','#06B6D4'],
+  tooltip: { trigger: 'axis', backgroundColor: 'rgba(17,17,17,0.95)', borderColor: '#333', textStyle: { color: '#fff', fontSize: 13 } },
+  legend: { data: ['总人力占比','业务外包占比','自有人力占比'], bottom: 0, textStyle: { color: '#999', fontSize: 11 } },
+  grid: { left: 50, right: 30, top: 20, bottom: 50 },
+  xAxis: { type: 'category', data: regions, axisLine: { lineStyle: { color: '#333' } }, axisLabel: { color: '#999', fontSize: 11 } },
+  yAxis: { type: 'value', axisLabel: { formatter: '{value}%', color: '#666', fontSize: 11 }, splitLine: { lineStyle: { color: '#1a1a1a' } } },
+  series: [
+    { name: '总人力', type: 'bar', stack: 'a', data: [55.34,51.27,55.14,55.94,50.06,53.92,49.14], itemStyle: { borderRadius: [0,0,0,0], color: '#6366F1' } },
+    { name: '外包', type: 'bar', stack: 'a', data: [30.61,26.65,39.68,31.94,29.07,29.64,26.36], itemStyle: { color: '#A855F7' } },
+    { name: '自有', type: 'bar', stack: 'a', data: [24.73,24.61,15.46,24.00,20.99,24.27,22.77], itemStyle: { borderRadius: [6,6,0,0], color: '#06B6D4' } }
+  ]
+});
+
+/* 图表3: 住宅能耗占比 */
+var c3 = echarts.init(document.getElementById('chartResEnergy'));
+c3.setOption({
+  color: ['#F59E0B'],
+  tooltip: { trigger: 'axis', backgroundColor: 'rgba(17,17,17,0.95)', borderColor: '#333', textStyle: { color: '#fff', fontSize: 13 } },
+  grid: { left: 50, right: 30, top: 30, bottom: 40 },
+  xAxis: { type: 'category', data: regions, axisLine: { lineStyle: { color: '#333' } }, axisLabel: { color: '#999', fontSize: 12 } },
+  yAxis: { type: 'value', axisLabel: { formatter: '{value}%', color: '#666', fontSize: 11 }, splitLine: { lineStyle: { color: '#1a1a1a' } } },
+  series: [{
+    type: 'line', smooth: 0.4, data: [7.02, 8.5, 7.0, 5.5, 6.92, 7.76, 5.18],
+    lineStyle: { width: 3, color: '#F59E0B' }, itemStyle: { color: '#F59E0B' },
+    areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(245,158,11,0.2)'},{offset:1,color:'rgba(245,158,11,0)'}]) },
+    label: { show: true, position: 'top', color: '#F59E0B', fontSize: 11, formatter: '{c}%' },
+    markLine: { silent: true, lineStyle: { color: '#F59E0B', type: 'dashed' }, label: { formatter: '均线 {c}%', color: '#fff', backgroundColor: '#F59E0B', padding: [4,10], borderRadius: 4 }, data: [{ yAxis: 6.84 }] }
+  }]
+});
+
+/* 图表4: 住宅工程占比 */
+var c4 = echarts.init(document.getElementById('chartResEngineer'));
+c4.setOption({
+  color: ['#EF4444'],
+  tooltip: { trigger: 'axis', backgroundColor: 'rgba(17,17,17,0.95)', borderColor: '#333', textStyle: { color: '#fff', fontSize: 13 } },
+  grid: { left: 50, right: 30, top: 30, bottom: 40 },
+  xAxis: { type: 'category', data: regions, axisLine: { lineStyle: { color: '#333' } }, axisLabel: { color: '#999', fontSize: 12 } },
+  yAxis: { type: 'value', axisLabel: { formatter: '{value}%', color: '#666', fontSize: 11 }, splitLine: { lineStyle: { color: '#1a1a1a' } } },
+  series: [{
+    type: 'line', smooth: 0.4, data: [5.87, 6.82, 6.45, 7.8, 5.63, 5.84, 5.37],
+    lineStyle: { width: 3, color: '#EF4444' }, itemStyle: { color: '#EF4444' },
+    areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(239,68,68,0.2)'},{offset:1,color:'rgba(239,68,68,0)'}]) },
+    label: { show: true, position: 'top', color: '#EF4444', fontSize: 11, formatter: '{c}%' },
+    markLine: { silent: true, lineStyle: { color: '#EF4444', type: 'dashed' }, label: { formatter: '均线 {c}%', color: '#fff', backgroundColor: '#EF4444', padding: [4,10], borderRadius: 4 }, data: [{ yAxis: 6.25 }] }
+  }]
+});
+
+/* 图表5: 政企利润 */
+var c5 = echarts.init(document.getElementById('chartGovProfit'));
+c5.setOption({
+  color: ['#6366F1','#22C55E'],
+  tooltip: { trigger: 'axis', backgroundColor: 'rgba(17,17,17,0.95)', borderColor: '#333', textStyle: { color: '#fff', fontSize: 13 } },
+  legend: { data: ['营业收入','净利润额'], bottom: 0, textStyle: { color: '#999', fontSize: 11 } },
+  grid: { left: 60, right: 30, top: 20, bottom: 50 },
+  xAxis: { type: 'category', data: regions, axisLine: { lineStyle: { color: '#333' } }, axisLabel: { color: '#999', fontSize: 12 } },
+  yAxis: { type: 'value', axisLabel: { color: '#666', fontSize: 11 }, splitLine: { lineStyle: { color: '#1a1a1a' } } },
+  series: [
+    { name: '营业收入', type: 'bar', data: [5886.83,6196.8,5143.22,2160.24,1556.34,2813.78,1959.86], barWidth: '30%', itemStyle: { borderRadius: [6,6,0,0], color: '#6366F1' }, yAxisIndex: 0 },
+    { name: '净利润额', type: 'bar', data: [764.24,498.68,574.6,342.02,165.63,309.69,165.24], barWidth: '30%', itemStyle: { borderRadius: [6,6,0,0], color: '#22C55E' } }
+  ]
+});
+
+/* 图表6: 专业公司 */
+var c6 = echarts.init(document.getElementById('chartSpecial'));
+c6.setOption({
+  color: ['#EC4899','#F59E0B'],
+  tooltip: { trigger: 'axis', backgroundColor: 'rgba(17,17,17,0.95)', borderColor: '#333', textStyle: { color: '#fff', fontSize: 13 } },
+  legend: { data: ['营业收入','半收付净利润'], bottom: 0, textStyle: { color: '#999', fontSize: 11 } },
+  grid: { left: 60, right: 30, top: 20, bottom: 50 },
+  xAxis: { type: 'category', data: ['金易房','金令金匠','团餐','涪陵酒店','安保'], axisLine: { lineStyle: { color: '#333' } }, axisLabel: { color: '#999', fontSize: 12 } },
+  yAxis: { type: 'value', axisLabel: { color: '#666', fontSize: 11 }, splitLine: { lineStyle: { color: '#1a1a1a' } } },
+  series: [
+    { name: '营业收入', type: 'bar', data: [1576.17,5236.81,6316.45,1133.93,2542.27], barWidth: '35%', itemStyle: { borderRadius: [6,6,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#EC4899'},{offset:1,color:'#BE185D'}]) } },
+    { name: '半收付净利润', type: 'bar', data: [-183.00,465.58,-319.57,63.00,-245.34], barWidth: '35%', itemStyle: { borderRadius: [6,6,0,0], color: function(p){ return p.value>=0?'#22C55E':'#EF4444'; } } }
+  ]
+});
+
+/* 图表7: 欠费账期 */
+var c7 = echarts.init(document.getElementById('chartArrears'));
+c7.setOption({
+  color: ['#F59E0B','#22C55E'],
+  tooltip: { trigger: 'axis', backgroundColor: 'rgba(17,17,17,0.95)', borderColor: '#333', textStyle: { color: '#fff', fontSize: 13 } },
+  legend: { data: ['去年欠费账期','今年欠费账期'], bottom: 0, textStyle: { color: '#999', fontSize: 11 } },
+  grid: { left: 60, right: 30, top: 20, bottom: 50 },
+  xAxis: { type: 'category', data: ['重庆','华中','渝西','东部','云贵','四川','华北'], axisLine: { lineStyle: { color: '#333' } }, axisLabel: { color: '#999', fontSize: 12 } },
+  yAxis: { type: 'value', axisLabel: { color: '#666', fontSize: 11, formatter: function(v){ return (v/10000).toFixed(0)+'万'; } }, splitLine: { lineStyle: { color: '#1a1a1a' } } },
+  series: [
+    { name: '去年', type: 'bar', data: [95577.06,1684614.08,7353742.02,2131597.81,1241573.26,75000,21891166.31], barWidth: '30%', itemStyle: { borderRadius: [6,6,0,0], color: 'rgba(245,158,11,0.5)' } },
+    { name: '今年', type: 'bar', data: [0,339097.35,242213,1971693.92,255080.44,112500,6133408.13], barWidth: '30%', itemStyle: { borderRadius: [6,6,0,0], color: '#22C55E' } }
+  ]
+});
+
+/* 响应式 */
+window.addEventListener('resize', function() { c1.resize(); c2.resize(); c3.resize(); c4.resize(); c5.resize(); c6.resize(); c7.resize(); });
+</script>
+</body>
+</html>

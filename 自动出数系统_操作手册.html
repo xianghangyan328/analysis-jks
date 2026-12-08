@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>自动出数系统 — 业务操作手册</title>
+<style>
+/* ================================================================
+   Dark Report CSS — 暗色变量 + 文档扩展
+   ================================================================ */
+:root {
+  --bg-dark: #0A0A0A;
+  --bg-card: #111111;
+  --bg-elevated: #1A1A1A;
+  --border: #262626;
+  --border-hover: #404040;
+  --text-primary: #FAFAFA;
+  --text-secondary: #A3A3A3;
+  --text-tertiary: #737373;
+  --accent: #6366F1;
+  --accent-glow: rgba(99,102,241,0.3);
+  --green: #22C55E;
+  --green-glow: rgba(34,197,94,0.2);
+  --red: #EF4444;
+  --red-glow: rgba(239,68,68,0.15);
+  --amber: #F59E0B;
+  --amber-glow: rgba(245,158,11,0.2);
+  --cyan: #06B6D4;
+  --cyan-glow: rgba(6,182,212,0.2);
+  --purple: #A855F7;
+  --purple-glow: rgba(168,85,247,0.2);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg-dark);
+  color: var(--text-primary);
+  line-height: 1.7;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size: 60px 60px;
+  pointer-events: none; z-index: 0;
+}
+.container { max-width: 1200px; margin: 0 auto; padding: 0 40px; position: relative; z-index: 1; }
+
+/* ===== 滚动进度条 ===== */
+.scroll-progress {
+  position: fixed; top: 0; left: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--purple), #EC4899);
+  z-index: 1000; transition: width 0.1s linear;
+}
+
+/* ===== 导航条 ===== */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(10,10,10,0.82);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.nav-inner {
+  max-width: 1200px; margin: 0 auto; padding: 12px 40px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.nav-logo { font-size: 14px; font-weight: 600; color: var(--text-secondary); }
+.nav-logo span { color: var(--accent); }
+.nav-actions { display: flex; gap: 6px; }
+.nav-btn {
+  padding: 7px 16px; border-radius: 100px; font-size: 12.5px; font-weight: 500;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--text-secondary); cursor: pointer;
+  transition: all 0.2s; font-family: inherit;
+}
+.nav-btn:hover { border-color: var(--border-hover); color: var(--text-primary); background: rgba(255,255,255,0.04); }
+.nav-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(99,102,241,0.1); }
+
+/* ===== Hero ===== */
+.hero {
+  min-height: 85vh; display: flex; align-items: center; justify-content: center;
+  text-align: center; position: relative; overflow: hidden; padding: 120px 32px 80px;
+}
+.hero-glow-1 {
+  position: absolute; width: 600px; height: 600px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(99,102,241,0.1) 0%, transparent 70%);
+  top: -100px; left: 50%; transform: translateX(-50%); filter: blur(40px);
+  animation: float 8s ease-in-out infinite;
+}
+.hero-glow-2 {
+  position: absolute; width: 400px; height: 400px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(6,182,212,0.06) 0%, transparent 70%);
+  bottom: 10%; right: 10%; filter: blur(30px);
+  animation: float 6s ease-in-out infinite reverse;
+}
+@keyframes float { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0, -30px); } }
+.hero-content { position: relative; z-index: 2; }
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 18px; border-radius: 100px;
+  background: rgba(99,102,241,0.1); border: 1px solid rgba(99,102,241,0.2);
+  font-size: 13px; color: var(--accent); margin-bottom: 32px;
+}
+.dot-pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse-dot 2s ease-in-out infinite; }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(99,102,241,0.4); } 50% { opacity: 0.6; box-shadow: 0 0 0 8px rgba(99,102,241,0); } }
+.hero h1 { font-size: clamp(32px, 5vw, 56px); font-weight: 700; letter-spacing: -1px; line-height: 1.15; margin-bottom: 20px; }
+.gradient-text { background: linear-gradient(135deg, #6366F1 0%, #A855F7 40%, #EC4899 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.hero-sub { font-size: 17px; color: var(--text-secondary); max-width: 600px; margin: 0 auto 36px; line-height: 1.7; }
+.hero-stats { display: flex; justify-content: center; gap: 56px; margin-top: 8px; flex-wrap: wrap; }
+.hero-stat { text-align: center; }
+.hero-stat .num { font-size: 42px; font-weight: 700; letter-spacing: -1px; background: linear-gradient(135deg, #FAFAFA, #A3A3A3); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.hero-stat .label { font-size: 13px; color: var(--text-tertiary); margin-top: 4px; }
+
+.scroll-indicator {
+  position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  cursor: pointer; z-index: 2; animation: bounce 2s ease-in-out infinite;
+}
+@keyframes bounce { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(8px); } }
+.scroll-indicator span { font-size: 11px; letter-spacing: 2px; color: var(--text-tertiary); }
+.scroll-line { width: 1px; height: 40px; background: linear-gradient(to bottom, var(--text-tertiary), transparent); }
+
+/* ===== 全局 Tab 切换 ===== */
+.module-tabs {
+  display: flex; gap: 4px; margin-bottom: 40px;
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 14px; padding: 4px; flex-wrap: wrap;
+}
+.module-tab {
+  flex: 1; min-width: 160px; padding: 14px 20px; border-radius: 10px;
+  border: none; background: transparent; color: var(--text-secondary);
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16,1,0.3,1);
+  font-family: inherit; text-align: center; display: flex;
+  flex-direction: column; align-items: center; gap: 4px;
+}
+.module-tab:hover { color: var(--text-primary); background: rgba(255,255,255,0.03); }
+.module-tab.active {
+  background: var(--accent); color: white;
+  box-shadow: 0 4px 16px rgba(99,102,241,0.25);
+}
+.module-tab .tab-icon { font-size: 22px; }
+.module-tab .tab-label { font-size: 13px; }
+.module-panel { display: none; animation: fadeSlideIn 0.4s cubic-bezier(0.16,1,0.3,1); }
+.module-panel.active { display: block; }
+@keyframes fadeSlideIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ===== Section ===== */
+section { padding: 48px 0 80px; position: relative; }
+.section-label {
+  font-size: 12px; font-weight: 600; letter-spacing: 3px;
+  text-transform: uppercase; color: var(--accent); margin-bottom: 12px; display: block;
+}
+.section-title { font-size: clamp(24px, 3vw, 36px); font-weight: 700; letter-spacing: -0.5px; margin-bottom: 8px; }
+.section-sub { font-size: 16px; color: var(--text-secondary); max-width: 720px; margin-bottom: 48px; }
+
+/* ===== 流程图 ===== */
+.flowchart {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 20px; padding: 48px 32px; margin-bottom: 48px;
+  overflow-x: auto;
+}
+.flow-row { display: flex; align-items: center; justify-content: center; gap: 0; flex-wrap: wrap; }
+.flow-box {
+  padding: 18px 24px; border-radius: 14px; text-align: center;
+  font-size: 13px; font-weight: 600; min-width: 130px; max-width: 180px;
+  transition: all 0.3s; cursor: default; line-height: 1.5;
+}
+.flow-box:hover { transform: translateY(-3px); }
+.flow-box.step-main  { background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.25); color: var(--accent); }
+.flow-box.step-purple { background: rgba(168,85,247,0.1); border: 1px solid rgba(168,85,247,0.2); color: var(--purple); }
+.flow-box.step-cyan   { background: rgba(6,182,212,0.1); border: 1px solid rgba(6,182,212,0.2); color: var(--cyan); }
+.flow-box.step-green  { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.2); color: var(--green); }
+.flow-box.step-amber  { background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.2); color: var(--amber); }
+.flow-box.step-rose   { background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.2); color: #F43F5E; }
+.flow-box.step-sub    { background: rgba(255,255,255,0.03); border: 1px dashed var(--border); color: var(--text-secondary); }
+.flow-arrow {
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 8px; color: var(--text-tertiary); font-size: 18px; font-weight: 300;
+}
+.flow-brace { color: var(--text-tertiary); font-size: 22px; padding: 0 4px; }
+.flow-label-box {
+  padding: 6px 14px; border-radius: 8px; font-size: 11px; font-weight: 500;
+  color: var(--text-tertiary); white-space: nowrap; text-align: center;
+  margin: 6px 0 0;
+}
+.flow-phase {
+  text-align: center; margin: 24px 0 8px;
+  padding: 8px 20px; border-radius: 100px; display: inline-block;
+  font-size: 11px; font-weight: 600; letter-spacing: 2px;
+  color: var(--text-tertiary); border: 1px solid var(--border);
+}
+.flow-wrap { display: flex; flex-direction: column; align-items: center; }
+
+/* ===== 步骤详情卡片 ===== */
+.step-detail {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: 16px; padding: 32px; margin-bottom: 16px;
+  border-left: 4px solid var(--accent); transition: all 0.3s;
+}
+.step-detail:hover { background: var(--bg-elevated); border-color: var(--border-hover); }
+.step-detail.purple  { border-left-color: var(--purple); }
+.step-detail.cyan    { border-left-color: var(--cyan); }
+.step-detail.green   { border-left-color: var(--green); }
+.step-detail.amber   { border-left-color: var(--amber); }
+.step-detail.rose    { border-left-color: #F43F5E; }
+.step-num {
+  display: inline-block; padding: 3px 12px; border-radius: 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  margin-bottom: 16px;
+}
+.step-num.main   { background: rgba(99,102,241,0.12); color: var(--accent); }
+.step-num.purple { background: rgba(168,85,247,0.1); color: var(--purple); }
+.step-num.cyan   { background: rgba(6,182,212,0.1); color: var(--cyan); }
+.step-num.green  { background: rgba(34,197,94,0.1); color: var(--green); }
+.step-num.amber  { background: rgba(245,158,11,0.1); color: var(--amber); }
+.step-num.rose   { background: rgba(244,63,94,0.1); color: #F43F5E; }
+.step-detail h3 { font-size: 18px; font-weight: 600; margin-bottom: 12px; }
+.step-detail p  { font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
+
+/* ===== 表格 ===== */
+.table-wrap { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--bg-card); margin-bottom: 24px; }
+.data-table { width: 100%; border-collapse: collapse; }
+.data-table thead th {
+  padding: 16px 18px; text-align: left; font-size: 11px; font-weight: 600;
+  letter-spacing: 0.8px; text-transform: uppercase;
+  color: var(--text-tertiary); background: rgba(255,255,255,0.02);
+  border-bottom: 1px solid var(--border);
+}
+.data-table tbody td {
+  padding: 14px 18px; font-size: 13.5px; color: var(--text-secondary);
+  border-bottom: 1px solid rgba(255,255,255,0.03); vertical-align: middle;
+}
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr:hover td { background: rgba(255,255,255,0.015); }
+.data-table .code { font-family: "SF Mono", "Fira Code", "Consolas", monospace; color: var(--accent); font-size: 12.5px; }
+.data-table .col-name { color: var(--text-primary); font-weight: 600; }
+.data-table .col-note { color: var(--amber); font-size: 12.5px; }
+.data-table .highlight { background: rgba(99,102,241,0.04); font-weight: 600; color: var(--text-primary); }
+
+/* ===== 提示框 ===== */
+.callout {
+  padding: 16px 20px; border-radius: 12px; margin: 20px 0;
+  font-size: 14px; line-height: 1.7; display: flex; gap: 12px; align-items: flex-start;
+}
+.callout.warning { background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.15); color: var(--amber); }
+.callout.info    { background: rgba(6,182,212,0.06); border: 1px solid rgba(6,182,212,0.15); color: var(--cyan); }
+.callout.success { background: rgba(34,197,94,0.06); border: 1px solid rgba(34,197,94,0.15); color: var(--green); }
+.callout .callout-icon { font-size: 18px; flex-shrink: 0; }
+.callout strong { color: var(--text-primary); }
+
+/* ===== 公式展示 ===== */
+.formula-block {
+  background: rgba(99,102,241,0.06); border: 1px solid rgba(99,102,241,0.12);
+  border-radius: 10px; padding: 16px 20px; margin: 12px 0;
+  font-family: "SF Mono", "Fira Code", "Consolas", monospace;
+  font-size: 13px; color: var(--text-secondary); line-height: 1.8;
+  overflow-x: auto; white-space: pre-wrap;
+}
+
+/* ===== Toast ===== */
+.toast {
+  position: fixed; bottom: 40px; left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  padding: 12px 28px; border-radius: 100px;
+  background: var(--bg-elevated); border: 1px solid var(--border);
+  color: var(--text-primary); font-size: 14px; font-weight: 500;
+  z-index: 999; opacity: 0; transition: all 0.3s cubic-bezier(0.16,1,0.3,1);
+  pointer-events: none; font-family: inherit;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== Footer ===== */
+footer { border-top: 1px solid var(--border); padding: 32px 0; text-align: center; font-size: 13px; color: var(--text-tertiary); }
+
+/* ===== 响应式 ===== */
+@media (max-width: 900px) {
+  .container { padding: 0 20px; }
+  .flow-row { flex-direction: column; }
+  .flow-arrow { transform: rotate(90deg); }
+  .flow-box { max-width: 100%; }
+  .hero-stats { gap: 24px; }
+  .module-tabs { flex-direction: column; }
+  .step-detail { padding: 24px; }
+  .flowchart { padding: 24px 16px; }
+}
+
+/* ===== 子步骤列表 ===== */
+.sub-step-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px; margin-top: 16px;
+}
+.sub-step-card {
+  background: rgba(255,255,255,0.02); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px 20px; font-size: 13px; transition: all 0.3s;
+}
+.sub-step-card:hover { background: rgba(255,255,255,0.04); border-color: var(--border-hover); }
+.sub-step-card .ss-num {
+  display: inline-block; padding: 2px 10px; border-radius: 6px;
+  font-size: 11px; font-weight: 700; margin-bottom: 8px;
+}
+
+/* ===== 数据标准列表 ===== */
+.standard-list { list-style: none; display: grid; gap: 10px; }
+.standard-list li {
+  display: flex; align-items: center; gap: 12px; padding: 10px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.03); font-size: 14px; color: var(--text-secondary);
+}
+.standard-list li .std-icon {
+  width: 28px; height: 28px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0;
+}
+.standard-list li .std-icon.ok { background: rgba(34,197,94,0.1); color: var(--green); }
+.standard-list li .std-icon.no { background: rgba(239,68,68,0.1); color: var(--red); }
+.standard-list li .std-icon.warn { background: rgba(245,158,11,0.1); color: var(--amber); }
+</style>
+</head>
+<body>
+
+<!-- 滚动进度条 -->
+<div class="scroll-progress" id="scrollProgress"></div>
+
+<!-- 导航条 -->
+<nav class="nav">
+  <div class="nav-inner">
+    <div class="nav-logo">📊 自动出数系统 <span>·</span> 操作手册</div>
+    <div class="nav-actions">
+      <button class="nav-btn active" onclick="switchModule(1)">利润汇算</button>
+      <button class="nav-btn" onclick="switchModule(2)">撤场欠费</button>
+      <button class="nav-btn" onclick="switchModule(3)">2年+欠费</button>
+    </div>
+  </div>
+</nav>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Hero -->
+<div class="hero">
+  <div class="hero-glow-1"></div>
+  <div class="hero-glow-2"></div>
+  <div class="hero-content">
+    <div class="hero-badge"><span class="dot-pulse"></span> 财务数据自动化系统</div>
+    <h1>自动出数系统<br><span class="gradient-text">业务操作手册</span></h1>
+    <p class="hero-sub">以下简称介绍三大板块的自动出数逻辑、计算步骤和数据规范。请业务同事按此手册准备源数据，确保流程顺畅执行。</p>
+    <div class="hero-stats">
+      <div class="hero-stat"><div class="num">25+</div><div class="label">脚本步骤</div></div>
+      <div class="hero-stat"><div class="num">3</div><div class="label">分析板块</div></div>
+      <div class="hero-stat"><div class="num">10+</div><div class="label">数据源文件</div></div>
+    </div>
+  </div>
+  <div class="scroll-indicator" onclick="document.getElementById('mainContent').scrollIntoView({behavior:'smooth'})">
+    <span>向下阅读</span>
+    <div class="scroll-line"></div>
+  </div>
+</div>
+
+<!-- 主内容区 -->
+<section id="mainContent">
+  <div class="container">
+    <div class="section-label">操作指引</div>
+
+    <!-- 模块 Tab -->
+    <div class="module-tabs">
+      <button class="module-tab active" onclick="switchModule(1)">
+        <span class="tab-icon">💰</span>
+        <span class="tab-label">利润汇算</span>
+      </button>
+      <button class="module-tab" onclick="switchModule(2)">
+        <span class="tab-icon">📋</span>
+        <span class="tab-label">撤场项目欠费分析</span>
+      </button>
+      <button class="module-tab" onclick="switchModule(3)">
+        <span class="tab-icon">📅</span>
+        <span class="tab-label">2年以上欠费分析</span>
+      </button>
+    </div>
+
+    <!-- ================================================================================ -->
+    <!-- 模块一：利润汇算 -->
+    <!-- ================================================================================ -->
+    <div class="module-panel active" id="module1">
+
+      <h2 class="section-title">利润汇算</h2>
+      <p class="section-sub">由两个 Skill 配合完成：profit-preprocess（数据准备 / 5步）→ monthly-profit-analysis（利润计算 / 7步）。最终产出月度利润分析结果，打包 ZIP 邮件分发。</p>
+
+      <!-- 流程图 -->
+      <div class="flowchart">
+        <div style="text-align:center;margin-bottom:28px;"><span class="flow-phase">阶段一：profit-preprocess（前序 — 数据准备）</span></div>
+        <div class="flow-row">
+          <div class="flow-wrap">
+            <div class="flow-box step-main">Step 0<br>立项台账<br>列名标准化</div>
+            <div class="flow-label-box">transform_ledger.py</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-purple">Step 1<br>文件搬运到<br>translation 目录</div>
+            <div class="flow-label-box">move_files.py</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-cyan">Step 2<br>待撤场台账<br>匹配立项台账</div>
+            <div class="flow-label-box">match_debt_to_project.py</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-green">Step 3<br>数据翻译<br>（6个Sheet匹配+<br>追加3列）</div>
+            <div class="flow-label-box">data_translate.py</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-amber">归档<br>Pack & Send<br>→ profit-laststep</div>
+          </div>
+        </div>
+        <div style="text-align:center;margin:36px 0 28px;"><span class="flow-phase">阶段二：monthly-profit-analysis（汇算 — 利润计算）</span></div>
+        <div class="flow-row">
+          <div class="flow-wrap">
+            <div class="flow-box step-sub">第1步<br>月度利润<br>数据读取</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-sub">第2步<br>利润板块<br>拆分归类</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-sub">第3步<br>欠费账期<br>计算</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-rose">第4步 ★<br>核心算表<br>利润数字产出<br>（含C15/G15）</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-sub">第5-7步<br>汇总→打包<br>→邮件分发</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 详细步骤 -->
+      <h3 style="margin:48px 0 24px;font-size:20px;">详细步骤说明</h3>
+
+      <div class="step-detail">
+        <span class="step-num main">STEP 0</span>
+        <h3>立项台账列名标准化</h3>
+        <p><strong>脚本：</strong><span class="code">transform_ledger.py</span> — 将源立项台账列名按标准模板统一。模板有但源没有的列填空，源有但模板没有的列丢弃。</p>
+        <div class="sub-step-grid">
+          <div class="sub-step-card">
+            <span class="ss-num" style="background:rgba(99,102,241,0.12);color:var(--accent);">输入</span>
+            <p style="font-size:13px;color:var(--text-secondary);">立项台账.xlsx → sheet「住宅、政企项目」</p>
+          </div>
+          <div class="sub-step-card">
+            <span class="ss-num" style="background:rgba(168,85,247,0.1);color:var(--purple);">参考模板</span>
+            <p style="font-size:13px;color:var(--text-secondary);">lixiang_rules.xlsx → sheet「muban」</p>
+          </div>
+          <div class="sub-step-card">
+            <span class="ss-num" style="background:rgba(6,182,212,0.1);color:var(--cyan);">配置</span>
+            <p style="font-size:13px;color:var(--text-secondary);">ledger_mapping.json（列名映射规则）</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="step-detail purple">
+        <span class="step-num purple">STEP 1</span>
+        <h3>文件搬运到 translation 目录</h3>
+        <p><strong>脚本：</strong><span class="code">move_files.py</span> — 将处理后的立项台账和待撤场台账从 datasource 复制到 translation 目录。</p>
+      </div>
+
+      <div class="step-detail cyan">
+        <span class="step-num cyan">STEP 2</span>
+        <h3>待撤场台账匹配立项台账</h3>
+        <p><strong>脚本：</strong><span class="code">match_debt_to_project.py</span> — 通过「立项编码」匹配两个文件，将匹配到的立项台账 G 列「更新后项目状态」改为"待撤场"。</p>
+        <div class="callout info">
+          <span class="callout-icon">💡</span>
+          <span>颜色标记：已是待撤场 → <strong style="color:var(--purple);">紫色</strong>，本次新变更 → <strong style="color:var(--cyan);">蓝色</strong>。首次运行会创建立项台账_bak.xlsx 备份。</span>
+        </div>
+      </div>
+
+      <div class="step-detail green">
+        <span class="step-num green">STEP 3</span>
+        <h3>数据翻译（核心步骤）</h3>
+        <p><strong>脚本：</strong><span class="code">data_translate.py</span> — 将 6 个 Sheet 逐一与立项台账匹配，每个数据源末尾新增加 3 列（项目状态 / 进场时间 / 撤场时间），并覆盖考核属性列。</p>
+        <p style="margin-top:12px;">匹配键：<strong>立项编码</strong> → 立项台账 G列(更新后项目状态) / AR列(实际进场时间) / BG列(撤场时间) / AP列(接管后服务团队)</p>
+        <p style="margin-top:8px;">辅助文件（仅复制不处理）：<span class="code">AC表.xlsx</span>、<span class="code">E团餐数据公示.xlsx</span></p>
+      </div>
+
+      <!-- 数据要求 -->
+      <h3 style="margin:48px 0 24px;font-size:20px;">业务需要准备的数据</h3>
+
+      <h4 style="font-size:16px;margin-bottom:16px;color:var(--accent);">文件清单（全部放入 datasource 目录）</h4>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>序号</th><th>文件名</th><th>必须 Sheet</th><th>关键列</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="col-name">立项台账.xlsx</td><td>住宅、政企项目</td><td>立项编码 / 项目名称 / 项目状态 / 更新后项目状态 / 撤场时间 / 确认已撤场时间 / 接管后服务团队 / 区域公司 / 获取方式 / 一级项目业态名称 / 业权属性</td></tr>
+            <tr><td>2</td><td class="col-name">待撤场台账.xlsx</td><td>第1个 sheet</td><td>立项编码</td></tr>
+            <tr><td>3</td><td class="col-name">今年纯净表.xlsx</td><td>权责收支明细表 + 半收付收支明细表</td><td>立项编码 / 考核属性</td></tr>
+            <tr><td>4</td><td class="col-name">去年纯净表.xlsx</td><td>同今年结构</td><td>同今年</td></tr>
+            <tr><td>5</td><td class="col-name">今年欠费明细.xlsx</td><td>第1个 sheet</td><td>立项编码</td></tr>
+            <tr><td>6</td><td class="col-name">去年欠费明细.xlsx</td><td>第1个 sheet</td><td>立项编码</td></tr>
+            <tr><td>7</td><td class="col-name">AC表.xlsx</td><td>—</td><td>辅助文件，仅复制</td></tr>
+            <tr><td>8</td><td class="col-name">E团餐数据公示.xlsx</td><td>—</td><td>辅助文件，仅复制</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th colspan="3">数据标准</th></tr></thead>
+          <tbody>
+            <tr><td><span style="color:var(--green);">✓</span> 文件格式</td><td class="col-note">统一 .xlsx（Excel 2007+），禁止 .xls</td></tr>
+            <tr><td><span style="color:var(--green);">✓</span> 表头行</td><td class="col-note">第1行为列名，禁止合并单元格作为表头</td></tr>
+            <tr><td><span style="color:var(--green);">✓</span> 立项编码</td><td class="col-note">必须唯一，所有跨表匹配的唯一桥梁。支持 . 分隔多编码</td></tr>
+            <tr><td><span style="color:var(--red);">✗</span> 数值</td><td class="col-note">纯数字，禁止带单位（如"万元"）、不填公式引用外部文件</td></tr>
+            <tr><td><span style="color:var(--red);">✗</span> 空值</td><td class="col-note">留空即可，不要填 N/A 或 /</td></tr>
+            <tr><td><span style="color:var(--amber);">⚠</span> 文件名</td><td class="col-note">禁止改名，脚本按固定文件名读取</td></tr>
+            <tr><td><span style="color:var(--amber);">⚠</span> 日期</td><td class="col-note">标准日期格式（如 2026-01-01），避免文本型日期</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warning">
+        <span class="callout-icon">⚠️</span>
+        <span><strong>重要：</strong>必须按 Step 0→1→2→3→归档顺序执行，不可跳过任何一步。如果重新跑了 Step 0，必须重新跑 Step 1。</span>
+      </div>
+    </div>
+
+    <!-- ================================================================================ -->
+    <!-- 模块二：撤场项目欠费分析 -->
+    <!-- ================================================================================ -->
+    <div class="module-panel" id="module2">
+
+      <h2 class="section-title">撤场项目欠费分析</h2>
+      <p class="section-sub">从立项台账中筛选上月撤场的项目，在欠费明细表中精确匹配，按 12 列基础信息 + 8 列月度欠费数据块 + 汇总列的格式，产出完整欠费清单。</p>
+
+      <!-- 流程图 -->
+      <div class="flowchart">
+        <div style="text-align:center;margin-bottom:28px;"><span class="flow-phase">主流程</span></div>
+        <div class="flow-row">
+          <div class="flow-wrap">
+            <div class="flow-box step-main">Step 1<br>复制数据源<br>→ 工作目录</div>
+            <div class="flow-label-box">step1_copy_datasource.py</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-purple">Step 2<br>筛选上月<br>已撤场项目</div>
+            <div class="flow-label-box">step2_filter_withdrawn.py</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-amber">Step 2.5<br>欠费数据清稿<br>（filter.txt<br>模糊匹配删行）</div>
+            <div class="flow-label-box">step2_5_clean_arrears.py</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div style="border:1px solid rgba(34,197,94,0.3);border-radius:14px;padding:16px 20px;background:rgba(34,197,94,0.06);">
+              <div class="flow-box step-green" style="border:none;background:transparent;padding:0;">Step 3<br>三阶段计算</div>
+              <div style="display:flex;gap:4px;margin-top:8px;">
+                <div class="flow-box step-sub" style="font-size:11px;">3-1<br>12列基础<br>信息填充</div>
+                <div class="flow-box step-sub" style="font-size:11px;">3-2<br>月份数据块<br>8子列计算</div>
+                <div class="flow-box step-sub" style="font-size:11px;">3-3<br>追加汇总列</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 style="margin:48px 0 24px;font-size:20px;">详细步骤说明</h3>
+
+      <div class="step-detail">
+        <span class="step-num main">STEP 1</span>
+        <h3>复制数据源</h3>
+        <p>从 D:\sandbox\analysis\profit\ 路径复制「今年欠费明细.xlsx」和「立项台账.xlsx」到工作目录。</p>
+      </div>
+
+      <div class="step-detail purple">
+        <span class="step-num purple">STEP 2</span>
+        <h3>筛选上月已撤场项目</h3>
+        <p>筛选条件：<span class="code">更新后项目状态(G列) = "已撤场"</span> 且 <span class="code">撤场时间 ∈ 上月1号~上月最后一天</span></p>
+        <p style="margin-top:8px;">校验两列取并集：撤场时间（原表）/ 确认已撤场时间，任一满足即入列。输出：已撤场项目.xlsx</p>
+      </div>
+
+      <div class="step-detail amber">
+        <span class="step-num amber">STEP 2.5</span>
+        <h3>欠费数据清稿</h3>
+        <p>从 <span class="code">filter.txt</span> 动态读取项目名（| 分隔），在「今年欠费明细.xlsx」的「考核项目」列做<strong>子串模糊匹配</strong>，命中即删行。filter.txt 不存在或为空时自动跳过。</p>
+        <div class="callout info">
+          <span class="callout-icon">📝</span>
+          <span>filter.txt 示例：<span class="code">怀仁盘龙水乡|怀仁鲁班故里</span> — 模糊匹配，可随时增删项目名。</span>
+        </div>
+      </div>
+
+      <div class="step-detail green">
+        <span class="step-num green">STEP 3-1</span>
+        <h3>写入 12 列基础信息</h3>
+        <p>将 Step 2 筛出的撤场项目信息按标准格式写入目标文件「撤场项目欠费清单（含取数口径）.xlsx」，新增行标黄色。</p>
+        <div class="table-wrap" style="margin-top:16px;">
+          <table class="data-table">
+            <thead><tr><th>列</th><th>列名</th><th>取值来源</th><th>取值逻辑</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td class="col-name">序号</td><td>自动</td><td>当前最大序号 +1</td></tr>
+              <tr><td>2</td><td class="col-name">项目名称</td><td>立项台账</td><td>直接复制</td></tr>
+              <tr><td>3</td><td class="col-name">财务名称</td><td>立项台账</td><td>同项目名称</td></tr>
+              <tr><td>4</td><td class="col-name">立项编码</td><td>立项台账</td><td>直接复制</td></tr>
+              <tr><td>5</td><td class="col-name">新增时间</td><td>自动</td><td>当前的上月第一天</td></tr>
+              <tr><td>6</td><td class="col-name">区域</td><td>立项台账</td><td>去掉末尾"区域公司"</td></tr>
+              <tr><td>7</td><td class="col-name">权属</td><td>获取方式</td><td>直接复制</td></tr>
+              <tr><td>8</td><td class="col-name">撤场服务状态</td><td>一级项目业态名称</td><td>直接复制</td></tr>
+              <tr><td>9</td><td class="col-name">服务团队</td><td>接管后服务团队</td><td>直接复制</td></tr>
+              <tr><td>10</td><td class="col-name">撤场时间</td><td>两列</td><td>优先"确认已撤场时间"，空时取"撤场时间"</td></tr>
+              <tr><td>11</td><td class="col-name">关联方类型</td><td>今年欠费明细</td><td>按立项编码匹配，取年度最大行</td></tr>
+              <tr><td>12</td><td class="col-name">欠费类型</td><td>业权属性</td><td>直接复制</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="step-detail cyan">
+        <span class="step-num cyan">STEP 3-2</span>
+        <h3>计算月份数据块（核心）</h3>
+        <p>按项目/月份从今年欠费明细取数，计算上个月每个项目的 <strong>8 个子列</strong>：小业主 / 大业主 / 示范区 / 总欠费 / 回款金额 / 大业主回款 / 小业主回款 / 新增欠费</p>
+
+        <h4 style="font-size:15px;margin:20px 0 12px;color:var(--purple);">三类分档计算规则</h4>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>类型</th><th>判断条件</th><th>小业主</th><th>示范区</th><th>大业主</th></tr></thead>
+            <tbody>
+              <tr><td><span style="color:var(--purple);font-weight:600;">1. 住宅+示范区</span></td><td>服务团队=住宅服务 AND 撤场服务状态=示范区</td><td>0</td><td>底表示范区合计</td><td>= 示范区</td></tr>
+              <tr><td><span style="color:var(--cyan);font-weight:600;">2. 住宅+非示范区</span></td><td>服务团队=住宅服务 AND 非示范区</td><td>底表小业主合计</td><td>0</td><td>大业主合计 - 示范区 - 未到账期</td></tr>
+              <tr><td><span style="color:var(--green);font-weight:600;">3. 政企</span></td><td>服务团队=政企服务</td><td>底表小业主合计</td><td>底表示范区合计</td><td>大业主合计 - 未到账期</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4 style="font-size:15px;margin:20px 0 12px;color:var(--amber);">新增欠费逻辑（子列7）</h4>
+        <div class="formula-block">
+本月新增：新增欠费 = 本月总欠费
+之前新增 + 总欠费=0：新增欠费 = 0
+之前新增 + 总欠费≠0：新增欠费 = max(本月总欠费 - 上月总欠费, 0)</div>
+      </div>
+
+      <div class="step-detail rose">
+        <span class="step-num rose">STEP 3-3</span>
+        <h3>追加汇总列</h3>
+        <p>在表格最右侧追加两列：<span class="code">YYYY年MM月未到账期</span>（按立项编码匹配今年欠费明细）和 <span class="code">MM月总欠费</span>（复制本行offset 3总欠费值）。</p>
+      </div>
+
+      <!-- 数据要求 -->
+      <h3 style="margin:48px 0 24px;font-size:20px;">业务需要准备的数据</h3>
+
+      <h4 style="font-size:16px;margin-bottom:16px;color:var(--accent);">文件清单</h4>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>序号</th><th>文件名</th><th>必须 Sheet</th><th>关键列</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="col-name">今年欠费明细.xlsx</td><td>欠费分类分关联方明细表-管理口径</td><td>立项编码 / 年度 / 关联方分类 / 小业主欠费小计 / 大业主欠费小计 / 示范区 / 其中：大业主未到账期金额</td></tr>
+            <tr><td>2</td><td class="col-name">立项台账.xlsx</td><td>含"住宅、政企"关键字</td><td>立项编码 / 更新后项目状态 / 撤场时间 / 确认已撤场时间 / 项目名称 / 项目接管所属区域公司名称 / 获取方式 / 一级项目业态名称 / 接管后服务团队 / 业权属性</td></tr>
+            <tr><td>3</td><td class="col-name">filter.txt</td><td>—</td><td>纯文本，| 分隔，如"项目A|项目B"</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ================================================================================ -->
+    <!-- 模块三：2年以上欠费分析 -->
+    <!-- ================================================================================ -->
+    <div class="module-panel" id="module3">
+
+      <h2 class="section-title">2年以上欠费分析</h2>
+      <p class="section-sub">通过 MySQL 数据库进行跨表聚合计算，完成 2年以上欠费去化的月度追踪和同比分析。13 步流水线从数据源复制到最终导出。</p>
+
+      <!-- 流程图 -->
+      <div class="flowchart">
+        <div style="text-align:center;margin-bottom:28px;"><span class="flow-phase">阶段一：数据准备</span></div>
+        <div class="flow-row">
+          <div class="flow-wrap">
+            <div class="flow-box step-main">Step 1<br>复制数据源<br>(data/ → 根目录)</div>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap">
+            <div class="flow-box step-purple">Step 2<br>追加关联列<br>PreinctName+<br>HouseName</div>
+          </div>
+        </div>
+
+        <div style="text-align:center;margin:36px 0 28px;"><span class="flow-phase">阶段二：今年数据 → MySQL</span></div>
+        <div class="flow-row">
+          <div class="flow-wrap"><div class="flow-box step-main">Step 3<br>提取 Sheet</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-purple">Step 4<br>导入<br>2yearooc 表</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-cyan">Step 5<br>导入<br>techthisyear 表</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-green">Step 6 ⭐<br>回填「截止本月」<br>3项欠费列</div></div>
+        </div>
+
+        <div style="text-align:center;margin:36px 0 28px;"><span class="flow-phase">阶段三：同比数据 → MySQL</span></div>
+        <div class="flow-row">
+          <div class="flow-wrap"><div class="flow-box step-main">Step 7<br>提取同比<br>底数/总表</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-purple">Step 8<br>导入<br>2yearooc_tbfx</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-cyan">Step 9<br>导入<br>techlastyear</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-green">Step 10 ⭐<br>回填「同比」<br>3项欠费列</div></div>
+        </div>
+
+        <div style="text-align:center;margin:36px 0 28px;"><span class="flow-phase">阶段四：导出与验证</span></div>
+        <div class="flow-row">
+          <div class="flow-wrap"><div class="flow-box step-amber">Step 11<br>导出<br>今年去化明细</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-amber">Step 12<br>导出<br>同比分析</div></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-wrap"><div class="flow-box step-rose">Step 13<br>6列求和<br>交叉验证</div></div>
+        </div>
+      </div>
+
+      <h3 style="margin:48px 0 24px;font-size:20px;">MySQL 数据表结构</h3>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>表名</th><th>数据来源</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="code">2yearooc</td><td>Step 4</td><td>今年去化明细数据</td></tr>
+            <tr><td class="code">techthisyear</td><td>Step 5</td><td>科技提供-今年（总表）</td></tr>
+            <tr><td class="code">2yearooc_tbfx</td><td>Step 8</td><td>同比分析数据</td></tr>
+            <tr><td class="code">techlastyear</td><td>Step 9</td><td>科技提供-去年（总表）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warning">
+        <span class="callout-icon">⚠️</span>
+        <span><strong>核心回填：</strong>Step 6 / Step 10 通过 SQL UPDATE...JOIN 按「立项编码」匹配，将基础数据表的欠费字段写入目标表。13 步必须按序执行。</span>
+      </div>
+
+      <!-- 数据要求 -->
+      <h3 style="margin:48px 0 24px;font-size:20px;">业务需要准备的数据</h3>
+      <h4 style="font-size:16px;margin-bottom:16px;color:var(--accent);">文件清单（全部放入 data\ 子目录）</h4>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>序号</th><th>文件名</th><th>必须 Sheet</th><th>角色</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td class="col-name">科技提供-今年.xlsx</td><td>总表</td><td>基础数据表（源）+ 目标表</td></tr>
+            <tr><td>2</td><td class="col-name">科技提供-去年.xlsx</td><td>总表</td><td>基础数据表（源）+ 目标表</td></tr>
+            <tr><td>3</td><td class="col-name">2年以上欠费去化.xlsx</td><td>明细数</td><td>目标表</td></tr>
+            <tr><td>4</td><td class="col-name">2年以上欠费去化-同比分析.xlsx</td><td>底数 + 总表</td><td>目标表</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warning">
+        <span class="callout-icon">⚠️</span>
+        <span><strong>特别注意：</strong>「科技提供-今年.xlsx」和「科技提供-去年.xlsx」既是数据源也是目标表，会被脚本原位修改（追加列、回填数据）。请确保源文件无外部公式引用。</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th colspan="3">输出文件</th></tr></thead>
+          <tbody>
+            <tr><td class="col-name">2yearooc_导出.xlsx</td><td>今年的 2年以上欠费去化明细完整表</td></tr>
+            <tr><td class="col-name">2yearooc_tbfx_导出.xlsx</td><td>同比维度（今年 vs 去年）的去化分析表</td></tr>
+            <tr><td class="col-name">step13_列合计.xlsx</td><td>6个关键列的求和汇总，用于验证数据完整性</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- 数据标准（跨板块通用） -->
+<section>
+  <div class="container">
+    <span class="section-label">通用规范</span>
+    <h2 class="section-title">数据准备通用标准</h2>
+    <p class="section-sub">以下规则适用于所有三个板块，请业务同事在准备源数据时严格遵守。</p>
+
+    <ul class="standard-list">
+      <li><span class="std-icon ok">✓</span> <strong>文件格式：</strong>统一使用 .xlsx，禁止 .xls。编码 UTF-8。</li>
+      <li><span class="std-icon ok">✓</span> <strong>表头行：</strong>第1行为列名，禁止合并单元格作为表头。第1行第一列不要为空。</li>
+      <li><span class="std-icon ok">✓</span> <strong>立项编码：</strong>所有跨表匹配的唯一桥梁，必须唯一、不可重复。支持 . 作为分隔符。</li>
+      <li><span class="std-icon no">✗</span> <strong>数值：</strong>纯数字，禁止带单位（如"万元""元"）、禁止填公式引用外部文件。</li>
+      <li><span class="std-icon no">✗</span> <strong>空值：</strong>直接留空，不要填 N/A、/、- 等占位符。</li>
+      <li><span class="std-icon warn">⚠</span> <strong>日期：</strong>使用标准日期格式（如 2026-01-01），避免文本型日期（如"2026年1月"）。</li>
+      <li><span class="std-icon warn">⚠</span> <strong>文件名：</strong>严格按照文档指定名称，禁止改名。</li>
+      <li><span class="std-icon warn">⚠</span> <strong>列名：</strong>禁止空格、换行、特殊字符。脚本按精确列名匹配。</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <p>自动出数系统 · 业务操作手册 · 2026年7月</p>
+</footer>
+
+<script>
+/* ================================================================
+   Dark Report JS + 模块切换
+   ================================================================ */
+
+// 滚动进度条
+window.addEventListener('scroll', function() {
+  var scrollTop = window.scrollY;
+  var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+  var progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+  var bar = document.getElementById('scrollProgress');
+  if (bar) bar.style.width = progress + '%';
+});
+
+// Toast
+var _toastTimer;
+function showToast(msg, type) {
+  var toast = document.getElementById('toast');
+  if (!toast) return;
+  clearTimeout(_toastTimer);
+  toast.textContent = msg;
+  toast.className = 'toast ' + (type || '');
+  requestAnimationFrame(function() { toast.classList.add('show'); });
+  _toastTimer = setTimeout(function() { toast.classList.remove('show'); }, 2000);
+}
+
+// 导航高亮
+var sectionIds = ['mainContent'];
+window.addEventListener('scroll', function() {
+  var navBtns = document.querySelectorAll('.nav-btn');
+  var currentSection = '';
+  sectionIds.forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) {
+      var rect = el.getBoundingClientRect();
+      if (rect.top <= 100 && rect.bottom > 100) { currentSection = id; }
+    }
+  });
+});
+
+// 模块切换
+function switchModule(num) {
+  // 更新 Tab
+  document.querySelectorAll('.module-tab').forEach(function(t, i) {
+    t.classList.toggle('active', i + 1 === num);
+  });
+  // 更新 Nav
+  document.querySelectorAll('.nav-btn').forEach(function(b, i) {
+    b.classList.toggle('active', i + 1 === num);
+  });
+  // 显示面板
+  document.querySelectorAll('.module-panel').forEach(function(p, i) {
+    p.classList.toggle('active', i + 1 === num);
+  });
+  showToast('已切换到：' + ['利润汇算', '撤场项目欠费分析', '2年以上欠费分析'][num - 1]);
+}
+</script>
+
+</body>
+</html>

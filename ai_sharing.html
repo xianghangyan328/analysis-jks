@@ -1,0 +1,1989 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>非技术人员如何借助AI解决业务痛点</title>
+<style>
+  :root {
+    --bg-dark: #0A0A0A;
+    --bg-card: #111111;
+    --bg-elevated: #1A1A1A;
+    --border: #262626;
+    --border-hover: #404040;
+    --text-primary: #FAFAFA;
+    --text-secondary: #A3A3A3;
+    --text-tertiary: #737373;
+    --accent: #6366F1;
+    --accent-glow: rgba(99,102,241,0.3);
+    --green: #22C55E;
+    --green-glow: rgba(34,197,94,0.2);
+    --red: #EF4444;
+    --red-glow: rgba(239,68,68,0.15);
+    --amber: #F59E0B;
+    --amber-glow: rgba(245,158,11,0.2);
+    --cyan: #06B6D4;
+    --cyan-glow: rgba(6,182,212,0.2);
+    --purple: #A855F7;
+    --purple-glow: rgba(168,85,247,0.2);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg-dark);
+    color: var(--text-primary);
+    line-height: 1.7;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== 滚动进度条 ===== */
+  .scroll-progress {
+    position: fixed;
+    top: 0; left: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--purple), #EC4899);
+    z-index: 1000;
+    transition: width 0.1s linear;
+  }
+
+  /* ===== 网格背景 ===== */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 48px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ===== 导航条 ===== */
+  .nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    background: rgba(10,10,10,0.8);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    transition: all 0.3s;
+  }
+  .nav-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 14px 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .nav-logo {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+  .nav-logo:hover { color: var(--text-primary); }
+  .nav-logo span { color: var(--accent); }
+
+  /* 导航按钮组 */
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .nav-btn {
+    padding: 6px 14px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+    font-family: inherit;
+  }
+  .nav-btn:hover {
+    border-color: var(--border-hover);
+    color: var(--text-primary);
+    background: rgba(255,255,255,0.04);
+  }
+  .nav-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(99,102,241,0.1);
+  }
+  .nav-btn.theme-btn {
+    width: 34px; height: 34px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 15px;
+  }
+
+  /* ===== Hero ===== */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    padding: 120px 32px 80px;
+  }
+
+  /* Hero 光晕 */
+  .hero-glow-1 {
+    position: absolute;
+    width: 600px; height: 600px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(99,102,241,0.12) 0%, transparent 70%);
+    top: -100px; left: 50%;
+    transform: translateX(-50%);
+    filter: blur(40px);
+    animation: float 8s ease-in-out infinite;
+  }
+  .hero-glow-2 {
+    position: absolute;
+    width: 400px; height: 400px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(6,182,212,0.08) 0%, transparent 70%);
+    bottom: 10%; right: 10%;
+    filter: blur(30px);
+    animation: float 6s ease-in-out infinite reverse;
+  }
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0); }
+    50% { transform: translate(0, -30px); }
+  }
+
+  .hero-content {
+    position: relative;
+    z-index: 2;
+  }
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    border-radius: 100px;
+    background: rgba(99,102,241,0.1);
+    border: 1px solid rgba(99,102,241,0.2);
+    font-size: 13px;
+    color: var(--accent);
+    margin-bottom: 32px;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .hero-badge:hover {
+    background: rgba(99,102,241,0.15);
+    border-color: rgba(99,102,241,0.35);
+    transform: translateY(-1px);
+  }
+  .hero-badge .dot-pulse {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(99,102,241,0.4); }
+    50% { opacity: 0.6; box-shadow: 0 0 0 8px rgba(99,102,241,0); }
+  }
+
+  .hero h1 {
+    font-size: clamp(36px, 6vw, 64px);
+    font-weight: 700;
+    letter-spacing: -1px;
+    line-height: 1.15;
+    margin-bottom: 24px;
+  }
+  .hero h1 .gradient-text {
+    background: linear-gradient(135deg, #6366F1 0%, #A855F7 40%, #EC4899 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero-sub {
+    font-size: 18px;
+    color: var(--text-secondary);
+    max-width: 560px;
+    margin: 0 auto 40px;
+    line-height: 1.7;
+  }
+  .hero-stats {
+    display: flex;
+    justify-content: center;
+    gap: 48px;
+    margin-top: 16px;
+  }
+  .hero-stat {
+    text-align: center;
+    cursor: pointer;
+    transition: transform 0.3s;
+  }
+  .hero-stat:hover { transform: scale(1.05); }
+  .hero-stat .num {
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: -1px;
+    background: linear-gradient(135deg, #FAFAFA, #A3A3A3);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    transition: all 0.3s;
+  }
+  .hero-stat:hover .num {
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero-stat .label {
+    font-size: 13px;
+    color: var(--text-tertiary);
+    margin-top: 4px;
+  }
+
+  /* Hero 按钮组 */
+  .hero-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 40px;
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 32px;
+    border-radius: 100px;
+    background: var(--accent);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    letter-spacing: 0.3px;
+    font-family: inherit;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .btn-primary:hover {
+    background: #5558E6;
+    box-shadow: 0 0 40px rgba(99,102,241,0.3);
+    transform: translateY(-2px);
+  }
+  .btn-primary:hover::after { opacity: 1; }
+  .btn-primary:active {
+    transform: translateY(0) scale(0.98);
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 32px;
+    border-radius: 100px;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.3s;
+    letter-spacing: 0.3px;
+    font-family: inherit;
+  }
+  .btn-secondary:hover {
+    border-color: var(--border-hover);
+    background: rgba(255,255,255,0.04);
+    transform: translateY(-2px);
+  }
+  .btn-secondary:active { transform: translateY(0) scale(0.98); }
+
+  /* ===== 滚动指示 ===== */
+  .scroll-indicator {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    z-index: 2;
+    animation: bounce 2s ease-in-out infinite;
+    transition: opacity 0.3s;
+  }
+  .scroll-indicator:hover { opacity: 0.7; }
+  @keyframes bounce {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    50% { transform: translateX(-50%) translateY(8px); }
+  }
+  .scroll-indicator span {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--text-tertiary);
+    text-transform: uppercase;
+  }
+  .scroll-line {
+    width: 1px;
+    height: 40px;
+    background: linear-gradient(to bottom, var(--text-tertiary), transparent);
+  }
+
+  /* ===== Section 通用 ===== */
+  section {
+    padding: 100px 0;
+    position: relative;
+  }
+  .section-label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 16px;
+    display: block;
+  }
+  .section-title {
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+    margin-bottom: 20px;
+  }
+  .section-desc {
+    font-size: 17px;
+    color: var(--text-secondary);
+    max-width: 600px;
+    line-height: 1.7;
+  }
+  .section-header {
+    margin-bottom: 64px;
+  }
+
+  /* ===== 痛点网格 ===== */
+  .pain-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .pain-item {
+    background: var(--bg-card);
+    padding: 40px 32px;
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .pain-item::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 0%, rgba(99,102,241,0.05), transparent 70%);
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  .pain-item:hover::before { opacity: 1; }
+  .pain-item:hover { background: var(--bg-elevated); }
+  .pain-item:active { transform: scale(0.98); }
+  .pain-icon {
+    font-size: 28px;
+    margin-bottom: 16px;
+    display: block;
+    filter: grayscale(0.3);
+    transition: all 0.3s;
+  }
+  .pain-item:hover .pain-icon { filter: grayscale(0); transform: scale(1.1); }
+  .pain-item h3 {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    letter-spacing: -0.3px;
+  }
+  .pain-item p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .pain-item .pain-time {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 3px 10px;
+    border-radius: 6px;
+    background: rgba(239,68,68,0.1);
+    color: var(--red);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pain-item .pain-counter {
+    position: absolute;
+    top: 20px; right: 24px;
+    font-size: 48px;
+    font-weight: 800;
+    opacity: 0.03;
+    color: #fff;
+    pointer-events: none;
+  }
+
+  /* ===== 方法论 - 流程（交互式） ===== */
+  .flow-container {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    position: relative;
+    margin-top: 24px;
+  }
+  .flow-step {
+    flex: 1;
+    max-width: 220px;
+    text-align: center;
+    position: relative;
+    padding: 0 12px;
+    cursor: pointer;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .flow-step:hover { transform: translateY(-4px); }
+  .flow-step.active { transform: translateY(-4px); }
+  .flow-icon-wrap {
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 20px;
+    font-size: 28px;
+    position: relative;
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .flow-icon-wrap.s1 { background: rgba(99,102,241,0.12); color: var(--accent); }
+  .flow-icon-wrap.s2 { background: rgba(168,85,247,0.12); color: var(--purple); }
+  .flow-icon-wrap.s3 { background: rgba(6,182,212,0.12); color: var(--cyan); }
+  .flow-icon-wrap.s4 { background: rgba(34,197,94,0.12); color: var(--green); }
+
+  .flow-step.active .flow-icon-wrap,
+  .flow-step:hover .flow-icon-wrap {
+    transform: scale(1.1);
+    box-shadow: 0 0 30px rgba(99,102,241,0.15);
+  }
+
+  .flow-step h4 {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    letter-spacing: -0.2px;
+    transition: color 0.3s;
+  }
+  .flow-step.active h4 { color: var(--accent); }
+  .flow-step p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+  .flow-connector {
+    display: flex;
+    align-items: center;
+    padding-top: 28px;
+    flex-shrink: 0;
+  }
+  .flow-connector svg {
+    width: 40px;
+    height: 20px;
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+  .flow-step.active + .flow-connector svg,
+  .flow-step:hover + .flow-connector svg {
+    stroke: var(--accent);
+  }
+
+  /* 流程详情面板 */
+  .flow-detail-panel {
+    margin-top: 40px;
+    padding: 32px 36px;
+    border-radius: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    display: none;
+    animation: fadeSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .flow-detail-panel.visible { display: flex; gap: 24px; align-items: flex-start; }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .flow-detail-icon {
+    width: 56px; height: 56px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    flex-shrink: 0;
+  }
+  .flow-detail-icon.c1 { background: rgba(99,102,241,0.12); }
+  .flow-detail-icon.c2 { background: rgba(168,85,247,0.12); }
+  .flow-detail-icon.c3 { background: rgba(6,182,212,0.12); }
+  .flow-detail-icon.c4 { background: rgba(34,197,94,0.12); }
+  .flow-detail-content h5 {
+    font-size: 18px; font-weight: 600; margin-bottom: 8px;
+  }
+  .flow-detail-content p {
+    font-size: 14px; color: var(--text-secondary); line-height: 1.7;
+  }
+  .flow-detail-content .tip {
+    margin-top: 12px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: rgba(99,102,241,0.06);
+    border-left: 3px solid var(--accent);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  /* 流程步骤指示器 */
+  .flow-steps-indicator {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .flow-dot-indicator {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .flow-dot-indicator.active {
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(99,102,241,0.4);
+    width: 24px;
+    border-radius: 4px;
+  }
+
+  /* 金句横幅 */
+  .banner {
+    margin: 80px 0 0;
+    padding: 48px 40px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, rgba(99,102,241,0.08) 0%, rgba(168,85,247,0.06) 100%);
+    border: 1px solid rgba(99,102,241,0.15);
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .banner:hover {
+    border-color: rgba(99,102,241,0.25);
+    box-shadow: 0 0 40px rgba(99,102,241,0.06);
+  }
+  .banner::before {
+    content: '';
+    position: absolute;
+    width: 300px; height: 300px;
+    background: radial-gradient(circle, rgba(99,102,241,0.08), transparent);
+    top: -50%; left: 50%;
+    transform: translateX(-50%);
+    filter: blur(40px);
+  }
+  .banner-quote {
+    font-size: 26px;
+    font-weight: 300;
+    line-height: 1.5;
+    position: relative;
+    z-index: 1;
+    letter-spacing: -0.3px;
+  }
+  .banner-quote em {
+    font-style: normal;
+    background: linear-gradient(135deg, #6366F1, #A855F7);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-weight: 600;
+  }
+  .banner-author {
+    font-size: 14px;
+    color: var(--text-tertiary);
+    margin-top: 16px;
+    position: relative;
+    z-index: 1;
+  }
+  /* 复制按钮 */
+  .banner-copy-btn {
+    position: absolute;
+    top: 20px; right: 24px;
+    z-index: 2;
+    padding: 6px 14px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    color: var(--text-tertiary);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .banner-copy-btn:hover {
+    border-color: var(--border-hover);
+    color: var(--text-secondary);
+  }
+  .banner-copy-btn.copied {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(34,197,94,0.1);
+  }
+
+  /* ===== 案例 Tab 切换 ===== */
+  .case-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 32px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 4px;
+    flex-wrap: wrap;
+  }
+  .case-tab {
+    flex: 1;
+    min-width: 100px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    font-family: inherit;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .case-tab:hover {
+    color: var(--text-primary);
+    background: rgba(255,255,255,0.03);
+  }
+  .case-tab.active {
+    background: var(--accent);
+    color: white;
+    font-weight: 600;
+    box-shadow: 0 4px 16px rgba(99,102,241,0.25);
+  }
+  .case-tab .tab-num {
+    display: block;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    margin-bottom: 2px;
+  }
+  .case-tab.active .tab-num { color: white; }
+
+  /* 案例内容面板 */
+  .case-panel {
+    display: none;
+    animation: fadeSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .case-panel.active { display: block; }
+
+  .case-card-full {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 40px;
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 48px;
+  }
+  .case-card-left {
+    display: flex;
+    flex-direction: column;
+  }
+  .case-card-number {
+    font-size: 72px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -3px;
+    margin-bottom: 12px;
+  }
+  .case-panel:nth-child(1) .case-card-number { color: var(--accent); }
+  .case-panel:nth-child(2) .case-card-number { color: var(--purple); }
+  .case-panel:nth-child(3) .case-card-number { color: var(--cyan); }
+  .case-panel:nth-child(4) .case-card-number { color: var(--amber); }
+  .case-panel:nth-child(5) .case-card-number { color: var(--green); }
+
+  .case-card-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    margin-bottom: 8px;
+    line-height: 1.3;
+  }
+  .case-card-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 14px;
+    border-radius: 100px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    width: fit-content;
+  }
+  .case-panel:nth-child(1) .case-card-tag { background: rgba(99,102,241,0.1); color: var(--accent); }
+  .case-panel:nth-child(2) .case-card-tag { background: rgba(168,85,247,0.1); color: var(--purple); }
+  .case-panel:nth-child(3) .case-card-tag { background: rgba(6,182,212,0.1); color: var(--cyan); }
+  .case-panel:nth-child(4) .case-card-tag { background: rgba(245,158,11,0.1); color: var(--amber); }
+  .case-panel:nth-child(5) .case-card-tag { background: rgba(34,197,94,0.1); color: var(--green); }
+
+  .case-card-right {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .case-compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .case-box {
+    padding: 20px 24px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .case-box.before {
+    background: rgba(239,68,68,0.06);
+    border: 1px solid rgba(239,68,68,0.12);
+  }
+  .case-box.after {
+    background: rgba(34,197,94,0.06);
+    border: 1px solid rgba(34,197,94,0.12);
+  }
+  .case-box .label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: block;
+  }
+  .case-box.before .label { color: var(--red); }
+  .case-box.after .label { color: var(--green); }
+  .case-box p { color: var(--text-secondary); }
+
+  .case-highlight {
+    padding: 16px 20px;
+    border-radius: 10px;
+    background: rgba(99,102,241,0.04);
+    border: 1px solid rgba(99,102,241,0.08);
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .case-highlight .hl-icon {
+    flex-shrink: 0;
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    background: rgba(99,102,241,0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+  .case-highlight strong { color: var(--text-primary); }
+
+  .case-time-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-top: 4px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: rgba(34,197,94,0.08);
+    color: var(--green);
+  }
+  .case-time-badge .arrow { font-size: 10px; opacity: 0.6; }
+
+  /* 案例导航按钮 */
+  .case-nav-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 24px;
+  }
+  .case-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 20px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .case-nav-btn:hover {
+    border-color: var(--border-hover);
+    color: var(--text-primary);
+  }
+  .case-nav-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+  .case-nav-dots {
+    display: flex;
+    gap: 6px;
+  }
+  .case-nav-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    cursor: pointer;
+    transition: all 0.3s;
+    border: none;
+  }
+  .case-nav-dot.active {
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(99,102,241,0.4);
+  }
+
+  /* ===== 对比表格 ===== */
+  .table-wrap {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--bg-card);
+  }
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .data-table thead th {
+    padding: 18px 20px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+    background: rgba(255,255,255,0.02);
+    border-bottom: 1px solid var(--border);
+  }
+  .data-table tbody td {
+    padding: 18px 20px;
+    font-size: 14px;
+    color: var(--text-secondary);
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    vertical-align: middle;
+    transition: background 0.2s;
+  }
+  .data-table tbody tr:last-child td { border-bottom: none; }
+  .data-table tbody tr:hover td { background: rgba(255,255,255,0.015); cursor: default; }
+  .data-table tbody tr.clickable-row { cursor: pointer; }
+  .data-table tbody tr.clickable-row:hover td { background: rgba(99,102,241,0.04); }
+  .data-table .old-time { color: var(--red); font-weight: 600; }
+  .data-table .new-time { color: var(--green); font-weight: 600; }
+  .data-table .total-row td {
+    background: rgba(99,102,241,0.04);
+    font-weight: 700;
+    color: var(--text-primary);
+    border-top: 1px solid rgba(99,102,241,0.15);
+  }
+  .data-table .stage-col {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .data-table .boost-col {
+    font-weight: 700;
+  }
+
+  /* 表格行高亮脉冲 */
+  @keyframes rowFlash {
+    0% { background: rgba(99,102,241,0.08); }
+    100% { background: rgba(99,102,241,0); }
+  }
+  .data-table tbody tr.flash td {
+    animation: rowFlash 0.8s ease-out;
+  }
+
+  /* ===== 心得卡片 ===== */
+  .insight-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .insight-card {
+    background: var(--bg-card);
+    padding: 36px 32px;
+    transition: background 0.3s;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+  .insight-card:hover { background: var(--bg-elevated); }
+  .insight-card:active { transform: scale(0.99); }
+  .insight-num {
+    font-size: 48px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, rgba(99,102,241,0.3), rgba(99,102,241,0.05));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    transition: all 0.3s;
+  }
+  .insight-card:hover .insight-num {
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .insight-card h4 {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    letter-spacing: -0.2px;
+  }
+  .insight-card p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  /* 展开更多 */
+  .insight-more {
+    display: none;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text-tertiary);
+    line-height: 1.6;
+    animation: fadeSlideIn 0.3s ease;
+  }
+  .insight-card.expanded .insight-more { display: block; }
+
+  /* ===== 建议 ===== */
+  .advice-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+  .advice-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px 28px;
+    transition: all 0.3s;
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    cursor: pointer;
+  }
+  .advice-card:hover {
+    border-color: var(--border-hover);
+    background: var(--bg-elevated);
+    transform: translateY(-2px);
+  }
+  .advice-card:active { transform: translateY(0) scale(0.99); }
+  .advice-icon {
+    width: 48px; height: 48px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+    transition: transform 0.3s;
+  }
+  .advice-card:hover .advice-icon { transform: scale(1.1); }
+  .advice-card:nth-child(1) .advice-icon { background: rgba(99,102,241,0.1); }
+  .advice-card:nth-child(2) .advice-icon { background: rgba(168,85,247,0.1); }
+  .advice-card:nth-child(3) .advice-icon { background: rgba(6,182,212,0.1); }
+  .advice-card:nth-child(4) .advice-icon { background: rgba(34,197,94,0.1); }
+  .advice-content h4 {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    letter-spacing: -0.2px;
+  }
+  .advice-content p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  /* 建议卡片勾选状态 */
+  .advice-check {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    flex-shrink: 0;
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s;
+    font-size: 10px;
+    opacity: 0;
+  }
+  .advice-card.checked .advice-check {
+    opacity: 1;
+    border-color: var(--green);
+    background: var(--green);
+    color: white;
+  }
+
+  /* ===== 结尾 ===== */
+  .closing {
+    text-align: center;
+    padding: 120px 32px;
+  }
+  .closing-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 20px;
+    border-radius: 100px;
+    border: 1px solid rgba(255,255,255,0.08);
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 32px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  .closing-badge:hover {
+    border-color: rgba(255,255,255,0.15);
+    color: var(--text-primary);
+  }
+  .closing h2 {
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    margin-bottom: 24px;
+    line-height: 1.3;
+  }
+  .closing h2 .gradient-text {
+    background: linear-gradient(135deg, #6366F1, #A855F7, #EC4899);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .closing-sub {
+    font-size: 17px;
+    color: var(--text-secondary);
+    max-width: 500px;
+    margin: 0 auto 48px;
+    line-height: 1.7;
+  }
+
+  /* 交互式结尾按钮组 */
+  .closing-actions {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .closing-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 32px;
+    border-radius: 100px;
+    background: var(--accent);
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all 0.3s;
+    letter-spacing: 0.3px;
+    font-family: inherit;
+  }
+  .closing-cta:hover {
+    background: #5558E6;
+    box-shadow: 0 0 40px rgba(99,102,241,0.3);
+    transform: translateY(-2px);
+  }
+  .closing-cta:active { transform: translateY(0) scale(0.98); }
+  .closing-cta.secondary {
+    background: transparent;
+    border: 1px solid var(--border);
+  }
+  .closing-cta.secondary:hover {
+    background: rgba(255,255,255,0.04);
+    border-color: var(--border-hover);
+    box-shadow: none;
+  }
+
+  /* Toast 提示 */
+  .toast {
+    position: fixed;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    padding: 12px 28px;
+    border-radius: 100px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 500;
+    z-index: 999;
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+    font-family: inherit;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  .toast.success {
+    border-color: rgba(34,197,94,0.3);
+    color: var(--green);
+  }
+
+  /* ===== Footer ===== */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 32px 0;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-tertiary);
+  }
+
+  /* ===== 分隔线 ===== */
+  .divider {
+    width: 100%;
+    height: 1px;
+    background: var(--border);
+    margin: 0;
+  }
+
+  /* ===== 响应式 ===== */
+  @media (max-width: 900px) {
+    .case-card-full { grid-template-columns: 1fr; gap: 24px; }
+    .case-compare { grid-template-columns: 1fr; }
+    .pain-grid { grid-template-columns: 1fr; }
+    .insight-grid { grid-template-columns: 1fr; }
+    .advice-grid { grid-template-columns: 1fr; }
+    .flow-container { flex-direction: column; align-items: center; gap: 24px; }
+    .flow-connector { transform: rotate(90deg); padding: 0; }
+    .hero-stats { gap: 24px; }
+    .case-tabs { flex-direction: column; }
+    .case-card-full { padding: 28px; }
+  }
+
+  @media print {
+    body { background: white; color: #111; }
+    .nav, .scroll-progress, .toast { display: none; }
+    section { padding: 40px 0; }
+    .hero { min-height: auto; padding: 60px 32px; }
+    .flow-detail-panel { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== 滚动进度条 ===== -->
+<div class="scroll-progress" id="scrollProgress"></div>
+
+<!-- ===== Toast ===== -->
+<div class="toast" id="toast"></div>
+
+<!-- ===== 导航 ===== -->
+<nav class="nav" id="navbar">
+  <div class="nav-inner">
+    <div class="nav-logo" onclick="scrollToTop()">AI · <span>业务赋能</span> 分享</div>
+    <div class="nav-actions">
+      <button class="nav-btn" onclick="scrollToSection('pain')">痛点</button>
+      <button class="nav-btn" onclick="scrollToSection('method')">方法论</button>
+      <button class="nav-btn" onclick="scrollToSection('cases')">案例</button>
+      <button class="nav-btn" onclick="scrollToSection('result')">效果</button>
+      <button class="nav-btn" onclick="scrollToSection('insight')">心得</button>
+      <button class="nav-btn" onclick="scrollToSection('closing')">结尾</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ===== Hero ===== -->
+<section class="hero">
+  <div class="hero-glow-1"></div>
+  <div class="hero-glow-2"></div>
+  <div class="hero-content">
+    <div class="hero-badge" onclick="showToast('🎯 直播中：非技术岗位 · 业务实践', 'success')">
+      <span class="dot-pulse"></span>
+      非技术岗位 · 业务实践
+    </div>
+    <h1>
+      非技术人员，<br>如何借助 <span class="gradient-text">AI</span><br>解决业务痛点
+    </h1>
+    <p class="hero-sub">
+      不写一行生产代码，用 AI 对话的方式，把每月 5-7 小时的重复劳动压缩到 2 分钟。
+      这是一个普通业务岗位的真实实践。
+    </p>
+    <div class="hero-stats">
+      <div class="hero-stat" onclick="scrollToSection('result')">
+        <div class="num">5-7h → 2min</div>
+        <div class="label">月度耗时变化</div>
+      </div>
+      <div class="hero-stat" onclick="scrollToSection('cases')">
+        <div class="num">5</div>
+        <div class="label">自动化工具</div>
+      </div>
+      <div class="hero-stat">
+        <div class="num">100%</div>
+        <div class="label">准确率</div>
+      </div>
+    </div>
+    <div class="hero-buttons">
+      <button class="btn-primary" onclick="scrollToSection('cases')">
+        📖 看案例 <span style="opacity:0.6">→</span>
+      </button>
+      <button class="btn-secondary" onclick="scrollToSection('method')">
+        🧠 先看方法论
+      </button>
+    </div>
+  </div>
+  <div class="scroll-indicator" onclick="scrollToSection('pain')">
+    <span>Scroll</span>
+    <div class="scroll-line"></div>
+  </div>
+</section>
+
+<!-- ===== 痛点 ===== -->
+<section id="pain">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">01 · 开场共鸣</span>
+      <h2 class="section-title">这些场景，<br>你一定不陌生</h2>
+      <p class="section-desc">每个月总有那么几天，打开 Excel 就头疼</p>
+    </div>
+    <div class="pain-grid">
+      <div class="pain-item" onclick="showToast('💔 80% 的业务人员都有同感')">
+        <span class="pain-icon">📊</span>
+        <h3>手工取数地狱</h3>
+        <p>从多张表里手工提取数据、VLOOKUP、透视、汇总，一搞就是半天</p>
+        <span class="pain-time">耗时 2-3 小时</span>
+        <div class="pain-counter">01</div>
+      </div>
+      <div class="pain-item" onclick="showToast('🔄 典型的"Ctrl+C / Ctrl+V"工程师')">
+        <span class="pain-icon">🔄</span>
+        <h3>重复性搬运</h3>
+        <p>每月做一模一样的数据搬运：复制、粘贴、重命名、放对目录</p>
+        <span class="pain-time">耗时 30-60 分钟</span>
+        <div class="pain-counter">02</div>
+      </div>
+      <div class="pain-item" onclick="showToast('🔍 领导一句话，分析跑断腿')">
+        <span class="pain-icon">🔍</span>
+        <h3>数据黑洞</h3>
+        <p>几千行数据，领导问"各区域成本结构有什么变化"，瞬间懵了</p>
+        <span class="pain-time">耗时 1 小时+</span>
+        <div class="pain-counter">03</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 方法论 ===== -->
+<section id="method">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">02 · 核心方法论</span>
+      <h2 class="section-title">四步法：<br>从手工到自动化的路径</h2>
+      <p class="section-desc">不需要学 Python，不需要懂代码。你只需要会描述你的业务</p>
+    </div>
+
+    <div class="flow-container" id="flowContainer">
+      <div class="flow-step active" data-step="1" onclick="activateFlowStep(1)">
+        <div class="flow-icon-wrap s1">🎯</div>
+        <h4>定义痛点</h4>
+        <p>找到重复性工作中最耗时、最易出错的环节</p>
+      </div>
+      <div class="flow-connector">
+        <svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="34" y2="10"/><polyline points="28,4 36,10 28,16" fill="none"/></svg>
+      </div>
+      <div class="flow-step" data-step="2" onclick="activateFlowStep(2)">
+        <div class="flow-icon-wrap s2">📋</div>
+        <h4>梳理规则</h4>
+        <p>把手工操作写成"如果…则…"的清晰步骤</p>
+      </div>
+      <div class="flow-connector">
+        <svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="34" y2="10"/><polyline points="28,4 36,10 28,16" fill="none"/></svg>
+      </div>
+      <div class="flow-step" data-step="3" onclick="activateFlowStep(3)">
+        <div class="flow-icon-wrap s3">💬</div>
+        <h4>对话 AI</h4>
+        <p>把规则描述给 AI，让它生成自动化脚本</p>
+      </div>
+      <div class="flow-connector">
+        <svg viewBox="0 0 40 20"><line x1="0" y1="10" x2="34" y2="10"/><polyline points="28,4 36,10 28,16" fill="none"/></svg>
+      </div>
+      <div class="flow-step" data-step="4" onclick="activateFlowStep(4)">
+        <div class="flow-icon-wrap s4">🔄</div>
+        <h4>迭代优化</h4>
+        <p>跑一遍看结果，不对就告诉 AI 修正，2-3 轮打磨</p>
+      </div>
+    </div>
+
+    <div class="flow-steps-indicator">
+      <div class="flow-dot-indicator active" data-dot="1" onclick="activateFlowStep(1)"></div>
+      <div class="flow-dot-indicator" data-dot="2" onclick="activateFlowStep(2)"></div>
+      <div class="flow-dot-indicator" data-dot="3" onclick="activateFlowStep(3)"></div>
+      <div class="flow-dot-indicator" data-dot="4" onclick="activateFlowStep(4)"></div>
+    </div>
+
+    <div class="flow-detail-panel visible" id="flowDetail">
+      <div class="flow-detail-icon c1" id="flowDetailIcon">🎯</div>
+      <div class="flow-detail-content">
+        <h5 id="flowDetailTitle">第 1 步：定义痛点</h5>
+        <p id="flowDetailDesc">找到你工作中重复性最高、最耗时、最容易出错的环节。一个好的起点是：<br>• 每月必做的固定报表<br>• 需要在多个文件之间搬运数据的操作<br>• 需要反复核对的手工计算</p>
+        <div class="tip" id="flowDetailTip">💡 <strong>小技巧：</strong>记录一周的工作日志，标出"重复≥3次"且"耗时≥30分钟"的任务，这就是最值得自动化的事。</div>
+      </div>
+    </div>
+
+    <div class="banner" id="quoteBanner">
+      <button class="banner-copy-btn" onclick="copyQuote(event)" title="复制金句">📋 复制</button>
+      <p class="banner-quote" id="quoteText">"你不需要会写代码。<br>你只需要会 <em>描述你的业务逻辑</em>。"</p>
+      <p class="banner-author">—— 我最大的感悟</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 案例（Tab 版） ===== -->
+<section id="cases">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">03 · 实战案例</span>
+      <h2 class="section-title">五个工具，<br>一条流水线</h2>
+      <p class="section-desc">从文件准备到可视化看板，覆盖完整的月度数据处理链路</p>
+    </div>
+
+    <!-- Tab 导航 -->
+    <div class="case-tabs" id="caseTabs">
+      <button class="case-tab active" data-case="1" onclick="switchCase(1)">
+        <span class="tab-num">01</span>经营分析成表
+      </button>
+      <button class="case-tab" data-case="2" onclick="switchCase(2)">
+        <span class="tab-num">02</span>利润成表填充
+      </button>
+      <button class="case-tab" data-case="3" onclick="switchCase(3)">
+        <span class="tab-num">03</span>源文件分发
+      </button>
+      <button class="case-tab" data-case="4" onclick="switchCase(4)">
+        <span class="tab-num">04</span>跨年欠费分析
+      </button>
+      <button class="case-tab" data-case="5" onclick="switchCase(5)">
+        <span class="tab-num">05</span>BI 看板生成
+      </button>
+    </div>
+
+    <!-- Case 1 -->
+    <div class="case-panel active" data-case="1">
+      <div class="case-card-full">
+        <div class="case-card-left">
+          <div class="case-card-number">01</div>
+          <div class="case-card-title">月度经营<br>分析成表</div>
+          <span class="case-card-tag">数据分析</span>
+        </div>
+        <div class="case-card-right">
+          <div class="case-compare">
+            <div class="case-box before">
+              <span class="label">Before</span>
+              <p>手工从数千行经营数据中按"区域+业态"双重维度汇总，涉及当年/去年两套数据，2-3 小时</p>
+            </div>
+            <div class="case-box after">
+              <span class="label">After</span>
+              <p>模板黄色格写规则 → AI 脚本自动解析规则、匹配数据源、汇总填充</p>
+              <span class="case-time-badge">2-3h <span class="arrow">→</span> 30s</span>
+            </div>
+          </div>
+          <div class="case-highlight">
+            <div class="hl-icon">💡</div>
+            <div><strong>关键思路：规则写在模板里。</strong>黄色单元格里的规则文本，业务人员看得懂也改得动。代码只负责"解析规则→执行规则"。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 2 -->
+    <div class="case-panel" data-case="2">
+      <div class="case-card-full">
+        <div class="case-card-left">
+          <div class="case-card-number">02</div>
+          <div class="case-card-title">利润成表<br>自动填充</div>
+          <span class="case-card-tag">数据转换</span>
+        </div>
+        <div class="case-card-right">
+          <div class="case-compare">
+            <div class="case-box before">
+              <span class="label">Before</span>
+              <p>从 3-4 个 Excel 文件的不同 Sheet 中手工取数填入利润成表，反复切换窗口查找</p>
+            </div>
+            <div class="case-box after">
+              <span class="label">After</span>
+              <p>单元格写"数据源：某某表 → 取 XX 单元格"规则，AI 自动模糊匹配 Sheet 名和位置</p>
+              <span class="case-time-badge">1-2h <span class="arrow">→</span> 20s</span>
+            </div>
+          </div>
+          <div class="case-highlight">
+            <div class="hl-icon">💡</div>
+            <div><strong>关键思路：模糊匹配容错。</strong>源文件 Sheet 名可能有细微差异，脚本自动做模糊匹配。还有"没数则标记 0"的兜底机制。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 3 -->
+    <div class="case-panel" data-case="3">
+      <div class="case-card-full">
+        <div class="case-card-left">
+          <div class="case-card-number">03</div>
+          <div class="case-card-title">源文件<br>自动分发</div>
+          <span class="case-card-tag">流程自动化</span>
+        </div>
+        <div class="case-card-right">
+          <div class="case-compare">
+            <div class="case-box before">
+              <span class="label">Before</span>
+              <p>每月收到 6 个固定格式文件，手工复制到 4 个不同目录，有的要重命名，常搞错</p>
+            </div>
+            <div class="case-box after">
+              <span class="label">After</span>
+              <p>定义"源文件名→目标目录+目标文件名"映射表，一键执行批量拷贝和重命名</p>
+              <span class="case-time-badge">10min <span class="arrow">→</span> 1s</span>
+            </div>
+          </div>
+          <div class="case-highlight">
+            <div class="hl-icon">💡</div>
+            <div><strong>关键思路：把 SOP 变成脚本。</strong>文件分发本就有标准操作流程，把它翻译成代码映射表就行。目录不存在自动创建，文件缺失明确提示。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 4 -->
+    <div class="case-panel" data-case="4">
+      <div class="case-card-full">
+        <div class="case-card-left">
+          <div class="case-card-number">04</div>
+          <div class="case-card-title">跨年度<br>欠费分析</div>
+          <span class="case-card-tag">对比分析</span>
+        </div>
+        <div class="case-card-right">
+          <div class="case-compare">
+            <div class="case-box before">
+              <span class="label">Before</span>
+              <p>各区域各业务线的"未到账期金额"做跨年对比，涉及 3 个数据源、9 列、多种计算逻辑</p>
+            </div>
+            <div class="case-box after">
+              <span class="label">After</span>
+              <p>黄色标记法，AI 自动加载 3 个数据源，按规则筛选汇总，自动计算差额、调整值、合计行</p>
+              <span class="case-time-badge">1h+ <span class="arrow">→</span> 30s</span>
+            </div>
+          </div>
+          <div class="case-highlight">
+            <div class="hl-icon">💡</div>
+            <div><strong>关键思路：多数据源联动。</strong>一个脚本处理 3 个数据源，业务逻辑（差额、调整值）留在 Excel 公式里，脚本只负责填源数据。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Case 5 -->
+    <div class="case-panel" data-case="5">
+      <div class="case-card-full">
+        <div class="case-card-left">
+          <div class="case-card-number">05</div>
+          <div class="case-card-title">BI 看板<br>自动生成</div>
+          <span class="case-card-tag">数据可视化</span>
+        </div>
+        <div class="case-card-right">
+          <div class="case-compare">
+            <div class="case-box before">
+              <span class="label">Before</span>
+              <p>分析结果出来后手工做汇报图表，每种业态做一个看板，Excel 图表调格式费时费力</p>
+            </div>
+            <div class="case-box after">
+              <span class="label">After</span>
+              <p>AI 读取分析结果 → 自动计算占比/同比/排名 → 生成带交互图表的 HTML 网页看板</p>
+              <span class="case-time-badge">30min/个 <span class="arrow">→</span> 5s/个</span>
+            </div>
+          </div>
+          <div class="case-highlight">
+            <div class="hl-icon">💡</div>
+            <div><strong>关键思路：模板化复用。</strong>HTML 模板 + 数据占位符，同一套模板生成多种看板。从数据到展示一站式，图表比 Excel 更专业。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 案例导航 -->
+    <div class="case-nav-row">
+      <button class="case-nav-btn" id="casePrevBtn" onclick="navigateCase(-1)" disabled>
+        ← 上一个
+      </button>
+      <div class="case-nav-dots" id="caseNavDots">
+        <button class="case-nav-dot active" data-dot="1" onclick="switchCase(1)"></button>
+        <button class="case-nav-dot" data-dot="2" onclick="switchCase(2)"></button>
+        <button class="case-nav-dot" data-dot="3" onclick="switchCase(3)"></button>
+        <button class="case-nav-dot" data-dot="4" onclick="switchCase(4)"></button>
+        <button class="case-nav-dot" data-dot="5" onclick="switchCase(5)"></button>
+      </div>
+      <button class="case-nav-btn" id="caseNextBtn" onclick="navigateCase(1)">
+        下一个 →
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 效果总览 ===== -->
+<section id="result">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">04 · 效果总览</span>
+      <h2 class="section-title">从 5-7 小时<br>到 2 分钟</h2>
+      <p class="section-desc">5 个工具构成完整的月度数据处理流水线 — <span style="color:var(--text-tertiary);font-size:13px;">点击任意行可跳转到对应案例</span></p>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table" id="resultTable">
+        <thead>
+          <tr>
+            <th>环节</th>
+            <th>原来方式</th>
+            <th style="text-align:right">耗时</th>
+            <th style="text-align:right">现在</th>
+            <th style="text-align:right">提升</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="clickable-row" data-case="3" onclick="switchCase(3); scrollToSection('cases'); flashRow(this);">
+            <td class="stage-col">文件准备</td>
+            <td>手工复制 6 个文件到 4 个目录</td>
+            <td class="old-time" style="text-align:right">10min</td>
+            <td class="new-time" style="text-align:right">1s</td>
+            <td class="boost-col" style="text-align:right;color:var(--green);">600×</td>
+          </tr>
+          <tr class="clickable-row" data-case="1" onclick="switchCase(1); scrollToSection('cases'); flashRow(this);">
+            <td class="stage-col">数据转换</td>
+            <td>手工拆分纯净表、匹配列</td>
+            <td class="old-time" style="text-align:right">20min</td>
+            <td class="new-time" style="text-align:right">10s</td>
+            <td class="boost-col" style="text-align:right;color:var(--green);">120×</td>
+          </tr>
+          <tr class="clickable-row" data-case="1" onclick="switchCase(1); scrollToSection('cases'); flashRow(this);">
+            <td class="stage-col">经营分析成表</td>
+            <td>手工 VLOOKUP + 多表汇总</td>
+            <td class="old-time" style="text-align:right">2-3h</td>
+            <td class="new-time" style="text-align:right">30s</td>
+            <td class="boost-col" style="text-align:right;color:var(--green);">300×</td>
+          </tr>
+          <tr class="clickable-row" data-case="2" onclick="switchCase(2); scrollToSection('cases'); flashRow(this);">
+            <td class="stage-col">利润成表</td>
+            <td>手工从多表取数填入</td>
+            <td class="old-time" style="text-align:right">1-2h</td>
+            <td class="new-time" style="text-align:right">20s</td>
+            <td class="boost-col" style="text-align:right;color:var(--green);">270×</td>
+          </tr>
+          <tr class="clickable-row" data-case="4" onclick="switchCase(4); scrollToSection('cases'); flashRow(this);">
+            <td class="stage-col">欠费对比分析</td>
+            <td>手工跨年对比计算</td>
+            <td class="old-time" style="text-align:right">1h</td>
+            <td class="new-time" style="text-align:right">30s</td>
+            <td class="boost-col" style="text-align:right;color:var(--green);">120×</td>
+          </tr>
+          <tr class="clickable-row" data-case="5" onclick="switchCase(5); scrollToSection('cases'); flashRow(this);">
+            <td class="stage-col">BI 看板</td>
+            <td>Excel 画图表 + 调格式</td>
+            <td class="old-time" style="text-align:right">30min/个</td>
+            <td class="new-time" style="text-align:right">5s/个</td>
+            <td class="boost-col" style="text-align:right;color:var(--green);">360×</td>
+          </tr>
+          <tr class="total-row">
+            <td class="stage-col">合计</td>
+            <td></td>
+            <td class="old-time" style="text-align:right">~5-7 小时</td>
+            <td class="new-time" style="text-align:right">~2 分钟</td>
+            <td style="text-align:right;color:var(--accent);">~180×</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 心得 ===== -->
+<section id="insight">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">05 · 关键心得</span>
+      <h2 class="section-title">四个最重要的<br>经验教训</h2>
+      <p class="section-desc" style="color:var(--text-tertiary);font-size:13px;">点击卡片展开更多细节</p>
+    </div>
+    <div class="insight-grid">
+      <div class="insight-card" onclick="toggleInsight(this)">
+        <div class="insight-num">01</div>
+        <h4>规则写在模板里，不是代码里</h4>
+        <p>这是最核心的设计原则。黄色单元格里的规则文本，业务人员看得懂、改得动。AI 脚本只负责"解析→执行"，业务逻辑完全留在 Excel 里。</p>
+        <div class="insight-more">
+          🔧 <strong>实践要点：</strong>在 Excel 模板里用特定颜色标记"规则格"，脚本读取时识别颜色即可定位。规则语法保持一致（如"数据源：XXX → 取 XX 格"），新工具只需复制模板格式。
+        </div>
+      </div>
+      <div class="insight-card" onclick="toggleInsight(this)">
+        <div class="insight-num">02</div>
+        <h4>先跑通一个，再复制模式</h4>
+        <p>第一个工具花了最多时间（2-3 轮迭代），但跑通后后续工具都是"复制模板→改规则→微调"。方法论可迁移，投入产出比极高。</p>
+        <div class="insight-more">
+          📈 <strong>投入产出：</strong>第一个工具约 3-4 小时（含学习 AI 对话技巧），第 2-5 个工具每个约 30-60 分钟。总投入约 6-8 小时，每月节省 5-7 小时，首月回本。
+        </div>
+      </div>
+      <div class="insight-card" onclick="toggleInsight(this)">
+        <div class="insight-num">03</div>
+        <h4>AI 是翻译官，你才是架构师</h4>
+        <p>AI 不会主动知道你的业务痛点。你的价值在于：定义清楚问题→拆解成步骤→描述给 AI。一旦翻译对了，AI 就能把你的业务知识变成可执行工具。</p>
+        <div class="insight-more">
+          🧠 <strong>核心能力：</strong>不是技术能力，而是"把模糊业务需求拆解成清晰步骤"的能力。这恰恰是业务人员的强项——你比任何程序员都更懂你的业务逻辑。
+        </div>
+      </div>
+      <div class="insight-card" onclick="toggleInsight(this)">
+        <div class="insight-num">04</div>
+        <h4>不追求一步到位，迭代就是生产力</h4>
+        <p>第一个版本不需要完美。先让 AI 写一个"能用"的版本，跑一遍看结果，不对就告诉 AI 修正。2-3 轮就能打磨出生产级工具。</p>
+        <div class="insight-more">
+          🔄 <strong>迭代节奏：</strong>第 1 轮：AI 写基础脚本（10 分钟）→ 测试发现 3-5 个问题 → 第 2 轮：告诉 AI 修正（5 分钟）→ 再测只剩 1-2 个小问题 → 第 3 轮：微调（2 分钟）→ 完成！
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 建议 ===== -->
+<section>
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">06 · 行动建议</span>
+      <h2 class="section-title">如果你想开始，<br>从这里入手</h2>
+      <p class="section-desc" style="color:var(--text-tertiary);font-size:13px;">点击卡片标记"已掌握"</p>
+    </div>
+    <div class="advice-grid">
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">🎯</div>
+        <div class="advice-content">
+          <h4>从一个最小的痛点开始</h4>
+          <p>不要一上来就想做大系统。找一个月度重复做、耗时超 30 分钟的活，先跑通再说。</p>
+        </div>
+        <div class="advice-check">✓</div>
+      </div>
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">📝</div>
+        <div class="advice-content">
+          <h4>SOP 就是最好的需求文档</h4>
+          <p>把手工操作步骤一步步写清楚：打开哪个文件、看哪列、筛什么条件、汇总到哪里——这就是 AI 能理解的"需求"。</p>
+        </div>
+        <div class="advice-check">✓</div>
+      </div>
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">📊</div>
+        <div class="advice-content">
+          <h4>善用 Excel 作为"界面"</h4>
+          <p>同事不需要学任何新工具。输入还是 Excel，输出还是 Excel。脚本在后台运行，对用户完全透明。</p>
+        </div>
+        <div class="advice-check">✓</div>
+      </div>
+      <div class="advice-card" onclick="toggleAdviceCheck(this)">
+        <div class="advice-icon">✅</div>
+        <div class="advice-content">
+          <h4>验证结果，建立信任</h4>
+          <p>刚开始先手工验算几个关键数据。当结果 100% 准确后，就敢放手了。我现在每月只需 2 分钟检查关键行。</p>
+        </div>
+        <div class="advice-check">✓</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 结尾 ===== -->
+<div class="closing" id="closing">
+  <div class="container">
+    <div class="closing-badge" onclick="scrollToTop()">✨ 分享结束 — 回到顶部</div>
+    <h2>
+      AI 不会取代你的工作。<br>但会用 <span class="gradient-text">AI</span> 的人，<br>可能会。
+    </h2>
+    <p class="closing-sub">
+      今天分享的不是展示我会写代码，而是想传递一个信念：<br>
+      非技术人员，同样可以借助 AI，把重复劳动变成自动化。
+    </p>
+    <div class="closing-actions">
+      <button class="closing-cta" onclick="showToast('🤝 感谢你的关注！欢迎线下交流讨论', 'success')">
+        🤝 欢迎交流
+      </button>
+      <button class="closing-cta secondary" onclick="scrollToSection('method')">
+        🔄 再看一遍方法论
+      </button>
+    </div>
+  </div>
+</div>
+
+<footer>
+  本分享内容已做脱敏处理，不包含任何公司、系统、人员的具体名称及敏感数据。
+</footer>
+
+<!-- ===== Scripts ===== -->
+<script>
+  // ===== 滚动进度条 =====
+  window.addEventListener('scroll', () => {
+    const scrollTop = window.scrollY;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+    document.getElementById('scrollProgress').style.width = progress + '%';
+  });
+
+  // ===== 滚动到指定区域 =====
+  function scrollToSection(id) {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function scrollToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ===== Toast =====
+  let toastTimer;
+  function showToast(msg, type) {
+    const toast = document.getElementById('toast');
+    clearTimeout(toastTimer);
+    toast.textContent = msg;
+    toast.className = 'toast ' + (type || '');
+    requestAnimationFrame(() => {
+      toast.classList.add('show');
+    });
+    toastTimer = setTimeout(() => {
+      toast.classList.remove('show');
+    }, 2000);
+  }
+
+  // ===== 金句复制 =====
+  function copyQuote(e) {
+    e.stopPropagation();
+    const quote = document.getElementById('quoteText').innerText;
+    navigator.clipboard.writeText(quote).then(() => {
+      const btn = e.target.closest('.banner-copy-btn');
+      btn.textContent = '✅ 已复制';
+      btn.classList.add('copied');
+      showToast('📋 金句已复制到剪贴板', 'success');
+      setTimeout(() => {
+        btn.textContent = '📋 复制';
+        btn.classList.remove('copied');
+      }, 2000);
+    }).catch(() => {
+      showToast('复制失败，请手动选择文字');
+    });
+  }
+
+  // ===== 交互式流程步骤 =====
+  const flowDetails = [
+    {
+      icon: '🎯', color: 'c1',
+      title: '第 1 步：定义痛点',
+      desc: '找到你工作中重复性最高、最耗时、最容易出错的环节。一个好的起点是：<br>• 每月必做的固定报表<br>• 需要在多个文件之间搬运数据的操作<br>• 需要反复核对的手工计算',
+      tip: '💡 <strong>小技巧：</strong>记录一周的工作日志，标出"重复≥3次"且"耗时≥30分钟"的任务，这就是最值得自动化的事。'
+    },
+    {
+      icon: '📋', color: 'c2',
+      title: '第 2 步：梳理规则',
+      desc: '把手工操作写成人能看懂、AI 也能看懂的步骤。核心句式："如果…则…"。<br>• 打开哪个文件、哪个 Sheet<br>• 看哪一列、筛选什么条件<br>• 数据汇总到哪里、用什么公式',
+      tip: '💡 <strong>小技巧：</strong>把你的 SOP 截图发给 AI，让它帮你"翻译"成规则文本。AI 比你自己总结得更精准。'
+    },
+    {
+      icon: '💬', color: 'c3',
+      title: '第 3 步：对话 AI',
+      desc: '把梳理好的规则描述给 AI，让它写自动化脚本。关键是"给上下文"：<br>• 告诉 AI 你的 Excel 长什么样（列名、Sheet 名）<br>• 给一个示例输入和期望输出<br>• 指定输出格式',
+      tip: '💡 <strong>小技巧：</strong>先让 AI 写一个"只处理第一行"的简化版，验证逻辑正确后再扩展到全量数据。'
+    },
+    {
+      icon: '🔄', color: 'c4',
+      title: '第 4 步：迭代优化',
+      desc: '第一个版本几乎不会完美。跑一遍看结果，把问题告诉 AI：<br>• "第 5 行的数据不对，应该是 XXX"<br>• "这个 Sheet 名有时候叫 A 有时候叫 B，帮我做模糊匹配"<br>• "如果源数据为空，帮我标记为 0 而不是报错"',
+      tip: '💡 <strong>小技巧：</strong>每次只修正 1-2 个问题，避免一次提太多让 AI 改乱了。2-3 轮迭代就能达到生产级质量。'
+    }
+  ];
+
+  function activateFlowStep(stepNum) {
+    // 更新步骤状态
+    document.querySelectorAll('.flow-step').forEach((el, i) => {
+      el.classList.toggle('active', i + 1 === stepNum);
+    });
+    // 更新指示器
+    document.querySelectorAll('.flow-dot-indicator').forEach((el, i) => {
+      el.classList.toggle('active', i + 1 === stepNum);
+    });
+    // 更新详情面板
+    const detail = flowDetails[stepNum - 1];
+    const panel = document.getElementById('flowDetail');
+    document.getElementById('flowDetailIcon').textContent = detail.icon;
+    document.getElementById('flowDetailIcon').className = 'flow-detail-icon ' + detail.color;
+    document.getElementById('flowDetailTitle').textContent = detail.title;
+    document.getElementById('flowDetailDesc').innerHTML = detail.desc;
+    document.getElementById('flowDetailTip').innerHTML = detail.tip;
+    panel.classList.add('visible');
+  }
+
+  // ===== Tab 案例切换 =====
+  let currentCase = 1;
+
+  function switchCase(caseNum) {
+    currentCase = caseNum;
+    // 切换 Tab
+    document.querySelectorAll('.case-tab').forEach(t => {
+      t.classList.toggle('active', parseInt(t.dataset.case) === caseNum);
+    });
+    // 切换面板
+    document.querySelectorAll('.case-panel').forEach(p => {
+      p.classList.toggle('active', parseInt(p.dataset.case) === caseNum);
+    });
+    // 更新导航点
+    document.querySelectorAll('.case-nav-dot').forEach(d => {
+      d.classList.toggle('active', parseInt(d.dataset.dot) === caseNum);
+    });
+    // 更新导航按钮状态
+    document.getElementById('casePrevBtn').disabled = caseNum === 1;
+    document.getElementById('caseNextBtn').disabled = caseNum === 5;
+  }
+
+  function navigateCase(direction) {
+    const newCase = currentCase + direction;
+    if (newCase >= 1 && newCase <= 5) {
+      switchCase(newCase);
+    }
+  }
+
+  // ===== 表格行闪烁 + 跳转 =====
+  function flashRow(row) {
+    row.classList.add('flash');
+    setTimeout(() => row.classList.remove('flash'), 800);
+  }
+
+  // ===== 心得卡片展开 =====
+  function toggleInsight(card) {
+    const wasExpanded = card.classList.contains('expanded');
+    // 关闭所有
+    document.querySelectorAll('.insight-card').forEach(c => c.classList.remove('expanded'));
+    // 如果之前没展开，则展开
+    if (!wasExpanded) {
+      card.classList.add('expanded');
+    }
+  }
+
+  // ===== 建议卡片勾选 =====
+  function toggleAdviceCheck(card) {
+    card.classList.toggle('checked');
+    const checkedCount = document.querySelectorAll('.advice-card.checked').length;
+    if (card.classList.contains('checked')) {
+      showToast(`✅ 已掌握 ${checkedCount}/4 条建议`);
+    }
+  }
+
+  // ===== 键盘导航 =====
+  document.addEventListener('keydown', (e) => {
+    // 在案例区域用左右箭头切换
+    const casesSection = document.getElementById('cases');
+    const rect = casesSection.getBoundingClientRect();
+    const isVisible = rect.top < window.innerHeight && rect.bottom > 0;
+
+    if (isVisible) {
+      if (e.key === 'ArrowLeft') navigateCase(-1);
+      if (e.key === 'ArrowRight') navigateCase(1);
+    }
+  });
+
+  // ===== 导航按钮高亮当前区域 =====
+  const sectionIds = ['pain', 'method', 'cases', 'result', 'insight', 'closing'];
+  window.addEventListener('scroll', () => {
+    const navBtns = document.querySelectorAll('.nav-btn');
+    let currentSection = '';
+
+    sectionIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= 100 && rect.bottom > 100) {
+          currentSection = id;
+        }
+      }
+    });
+
+    navBtns.forEach(btn => {
+      const onclick = btn.getAttribute('onclick') || '';
+      const target = onclick.match(/'(\w+)'/);
+      if (target && target[1] === currentSection) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    });
+  });
+</script>
+
+</body>
+</html>

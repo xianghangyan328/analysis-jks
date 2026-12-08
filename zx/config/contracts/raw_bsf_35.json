@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "id": "raw_bsf_35",
+  "display": "半收付收支明细表（原始底表视图，35 列）",
+  "produced_by": "profit/split_puredata.py（含被覆盖写入 paymentTerm\\puredata\\今年S经营收支表.xlsx 的情况）",
+  "consumed_by": ["payment term/payment_translate_combine.py"],
+  "file_pattern": "^今年S经营收支表\\.xlsx$",
+  "location_hint": "paymentTerm\\puredata\\",
+  "sheet": { "mode": "fixed", "name": "半收付收支明细表" },
+  "header": { "mode": "fixed", "row": 3 },
+  "title_rows": { "1": "报表标题（如 2026年1-10月空间物业管理）", "2": "单位说明（如 单位：元/平方米）" },
+  "data_start": "header_row + 1",
+  "columns": [
+    { "std": "序号", "required": true, "aliases": ["序号"] },
+    { "std": "区域", "required": true, "aliases": ["区域"] },
+    { "std": "立项编码", "required": true, "aliases": ["立项编码"] },
+    { "std": "考核项目", "required": true, "aliases": ["考核项目"] },
+    { "std": "在管建筑面积", "required": false, "aliases": ["在管建筑面积"] },
+    { "std": "折让金额", "required": false, "aliases": ["折让金额"] },
+    { "std": "考核属性", "required": true, "aliases": ["考核属性"] },
+    { "std": "业权属性", "required": true, "aliases": ["业权属性"] },
+    { "std": "项目状态", "required": true, "aliases": ["项目状态"], "take": "last" },
+    { "std": "进场时间", "required": true, "aliases": ["进场时间"], "take": "last" },
+    { "std": "撤场时间", "required": false, "aliases": ["撤场时间", "进&撤场时间"] },
+    { "std": "累计回收现金_不含税", "required": true, "aliases": ["累计回收现金收入（不含税）"] },
+    { "std": "累计回收现金_含税", "required": true, "aliases": ["累计回收现金收入（含税）"] },
+    { "std": "考核利润总额", "required": false, "aliases": ["考核利润总额"] },
+    { "std": "考核净利润", "required": true, "aliases": ["考核净利润"] },
+    { "std": "考核利润总额_不含管理费", "required": false, "aliases": ["考核利润总额不含管理费", "考核利润总额-不含管理费"] },
+    { "std": "考核净利润_未含管理费", "required": true, "aliases": ["考核净利润未含管理费", "考核净利润-未含管理费"] }
+  ],
+  "column_count": { "expected": 35, "tolerance": 0 },
+  "row_checks": [
+    { "type": "min_data_rows", "value": 100 },
+    { "type": "non_empty_ratio", "std": "区域", "min": 0.95 }
+  ],
+  "known_risk": "该文件与 test\\今年S经营收支表.xlsx 同名但结构完全不同（20 列 / 表头第 1 行）。标准要求改名区分：建议 paymentTerm 侧命名为 今年半收付底表_35列.xlsx",
+  "legacy_note": "历史规则文本中 34/47 列配置已过时；AH(34) 在本版本是「其中：大业主未到账期金额」列，不是考核净利润"
+}

@@ -1,0 +1,40 @@
+{
+  "contract": "t2_bsf_sz",
+  "file": "D:\\sandbox\\analysis\\profit\\test\\当年半收付明细表.xlsx",
+  "generated_at": "2026-11-13 16:30:04",
+  "sheet": "半收付收支明细表",
+  "header_row": 1,
+  "data_rows": 1900,
+  "columns_actual": 10,
+  "column_count": {
+    "pass": true,
+    "detail": "期望 10±0，实际 10"
+  },
+  "resolved": {
+    "区域": "A",
+    "立项编码": "B",
+    "考核项目": "C",
+    "考核属性": "D",
+    "项目状态": "E",
+    "进场时间": "F",
+    "撤场时间": "G",
+    "累计回收现金_不含税": "H",
+    "累计回收现金_含税": "H",
+    "考核净利润_未含管理费": "J"
+  },
+  "missing_required": [],
+  "ambiguous": [],
+  "checks": [
+    {
+      "check": "数据行数 >= 100",
+      "pass": true,
+      "detail": "实际 1900 行"
+    },
+    {
+      "check": "区域 填充率 >= 0.95",
+      "pass": true,
+      "detail": "实际 100.00%"
+    }
+  ],
+  "result": "PASS"
+}

@@ -1,0 +1,44 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# ---- 日志 ----
+*.log
+logs/
+
+# ---- 临时 / 草稿脚本（下划线前缀）----
+_tmp/
+/_*
+**/_diag_*.py
+**/_check_*.py
+**/_tmp*.py
+**/*_tmp.py
+
+# ---- IDE / 本地配置与记忆（不入库）----
+.codebuddy/
+.vscode/
+.idea/
+
+# ---- Node ----
+node_modules/
+
+# ---- 数字人视频实验（一次性产物）----
+video-template/
+
+# ---- 备份 ----
+backup_*/
+
+# ---- 压缩包 / 输出归档 ----
+*.zip
+
+# ---- 个人文件（简历等，不入库）----
+resume_*.docx
+resume_*.html
+resume_template.*
+resume_xianghangyan.*
+
+# ---- 调试 / 杂项 ----
+cbgz_debug.json
+console.log('ERR'

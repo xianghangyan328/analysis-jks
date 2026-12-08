@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "id": "t1_sjy_sz",
+  "display": "S经营收支表（标准视图）",
+  "produced_by": "profit/convert_profit_data.py",
+  "consumed_by": [
+    "profit/profit_analysis.py",
+    "profit/profit_project_status_calc.py",
+    "profit/BI/*"
+  ],
+  "file_pattern": "^(当年|去年)S经营收支表\\.xlsx$",
+  "sheet": { "mode": "fixed", "name": "权责收支明细表" },
+  "header": { "mode": "scan", "search_rows": 20, "require_any": ["序号", "区域"] },
+  "data_start": "header_row + 1",
+  "columns": [
+    { "std": "区域", "required": true, "aliases": ["区域", "区域公司", "所属区域"] },
+    { "std": "立项编码", "required": true, "aliases": ["立项编码", "项目编码"], "exclude": ["属地化"] },
+    { "std": "考核项目", "required": true, "aliases": ["考核项目", "项目名称"] },
+    { "std": "折让金额", "required": false, "aliases": ["折让金额", "折扣"] },
+    { "std": "考核属性", "required": true, "aliases": ["考核属性", "考核属性（业态）"], "exclude": ["调整后"] },
+    { "std": "业权属性", "required": true, "aliases": ["业权属性", "业权"], "exclude": ["服务权属"] },
+    { "std": "营业收入", "required": true, "aliases": ["营业收入", "收入合计"], "exclude": ["其中"] },
+    { "std": "月租停车收入", "required": false, "aliases": ["月租停车收入", "其中：月租停车收入"] },
+    { "std": "临停收入", "required": false, "aliases": ["临停收入", "其中：临停收入"] },
+    { "std": "能源服务收入", "required": false, "aliases": ["能源服务收入", "其中：能源服务收入"] },
+    { "std": "业务外包成本", "required": false, "aliases": ["业务外包成本", "其中：业务外包成本"] },
+    { "std": "项目自有人力", "required": false, "aliases": ["项目自有人力", "其中：项目自有人力"] },
+    { "std": "工程费用", "required": false, "aliases": ["工程费用", "其中：工程费用"] },
+    { "std": "能耗成本", "required": false, "aliases": ["能耗成本", "其中：能耗成本"] },
+    { "std": "管理费用", "required": false, "aliases": ["管理费用"], "exclude": ["总部管理费", "其中人力", "销售费用"] },
+    { "std": "考核净利润_未含管理费", "required": true, "aliases": ["考核净利润未含管理费", "考核净利润-未含管理费", "考核净利润"] },
+    { "std": "项目状态", "required": true, "aliases": ["项目状态"], "take": "last" },
+    { "std": "进场时间", "required": true, "aliases": ["进场时间", "进&撤场时间"], "take": "last" },
+    { "std": "撤场时间", "required": true, "aliases": ["撤场时间"], "take": "last" },
+    {
+      "std": "能耗成本净额",
+      "required": true,
+      "computed_by": "python",
+      "formula": "能耗成本 - 能源服务收入",
+      "note": "禁止依赖 Excel 公式缓存：实测该列 data_only 读取为空"
+    }
+  ],
+  "row_checks": [
+    { "type": "min_data_rows", "value": 100 },
+    { "type": "non_empty_ratio", "std": "区域", "min": 0.95 },
+    { "type": "non_empty_ratio", "std": "立项编码", "min": 0.95 },
+    { "type": "value_in_set", "std": "项目状态", "values": ["已撤场", "待撤场", "已进场", "未进场"] }
+  ]
+}

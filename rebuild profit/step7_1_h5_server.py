@@ -1,0 +1,1338 @@
+# -*- coding: utf-8 -*-
+r"""
+重塑 第7步-1：H5 数据查询服务
+==========================================================
+零额外依赖（stdlib + pymysql）：启动本地 HTTP 服务，
+  GET /            -> h5/profit_query.html（暗色单页查询界面）
+  GET /api/tables  -> 9 张业务表元信息（行数、月份批次）
+  GET /api/query   -> 分页查询（关键字 + 筛选 + 法人过滤三态 + 金额汇总 + 全字段展示）
+  GET /api/dash    -> 首页看板：区域公司营收/成本汇总 + 收入/成本/折让趋势（2026-11-27 新增）
+启动: python step7_1_h5_server.py  （默认 http://localhost:8899）
+"""
+import decimal
+import json
+import os
+import re
+import sys
+import datetime
+import io
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs, quote
+
+import pymysql
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD = "localhost", 3306, "root", "morelove2"
+DB_NAME = "ai database search"
+PORT = 8899
+HERE = os.path.dirname(os.path.abspath(__file__))
+HTML_PATH = os.path.join(HERE, "h5", "profit_query.html")
+# 文件下载（2026-11-30 新增：右上角下载本月源数据/标准化文件，与流水线同源目录）
+DATASOURCE_DIR = r"D:\sandbox\analysis\profit\translation\datasource"
+STD_DIR = r"D:\sandbox\analysis\profit\std"
+
+# 表配置（展示列动态取 SHOW COLUMNS，剔除内部列；search=搜索列；filters=筛选列）
+TABLES = {
+    "ledger": {
+        "label": "立项台账", "table": "profit_project_baseinfo",
+        "legal_col": None,
+        "search": ["lixiang_code", "project_name", "legal_company_name", "service_team"],
+        "filters": ["service_team", "project_status", "period_month"],
+    },
+    "quanze_cur": {
+        "label": "权责收支·当年", "table": "profit_pure_quanze_pnl_cur",
+        "legal_col": "legal_company",
+        "search": ["lixiang_code", "assess_project", "legal_company", "region"],
+        "filters": ["period_month", "region", "assess_attr", "ownership_attr", "project_status"],
+    },
+    "quanze_prev": {
+        "label": "权责收支·去年", "table": "profit_pure_quanze_pnl_prev",
+        "legal_col": "legal_company",
+        "search": ["lixiang_code", "assess_project", "legal_company", "region"],
+        "filters": ["period_month", "region", "assess_attr", "ownership_attr", "project_status"],
+    },
+    "banshoufu_cur": {
+        "label": "半收付·当年", "table": "profit_pure_banshoufu_pnl_cur",
+        "legal_col": "legal_company",
+        "search": ["lixiang_code", "assess_project", "legal_company", "region"],
+        "filters": ["period_month", "region", "assess_attr", "project_status"],
+    },
+    "banshoufu_prev": {
+        "label": "半收付·去年", "table": "profit_pure_banshoufu_pnl_prev",
+        "legal_col": "legal_company",
+        "search": ["lixiang_code", "assess_project", "legal_company", "region"],
+        "filters": ["period_month", "region", "assess_attr", "project_status"],
+    },
+    "debt_cur": {
+        "label": "欠费·今年", "table": "profit_debt_cur",
+        "legal_col": "legal_entity",
+        "search": ["lixiang_code", "project_name", "legal_entity", "region"],
+        "filters": ["period_month", "region", "assess_attr", "year_label",
+                    "related_party_type"],
+    },
+    "debt_prev": {
+        "label": "欠费·去年", "table": "profit_debt_prev",
+        "legal_col": None,
+        "search": ["lixiang_code", "region"],
+        "filters": ["period_month", "region", "assess_attr"],
+    },
+    "debt_before_prev": {
+        "label": "欠费·前年", "table": "profit_debt_before_prev",
+        "legal_col": None,
+        "search": ["lixiang_code", "region"],
+        "filters": ["period_month", "region", "assess_attr"],
+    },
+    "debt_target": {
+        "label": "欠费·目标月", "table": "profit_debt_target",
+        "legal_col": "legal_entity",
+        "search": ["lixiang_code", "legal_entity", "region"],
+        "filters": ["period_month", "region", "assess_attr"],
+    },
+}
+
+MONEY_KEYS = {"discount_amount", "revenue", "operating_cost", "monthly_parking_income", "temp_parking_income",
+              "energy_service_income", "outsourcing_cost", "own_labor_cost", "engineering_cost",
+              "energy_cost", "management_expense", "assess_net_profit", "energy_minus_service",
+              "cash_income_excl_tax", "cash_income_incl_tax", "owner_subtotal", "demo_area",
+              "big_owner_subtotal", "assess_debt_total", "unreached_amount"}
+INTERNAL_COLS = {"id", "load_time"}
+
+
+def get_conn():
+    return pymysql.connect(host=MYSQL_HOST, port=MYSQL_PORT, user=MYSQL_USER,
+                           password=MYSQL_PASSWORD, charset="utf8mb4",
+                           cursorclass=pymysql.cursors.DictCursor)
+
+
+def _jsonify(v):
+    if isinstance(v, decimal.Decimal):
+        return float(v)
+    if hasattr(v, "isoformat"):
+        return v.isoformat()
+    return v
+
+
+def get_columns(cur, table):
+    """全字段展示（用户 2026-11-25 确定展示数据要全），剔除内部列。
+    返回 [(列名, 中文表头)]，中文取自建表 COLUMN_COMMENT（与库结构永远同步）。"""
+    cur.execute(f"SHOW FULL COLUMNS FROM `{DB_NAME}`.`{table}`")
+    out = []
+    for r in cur.fetchall():
+        name = r["Field"]
+        if name in INTERNAL_COLS:
+            continue
+        comment = (r.get("Comment") or "").strip()
+        comment = {"数据月份YYYYMM": "月份"}.get(comment, comment)
+        if comment.endswith("(台账快照)"):
+            comment = comment[:-len("(台账快照)")]
+        out.append((name, comment or name))
+    return out
+
+
+def build_conds(cfg, params, cur):
+    """组装条件列表 [(归属字段|None, sql, args_list)]；返回 (conds, excluded)"""
+    conds = []
+    q = (params.get("q", [""])[0] or "").strip()
+    if q:
+        likes = " OR ".join(f"`{c}` LIKE %s" for c in cfg["search"])
+        conds.append((None, f"({likes})", [f"%{q}%"] * len(cfg["search"])))
+    for f in cfg["filters"]:
+        v = (params.get(f"f_{f}", [""])[0] or "").strip()
+        if v:
+            conds.append((f, f"`{f}` = %s", [v]))
+    excluded = 0
+    legal_mode = params.get("legal_mode", ["exclude"])[0]  # exclude | only | all
+    if legal_mode != "all" and cfg["legal_col"]:
+        cur.execute(f"SELECT keyword FROM `{DB_NAME}`.`profit_filter_config` "
+                    f"WHERE filter_type='legal_entity' AND enabled=1")
+        kws = [r["keyword"] for r in cur.fetchall()]
+        if kws:
+            match_sql = " OR ".join(f"`{cfg['legal_col']}` LIKE %s" for _ in kws)
+            match_args = [f"%{k}%" for k in kws]
+            cur.execute(f"SELECT COUNT(*) n FROM `{DB_NAME}`.`{cfg['table']}` WHERE {match_sql}",
+                        tuple(match_args))
+            excluded = cur.fetchone()["n"]
+            if legal_mode == "exclude":
+                # 2026-12-04 修复：NULL 法人值不命中关键字，应保留（同 legal_sql_of）
+                conds.append((None, f"(`{cfg['legal_col']}` IS NULL OR NOT ({match_sql}))", match_args))
+            elif legal_mode == "only":
+                conds.append((None, f"({match_sql})", match_args))
+    return conds, excluded
+
+
+def where_of(conds):
+    return " AND ".join(sql for _, sql, _ in conds) if conds else "1=1"
+
+
+def api_rep_dims(cur, qs):
+    """据项目状态分析 · 维度动态选项：按所选账期汇总各业务表中实际存在的区域/业态。
+    该账期尚无数据（如 27 年新账期未入库）时回退全部账期并集；新账期入库后自然收敛。
+    业态只认考核属性白名单 {住宅服务, 政企服务}，与报表口径一致。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    tables = [c["table"] for t, c in TABLES.items() if t != "ledger"]
+
+    def _dims(where, args):
+        regions, bizs = set(), set()
+        for tb in tables:
+            try:
+                cur.execute(f"SELECT DISTINCT region, assess_attr FROM `{DB_NAME}`.`{tb}` {where}", args)
+            except pymysql.err.MySQLError:
+                continue  # 个别表缺列时跳过，不影响整体维度
+            for r in cur.fetchall():
+                if r["region"]:
+                    regions.add(str(r["region"]).strip())
+                if r["assess_attr"] in ("住宅服务", "政企服务"):
+                    bizs.add(r["assess_attr"])
+        return sorted(regions), sorted(bizs)
+
+    regions, bizs = _dims("WHERE period_month = %s", (month,) if month else ())
+    if not regions and month:
+        regions, bizs = _dims("", ())
+    return {"month": month, "regions": regions, "bizs": bizs}
+
+
+# ── 报表聚合与明细穿透（drill）共用定义（2026-11-26 提升为模块级，避免两处逻辑漂移）──
+BIZ = {"住宅服务": "住宅", "政企服务": "政企"}
+# 指标注册表：API键名 -> (去年表key, 今年表key, 源列名)，逐项扩展
+METRICS = {
+    "revenue": ("quanze_prev", "quanze_cur", "revenue"),                    # 营业收入
+    "operating_cost": ("quanze_prev", "quanze_cur", "operating_cost"),      # 营业成本合计（2026-11-30 新增）
+    "outsourcing_cost": ("quanze_prev", "quanze_cur", "outsourcing_cost"),  # 其中：业务外包成本
+    "own_labor_cost": ("quanze_prev", "quanze_cur", "own_labor_cost"),      # 其中：项目自有人力
+    "engineering_cost": ("quanze_prev", "quanze_cur", "engineering_cost"),  # 工程成本（即工程费用）
+    "energy_service_income": ("quanze_prev", "quanze_cur", "energy_service_income"),  # 其中：能源服务收入
+    "energy_cost": ("quanze_prev", "quanze_cur", "energy_cost"),            # 其中：能耗成本
+    "assess_net_profit": ("quanze_prev", "quanze_cur", "assess_net_profit"),      # 管报净利润（考核净利润，未含管理费）
+    "cash_income_incl_tax": ("banshoufu_prev", "banshoufu_cur", "cash_income_incl_tax"),  # 累计回收现金收入（含税）←半收付表
+    "bsf_net_profit": ("banshoufu_prev", "banshoufu_cur", "assess_net_profit"),  # 半收付净利润（调整账期前）=半收付表考核净利润未含管理费
+    "discount": ("quanze_prev", "quanze_cur", "discount_amount"),  # 折让金额（2026-11-26 用户确定）←权责表折让金额
+    # 利润分析路由新增（2026-11-26 用户确定：月租/临停取权责表同名列）；纯增量字段，不影响据项目状态分析
+    "monthly_parking_income": ("quanze_prev", "quanze_cur", "monthly_parking_income"),  # 月租停车收入←权责表
+    "temp_parking_income": ("quanze_prev", "quanze_cur", "temp_parking_income"),        # 临停收入←权责表
+}
+# 指标中文名（drill 明细表头展示具体取数指标，2026-11-26 用户确定）
+METRIC_CN = {
+    "revenue": "营业收入",
+    "operating_cost": "营业成本合计",
+    "outsourcing_cost": "业务外包成本",
+    "own_labor_cost": "项目自有人力",
+    "engineering_cost": "工程成本",
+    "energy_service_income": "能源服务收入",
+    "energy_cost": "能耗成本",
+    "assess_net_profit": "考核净利润（未含管理费）",
+    "cash_income_incl_tax": "累计回收现金收入（含税）",
+    "bsf_net_profit": "半收付净利润（调整账期前）",
+    "discount": "折让金额",
+    "monthly_parking_income": "月租停车收入",
+    "temp_parking_income": "临停收入",
+}
+# 特殊子列指标（非去年/今年双列，带额外筛选）：输出键 -> (表key, 源列名, 额外WHERE)，逐项扩展
+# 输出键规则 = 指标前缀_子列键（前端按 `前缀_子列` 取值），如 unreached_cur_y1231
+EXTRA = {
+    # 当年的未达账期调整金额·截至去年1231 = 去年欠费表 大业主未到账期金额，业权属性筛选单一业权
+    "unreached_cur_y1231": ("debt_prev", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),
+    "unreached_cur_cur": ("debt_cur", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),  # 截至当年未达账期
+    # 前年的未达账期调整金额·截至前年1231（单列）= 前年欠费表 大业主未到账期金额，业权属性筛选单一业权
+    "unreached_before_y1231": ("debt_before_prev", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),
+    # 截至去年1月至目标月的未达账期（单列）= 目标月表（欠费·目标月）大业主未到账期金额，业权属性筛选单一业权
+    # 业权属性来自台账回填（2026-11-26 用户确定，源表无此列）；键名按 前缀_子列 规则带 y1231 后缀
+    "unreached_target_y1231": ("debt_target", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),
+}
+_LEGAL_SQL_CACHE = {}
+
+
+def in_win(d, w, Y):
+    """时间窗判定：past=Y-2及以前 / prev=Y-1全年 / cur=Y起（动态年份）"""
+    if d is None:
+        return False
+    if w == "past":
+        return d <= datetime.date(Y - 2, 12, 31)
+    if w == "prev":
+        return datetime.date(Y - 1, 1, 1) <= d <= datetime.date(Y - 1, 12, 31)
+    if w == "cur":
+        return d >= datetime.date(Y, 1, 1)
+    return False
+
+
+def window_hits(st, ed, xd, Y):
+    """项目状态 → 参与的时间窗列表（聚合与 drill 共用）"""
+    if st == "已进场":
+        return [w for w in ("past", "prev", "cur") if in_win(ed, w, Y)]
+    if st == "已撤场":
+        return [w for w in ("past", "prev", "cur") if in_win(xd, w, Y)]
+    if st == "待撤场":
+        return [w for w in ("past", "prev", "cur") if in_win(ed, w, Y)]  # 模板原文用进场时间
+    if st == "未进场":
+        return ["none"]
+    return []
+
+
+def legal_sql_of(cur, tb, legal_kws):
+    """法人过滤 SQL（方案A）：按表探测法人列（模块级缓存列名），SQL 按当前关键字动态拼；
+    legal_kws 为空返回 None"""
+    if tb not in _LEGAL_SQL_CACHE:
+        cur.execute(f"SHOW COLUMNS FROM `{DB_NAME}`.`{tb}`")
+        cols = {r["Field"] for r in cur.fetchall()}
+        _LEGAL_SQL_CACHE[tb] = ("legal_company" if "legal_company" in cols else
+                                ("legal_entity" if "legal_entity" in cols else None))
+    col = _LEGAL_SQL_CACHE[tb]
+    if col is None or not legal_kws:
+        return None
+    match = " OR ".join(f"`{col}` LIKE %s" for _ in legal_kws)
+    # 2026-12-04 修复：legal 值为 NULL 的行三值逻辑下 NOT(NULL LIKE..)=NULL 会被 WHERE 误剔，
+    # 明确 NULL=无法人、不命中关键字、保留（如 profit_debt_cur 202610 北京房山高独安置房 79,247.58 元）
+    return f"AND (`{col}` IS NULL OR NOT ({match}))", [f"%{k}%" for k in legal_kws]
+
+
+def load_legal_kws(cur, legal_mode):
+    """读取生效过滤关键字；legal_mode=all 时空列表（不过滤）"""
+    cur.execute(f"SELECT keyword FROM `{DB_NAME}`.`profit_filter_config` "
+                f"WHERE filter_type='legal_entity' AND enabled=1")
+    return [r["keyword"] for r in cur.fetchall()] if legal_mode != "all" else []
+
+
+def api_rep_data(cur, qs):
+    """据项目状态分析 · 指标取数（账期 = 处理月快照标签）。
+    行维度 key: `业态|项目状态|窗口代号|区域公司`（窗口代号 past/prev/cur/none，与前端 repGroups 一致）；
+    组小计/总合计由前端按当前筛选范围（可见行）动态累加，跟随筛选变化（用户 2026-11-26 确定）。
+    营业收入 = 权责收支表 revenue 求和：去年列←profit_pure_quanze_pnl_prev，今年列←profit_pure_quanze_pnl_cur。
+    后续指标在此函数内扩展（半收付系/欠费系表）。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    Y = int(month[:4]) if (month.isdigit() and len(month) == 6) else datetime.date.today().year
+
+    # 法人过滤（方案A·查询时排除，2026-11-26 接入报表聚合，用户确定）：
+    # 有法人列（legal_company/legal_entity）的表排除 profit_filter_config 中 enabled=1 关键字命中行；
+    # 无法人列的表（欠费·去年/前年）不做过滤，保持原口径。
+    # legal_mode=exclude（默认，过滤）/ all（不过滤，2026-11-26 用户确定前端可切换）
+    legal_mode = (qs.get("legal_mode", ["exclude"])[0] or "exclude").strip()
+    legal_kws = load_legal_kws(cur, legal_mode)
+
+    # 区域公司配置名单（2026-12-03 异常行判定用）：enabled=1 的配置区域；未建配置表时回退不过滤
+    cfg_regions = []
+    try:
+        cur.execute(f"SELECT region_name FROM `{DB_NAME}`.`profit_region_config` "
+                    f"WHERE enabled=1 ORDER BY sort, id")
+        cfg_regions = [r["region_name"] for r in cur.fetchall()]
+    except pymysql.err.MySQLError:
+        pass
+    cfg_set = set(cfg_regions)
+
+    def bucket(tb, colmap, extra=""):
+        """按行维度聚合一张表的多列指标（colmap: API键名->源列名）；时间窗按项目状态取对应日期字段。
+        extra=额外 WHERE 片段（如业权属性筛选）；法人过滤按表自动接入（有法人列才过滤）。
+        一张表一次扫描取全部涉及列。
+        异常行（2026-12-03 用户确定）：住宅/政企项目 + 区域在配置名单内 + 项目状态为空或
+        状态/时间匹配不上任何时间窗（window_hits 为空）→ 金额计入 un，不进任何组合行；
+        业态白名单外、区域为空/不在配置内的行维持设计排除，不计异常。"""
+        srcs = sorted({c for c, _ in colmap.values()})
+        collist = ", ".join(f"`{c}`" for c in srcs)
+        lsql = legal_sql_of(cur, tb, legal_kws)
+        cur.execute(
+            f"SELECT region, assess_attr, project_status, entry_date, exit_date, {collist} "
+            f"FROM `{DB_NAME}`.`{tb}` WHERE period_month = %s {extra} {lsql[0] if lsql else ''}",
+            (month, *(lsql[1] if lsql else [])))
+        agg = {}
+        un = {}
+        n_un = 0
+        for r in cur.fetchall():
+            biz = BIZ.get((r["assess_attr"] or "").strip())
+            rg = (r["region"] or "").strip()
+            if not biz or not rg:
+                continue
+            if cfg_set and rg not in cfg_set:
+                continue
+            st = (r["project_status"] or "").strip()
+            hits = window_hits(st, r["entry_date"], r["exit_date"], Y)
+            if not hits:
+                # 异常行金额按 输出键+去年/今年后缀 累计（与前端单元格取数键一致）
+                n_un += 1
+                for m, (c, suf) in colmap.items():
+                    if r[c] is not None:
+                        key = m + suf
+                        un[key] = un.get(key, 0.0) + float(r[c])
+                continue
+            for w in hits:
+                k = f"{biz}|{st}|{w}|{rg}"
+                cell = agg.setdefault(k, {})
+                for m, (c, suf) in colmap.items():
+                    if r[c] is not None:
+                        cell[c] = cell.get(c, 0.0) + float(r[c])
+        return agg, un, n_un
+
+    need = {}
+    for m, (pk, ck, col) in METRICS.items():
+        # METRICS 第一元素 pk=去年表（quanze_prev 等）、第二元素 ck=今年表；
+        # 后缀只影响异常行归属（__unmatched__），2026-12-03 修复：此前写反导致去年表异常金额进「今年」子列
+        need.setdefault(TABLES[pk]["table"], {})[m] = (col, "_prev")  # pk=去年表
+        need.setdefault(TABLES[ck]["table"], {})[m] = (col, "_cur")   # ck=今年表
+    buckets = {tb: bucket(tb, cols) for tb, cols in need.items()}
+
+    data = {}
+    un_rows = 0
+    # 异常数据行（2026-12-03 用户确定）：各源表未匹配任何时间窗的行金额并入 "__unmatched__" 键
+    for tb, (agg, un, n) in buckets.items():
+        if n:
+            cell = data.setdefault("__unmatched__", {})
+            for c, v in un.items():
+                cell[c] = round(cell.get(c, 0.0) + v, 2)
+            un_rows += n
+    for m, (pk, ck, col) in METRICS.items():
+        pa, ca = buckets[TABLES[pk]["table"]][0], buckets[TABLES[ck]["table"]][0]
+        for k in set(pa) | set(ca):
+            cell = data.setdefault(k, {})
+            cell[f"{m}_prev"] = round(pa.get(k, {}).get(col, 0.0), 2)
+            cell[f"{m}_cur"] = round(ca.get(k, {}).get(col, 0.0), 2)
+
+    for out_key, (tk, col, extra) in EXTRA.items():
+        b, bun, bn = bucket(TABLES[tk]["table"], {out_key: (col, "")}, extra)
+        for k, cell in b.items():
+            data.setdefault(k, {})[out_key] = round(cell.get(col, 0.0), 2)
+        if bn:
+            ucell = data.setdefault("__unmatched__", {})
+            if bun.get(col) is not None:
+                ucell[out_key] = round(ucell.get(out_key, 0.0) + bun[col], 2)
+            un_rows += bn
+
+    # 派生指标（行/小计/合计三层自动覆盖）：
+    # 人力成本 = 业务外包成本 + 项目自有人力（2026-11-26 确定）
+    # 能耗成本净额 = 能耗成本 - 能源服务收入（2026-12-02 用户更正）
+    # 去年半收付净利润（调整账期后）= 半收付净利润(调整账期前)·去年
+    #   + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231（2026-11-26 用户确定）
+    for cell in data.values():
+        for suf in ("prev", "cur"):
+            cell[f"labor_cost_{suf}"] = round(
+                cell.get(f"outsourcing_cost_{suf}", 0.0) + cell.get(f"own_labor_cost_{suf}", 0.0), 2)
+            cell[f"energy_minus_service_{suf}"] = round(
+                cell.get(f"energy_cost_{suf}", 0.0) - cell.get(f"energy_service_income_{suf}", 0.0), 2)
+        cell["bsf_net_profit_adj_v"] = round(
+            cell.get("bsf_net_profit_prev", 0.0)
+            + cell.get("unreached_target_y1231", 0.0)
+            - cell.get("unreached_before_y1231", 0.0), 2)
+        # 当年半收付净利润（调整账期后）= 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231（2026-11-26 用户确定）
+        cell["bsf_net_profit_cur_adj_v"] = round(
+            cell.get("bsf_net_profit_cur", 0.0)
+            + cell.get("unreached_cur_cur", 0.0)
+            - cell.get("unreached_cur_y1231", 0.0), 2)
+        # 半收付净利润同比额（2026-12-02 用户确定）= 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）
+        cell["bsf_net_profit_yoy_amt_v"] = round(
+            cell.get("bsf_net_profit_cur_adj_v", 0.0) - cell.get("bsf_net_profit_adj_v", 0.0), 2)
+        # 成本汇总 = 人力成本 + 工程成本 + 能耗成本净额（2026-11-26 用户确定）；同比由前端动态计算
+        for suf in ("prev", "cur"):
+            cell[f"cost_total_{suf}"] = round(
+                cell.get(f"labor_cost_{suf}", 0.0) + cell.get(f"engineering_cost_{suf}", 0.0)
+                + cell.get(f"energy_minus_service_{suf}", 0.0), 2)
+
+    # 组小计与总合计由前端按当前筛选范围（可见行）动态累加，本接口只返回行级数据
+    # unmatched_rows = 未匹配时间窗的源表数据行数（前端异常行标注用，2026-12-03 用户确定）
+    return {"month": month, "year": Y, "data": data, "unmatched_rows": un_rows}
+
+
+def api_rep_drill(cur, qs):
+    """据项目状态分析 · 单元格穿透（2026-11-26 用户确定）：
+    返回某行维度键 × 某指标子列 落入的明细行清单，与聚合共用 METRICS/EXTRA/window_hits/legal 过滤，
+    保证 drill 合计与页面格子值分毫不差。派生指标由前端展示公式与输入值，不走本接口。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    Y = int(month[:4]) if (month.isdigit() and len(month) == 6) else datetime.date.today().year
+    legal_mode = (qs.get("legal_mode", ["exclude"])[0] or "exclude").strip()
+    key = (qs.get("key", [""])[0] or "").strip()
+    m = (qs.get("metric", [""])[0] or "").strip()
+    sub = (qs.get("sub", [""])[0] or "").strip()
+    try:
+        biz, status, code, region = key.split("|")
+    except ValueError:
+        raise ValueError(f"维度键格式错误: {key}")
+    # 指标定位：双列指标按子列选去年/今年表；单列指标查 EXTRA
+    if m in METRICS and sub in ("prev", "cur"):
+        pk, ck, col = METRICS[m]
+        tk, extra = (pk if sub == "prev" else ck), ""
+    else:
+        ek = f"{m}_{sub}"
+        if ek not in EXTRA:
+            raise ValueError(f"指标不支持明细穿透: {ek}")
+        tk, col, extra = EXTRA[ek]
+    tb = TABLES[tk]["table"]
+    legal_kws = load_legal_kws(cur, legal_mode)
+    lsql = legal_sql_of(cur, tb, legal_kws)
+    legal_col = _LEGAL_SQL_CACHE.get(tb)
+    # 展示列动态探测：欠费·去年/前年表无考核项目与法人列，用占位（编码仍可关联台账）
+    cur.execute(f"SHOW COLUMNS FROM `{DB_NAME}`.`{tb}`")
+    cols = {r["Field"] for r in cur.fetchall()}
+    if "assess_project" in cols:
+        proj_col = "assess_project"
+    elif "project_name" in cols:
+        proj_col = "project_name"
+    else:
+        proj_col = None
+    proj_sel = f"`{proj_col}` AS proj" if proj_col else "'' AS proj"
+    legal_sel = f"`{legal_col}` AS legal" if legal_col else "'' AS legal"
+    cur.execute(
+        f"SELECT lixiang_code, {proj_sel}, {legal_sel}, "
+        f"region, assess_attr, project_status, entry_date, exit_date, `{col}` AS val "
+        f"FROM `{DB_NAME}`.`{tb}` WHERE period_month = %s {extra} {lsql[0] if lsql else ''}",
+        (month, *(lsql[1] if lsql else [])))
+    rows, total = [], 0.0
+    for r in cur.fetchall():
+        if BIZ.get((r["assess_attr"] or "").strip()) != biz:
+            continue
+        if (r["region"] or "").strip() != region:
+            continue
+        if (r["project_status"] or "").strip() != status:
+            continue
+        if code not in window_hits(status, r["entry_date"], r["exit_date"], Y):
+            continue
+        v = float(r["val"] or 0.0)
+        total += v
+        # 法人列 = 逗号拼接多法人串：行内去重（保序）避免集团+分公司重复观感（2026-11-26 用户反馈）
+        seen, parts = set(), []
+        for p in (r["legal"] or "").split(","):
+            p = p.strip()
+            if p and p not in seen:
+                seen.add(p)
+                parts.append(p)
+        rows.append({"code": r["lixiang_code"], "name": r["proj"],
+                     "legal": ",".join(parts), "status": status,
+                     "entry": _jsonify(r["entry_date"]), "exit": _jsonify(r["exit_date"]),
+                     "value": round(v, 2)})
+    rows.sort(key=lambda x: -abs(x["value"]))
+    # 指标列名 = 展示具体取数指标（2026-11-26 用户确定：不写泛泛的「金额」）
+    value_label = METRIC_CN.get(m, "大业主未到账期金额") if m in METRICS else "大业主未到账期金额"
+    return {"month": month, "key": key, "metric": m, "sub": sub, "table": tb,
+            "value_label": value_label,
+            "count": len(rows), "total": round(total, 2), "rows": rows}
+
+
+def un_reason(st, ed, xd, Y):
+    """异常数据行的「异常情况」文案（2026-12-03 用户确定下钻精简展示）：与 window_hits 判定同源"""
+    if not st:
+        return "项目状态为空"
+    use = xd if st == "已撤场" else ed
+    tag = "撤场" if st == "已撤场" else "进场"
+    if use is None:
+        return f"{st}但{tag}时间为空"
+    return f"{st}，{tag}时间 {use.strftime('%Y-%m-%d')} 不在时间窗（Y-2及以前 / Y-1全年 / Y年起）"
+
+
+def api_rep_unmatched(cur, qs):
+    """据项目状态分析 · 异常数据行下钻（2026-12-03 用户确定）：
+    返回各源表「未匹配任何时间窗」的明细行，判定口径与 api_rep_data 的异常聚合完全一致：
+    住宅/政企项目 + 区域在区域公司配置名单内 + 项目状态为空或状态/时间未匹配任何时间窗；
+    业态白名单外、区域为空/不在配置内的行维持设计排除，不返回。
+    groups = [{table: 源表标签, cols: {列名: 中文表头}, rows: [...]}]，法人过滤跟随筛选栏开关。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    Y = int(month[:4]) if (month.isdigit() and len(month) == 6) else datetime.date.today().year
+    legal_mode = (qs.get("legal_mode", ["exclude"])[0] or "exclude").strip()
+    legal_kws = load_legal_kws(cur, legal_mode)
+    cfg_regions = []
+    try:
+        cur.execute(f"SELECT region_name FROM `{DB_NAME}`.`profit_region_config` "
+                    f"WHERE enabled=1 ORDER BY sort, id")
+        cfg_regions = [r["region_name"] for r in cur.fetchall()]
+    except pymysql.err.MySQLError:
+        pass
+    cfg_set = set(cfg_regions)
+    # 各源表涉及的金额列（与 api_rep_data 的 METRICS/EXTRA 取数一致）
+    table_cols = {}
+    for m, (pk, ck, col) in METRICS.items():
+        table_cols.setdefault(TABLES[pk]["table"], set()).add(col)
+        table_cols.setdefault(TABLES[ck]["table"], set()).add(col)
+    for tk, col, _extra in EXTRA.values():
+        table_cols.setdefault(TABLES[tk]["table"], set()).add(col)
+    UN_COL_CN = {
+        "revenue": "营业收入", "operating_cost": "营业成本合计", "assess_net_profit": "考核净利润未含管理费",
+        "discount_amount": "折让金额", "monthly_parking_income": "月租停车收入", "temp_parking_income": "临停收入",
+        "energy_service_income": "能源服务收入", "outsourcing_cost": "业务外包成本",
+        "own_labor_cost": "项目自有人力", "engineering_cost": "工程费用", "energy_cost": "能耗成本",
+        "cash_income_incl_tax": "累计回收现金收入（含税）", "unreached_amount": "大业主未到账期金额",
+    }
+    groups = []
+    for tk, cfg in TABLES.items():
+        tb = cfg["table"]
+        cols = table_cols.get(tb)
+        if not cols:
+            continue
+        # 欠费·去年/前年表无考核项目与法人列，动态探测用占位（与 api_rep_drill 同款）
+        cur.execute(f"SHOW COLUMNS FROM `{DB_NAME}`.`{tb}`")
+        tcols = {r["Field"] for r in cur.fetchall()}
+        proj_sel = "`assess_project` AS proj" if "assess_project" in tcols else "'' AS proj"
+        legal_sel = "`legal_company` AS legal" if "legal_company" in tcols else "'' AS legal"
+        collist = ", ".join(f"`{c}`" for c in sorted(cols))
+        lsql = legal_sql_of(cur, tb, legal_kws)
+        cur.execute(
+            f"SELECT lixiang_code, {proj_sel}, {legal_sel}, region, assess_attr, project_status, "
+            f"entry_date, exit_date, {collist} FROM `{DB_NAME}`.`{tb}` "
+            f"WHERE period_month=%s {lsql[0] if lsql else ''}",
+            (month, *(lsql[1] if lsql else [])))
+        rows = []
+        for r in cur.fetchall():
+            biz = BIZ.get((r["assess_attr"] or "").strip())
+            rg = (r["region"] or "").strip()
+            if not biz or not rg:
+                continue
+            if cfg_set and rg not in cfg_set:
+                continue
+            st = (r["project_status"] or "").strip()
+            if window_hits(st, r["entry_date"], r["exit_date"], Y):
+                continue
+            rows.append({
+                "code": r["lixiang_code"], "name": r["proj"], "legal": r["legal"],
+                "region": rg, "attr": (r["assess_attr"] or "").strip(),
+                "status": st or "（空）", "entry": _jsonify(r["entry_date"]),
+                "exit": _jsonify(r["exit_date"]),
+                "reason": un_reason(st, r["entry_date"], r["exit_date"], Y),
+                "vals": {c: round(float(r[c]), 2) for c in cols if r[c] is not None}})
+        if rows:
+            groups.append({"table": cfg["label"], "table_en": tb,
+                           "cols": {c: UN_COL_CN.get(c, c) for c in sorted(cols)}, "rows": rows})
+    return {"month": month, "groups": groups}
+
+
+def api_ac_data(cur, qs):
+    """专业公司利润分析（2026-11-26 用户确定新增路由）：读 AC 表标准化入库数据。
+    行=指标（metric，含 ·子项），列=专业公司（sector，含合计），值=交叉值。
+    行/列顺序按入库 id（= 配置穷举顺序）；month 缺省取最新账期。"""
+    cur.execute(f"SELECT DISTINCT period_month m FROM `{DB_NAME}`.`profit_ac_metrics` "
+                f"ORDER BY m DESC")
+    months = [r["m"] for r in cur.fetchall()]
+    if not months:
+        return {"months": [], "month": None, "rows": []}
+    month = (qs.get("month", [""])[0] or "").strip()
+    if month not in months:
+        month = months[0]
+    cur.execute(f"SELECT metric, sector, value FROM `{DB_NAME}`.`profit_ac_metrics` "
+                f"WHERE period_month=%s ORDER BY id", (month,))
+    rows = [{"metric": r["metric"], "sector": r["sector"],
+             "value": float(r["value"]) if r["value"] is not None else None}
+            for r in cur.fetchall()]
+    return {"months": months, "month": month, "rows": rows}
+
+
+# 系统设置（2026-11-26 用户确定）：AC 表定位配置在线维护——公司定位（X轴）/指标定位（Y轴）
+# 2026-11-27 用户确定新增 region：区域公司配置（区域公司利润分析三张表的行名单与行序来源）
+# 2026-11-27 用户确定新增 legal：法人过滤配置（profit_filter_config 的 legal_entity 关键字在线维护）
+# 与 step8_1 的 DDL 对齐：sector 表查找列=lookup_name，metric 表查找列=lookup_spec
+AC_RULE_TABLES = {"sector": ("ac_rule_sector", "lookup_name"),
+                  "metric": ("ac_rule_metric", "lookup_spec"),
+                  "region": ("profit_region_config", "region_name"),
+                  "legal": ("profit_filter_config", "keyword")}
+
+
+def api_ac_rule_get(cur, qs):
+    """读取系统设置配置（table=sector|metric|region|legal），按 sort,id 排序返回全部行。"""
+    table = (qs.get("table", [""])[0] or "").strip()
+    if table not in AC_RULE_TABLES:
+        raise ValueError(f"未知配置表: {table}")
+    if table == "legal":
+        # 法人过滤配置：profit_filter_config 结构不同（filter_type/keyword/remark，无 sort 列），按 id 序
+        cur.execute(f"SELECT id, keyword, enabled, remark FROM `{DB_NAME}`.`profit_filter_config` "
+                    f"WHERE filter_type='legal_entity' ORDER BY id")
+        return {"table": table, "rows": [
+            {"id": r["id"], "lookup": r["keyword"], "std": "", "sort": i + 1,
+             "enabled": bool(r["enabled"]), "remark": r["remark"] or ""}
+            for i, r in enumerate(cur.fetchall())]}
+    tbl, lk = AC_RULE_TABLES[table]
+    cur.execute(f"SELECT id, {lk} AS lookup_name, std_name, sort, enabled "
+                f"FROM `{DB_NAME}`.`{tbl}` ORDER BY sort, id")
+    return {"table": table, "rows": [
+        {"id": r["id"], "lookup": r["lookup_name"],
+         "std": r["std_name"] or "", "sort": r["sort"], "enabled": bool(r["enabled"])}
+        for r in cur.fetchall()]}
+
+
+def save_ac_rule(cur, payload):
+    """保存 AC 表定位配置：整表替换（配置表小，先删后插单事务，幂等且不会留脏行）。
+    payload: {table: sector|metric|region|legal, rows: [{lookup, std, sort, enabled}]}"""
+    table = (payload.get("table") or "").strip()
+    if table not in AC_RULE_TABLES:
+        raise ValueError(f"未知配置表: {table}")
+    rows = payload.get("rows") or []
+    data = []
+    for r in rows:
+        lookup = str(r.get("lookup") or "").strip()
+        if not lookup:
+            raise ValueError("查找名不能为空")
+        if table == "metric" and ">" in lookup and ">" not in lookup.replace(" ", ""):
+            pass  # 顶级>子项写法由 step8_1 解析，这里不做强校验
+        try:
+            sort = int(r.get("sort") or 0)
+        except (TypeError, ValueError):
+            raise ValueError(f"排序值非法: {r.get('sort')!r}")
+        data.append((lookup, str(r.get("std") or "").strip(), sort,
+                     1 if r.get("enabled") else 0))
+    if len(data) != len({d[0] for d in data}):
+        raise ValueError("查找名重复（同一配置表内必须唯一）")
+    if table == "legal":
+        # 法人过滤配置：只整组替换 legal_entity 类型行（其它 filter_type 不动），
+        # 关键字相同的历史备注保留（如来源说明），新关键字备注为空
+        cur.execute(f"SELECT keyword, remark FROM `{DB_NAME}`.`profit_filter_config` "
+                    f"WHERE filter_type='legal_entity'")
+        remarks = {r["keyword"]: r["remark"] for r in cur.fetchall()}
+        cur.execute(f"DELETE FROM `{DB_NAME}`.`profit_filter_config` WHERE filter_type='legal_entity'")
+        cur.executemany(
+            f"INSERT INTO `{DB_NAME}`.`profit_filter_config` (filter_type, keyword, enabled, remark) "
+            f"VALUES ('legal_entity', %s, %s, %s)",
+            [(lk_, en, remarks.get(lk_)) for lk_, _, _, en in data])
+        return {"table": table, "saved": len(data)}
+    tbl, lk = AC_RULE_TABLES[table]
+    cur.execute(f"DELETE FROM `{DB_NAME}`.`{tbl}`")
+    cur.executemany(
+        f"INSERT INTO `{DB_NAME}`.`{tbl}` ({lk}, std_name, sort, enabled) "
+        f"VALUES (%s, %s, %s, %s)", data)
+    return {"table": table, "saved": len(data)}
+
+
+def api_dash(cur, qs):
+    """首页看板（2026-11-27 用户确定新增，独立接口不改既有逻辑）：
+    ① 区域公司维度营收/成本汇总（按右上角数据月份，GROUP BY region）；
+    ② 收入/成本/折让变化趋势（全部可用数据月份 GROUP BY period_month）。
+    口径与「据项目状态分析」一致：营收=营业收入(revenue)；
+    成本=人力成本(业务外包+项目自有人力)+工程成本+能耗成本净额(能耗成本-能源服务收入)；
+    折让=折让金额(discount_amount，库内负数)；另附考核净利润未含管理费。取数：权责收支·当年表。"""
+    tb = f"`{DB_NAME}`.`profit_pure_quanze_pnl_cur`"
+    rev = "COALESCE(revenue,0)"
+    cost = ("(COALESCE(outsourcing_cost,0)+COALESCE(own_labor_cost,0)+COALESCE(engineering_cost,0)"
+            "+COALESCE(energy_cost,0)-COALESCE(energy_service_income,0))")
+    disc = "COALESCE(discount_amount,0)"
+    net = "COALESCE(assess_net_profit,0)"
+    try:
+        cur.execute(f"SELECT DISTINCT period_month m FROM {tb} ORDER BY m")
+        months = [str(r["m"]) for r in cur.fetchall()]
+    except Exception:
+        return {"months": [], "month": "", "regions": [], "total": {}, "trend": [],
+                "error": "权责收支·当年表不存在或无数据，请先运行 step2_3 入库"}
+    month = (qs.get("month", [""])[0] or "").strip()
+    if month not in months:
+        month = months[-1] if months else ""
+    total = {"revenue": 0.0, "cost": 0.0, "discount": 0.0, "net": 0.0}
+    regions = []
+    if month:
+        cur.execute(
+            f"SELECT region, SUM({rev}) revenue, SUM({cost}) cost, SUM({disc}) discount, "
+            f"SUM({net}) net FROM {tb} WHERE period_month = %s GROUP BY region ORDER BY revenue DESC",
+            (month,))
+        for r in cur.fetchall():
+            row = {"region": r["region"] or "（未填区域）",
+                   "revenue": float(r["revenue"] or 0), "cost": float(r["cost"] or 0),
+                   "discount": float(r["discount"] or 0), "net": float(r["net"] or 0)}
+            regions.append(row)
+            for k in total:
+                total[k] += row[k]
+    trend = []
+    cur.execute(f"SELECT period_month m, SUM({rev}) revenue, SUM({cost}) cost, SUM({disc}) discount, "
+                f"SUM({net}) net FROM {tb} GROUP BY period_month ORDER BY m")
+    for r in cur.fetchall():
+        trend.append({"month": str(r["m"]), "revenue": float(r["revenue"] or 0),
+                      "cost": float(r["cost"] or 0), "discount": float(r["discount"] or 0),
+                      "net": float(r["net"] or 0)})
+    return {"months": months, "month": str(month), "regions": regions,
+            "total": {k: round(v, 2) for k, v in total.items()}, "trend": trend}
+
+
+def api_region_company(cur, qs):
+    """区域公司数据表（2026-11-27 用户确定，列结构参考桌面 sample.xlsx，仅用于区域公司利润分析路由）：
+    今年/去年两组各 5 列（营业收入、净利润不含计提总部管理费、回款额、累计回收现金收入（含税）、
+    半收付净利润不含计提总部管理费）+ 5 个同比（成本费用/半收付净利润额/半收付净利润率/回款额/回款率）。
+    取数（今年/去年表统一打处理月批次，同月份查询）：权责表 revenue/assess_net_profit；
+    半收付表 cash_income_excl_tax(=回款额)/cash_income_incl_tax/assess_net_profit。
+    口径：成本费用=营业收入-净利润不含计提总部管理费；回款额=累计回收现金收入（不含税）；
+    半收付净利润率=半收付净利润/累计回收现金收入（不含税）；回款率=回款额/营业收入；
+    额同比=(今年-去年)/|去年|；率同比=今年率-去年率（百分点）。行=区域公司（营收降序）+区域小计。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    tb = {"qc": f"`{DB_NAME}`.`profit_pure_quanze_pnl_cur`",
+          "qp": f"`{DB_NAME}`.`profit_pure_quanze_pnl_prev`",
+          "bc": f"`{DB_NAME}`.`profit_pure_banshoufu_pnl_cur`",
+          "bp": f"`{DB_NAME}`.`profit_pure_banshoufu_pnl_prev`"}
+    try:
+        cur.execute(f"SELECT DISTINCT period_month m FROM {tb['qc']} ORDER BY m")
+        months = [str(r["m"]) for r in cur.fetchall()]
+    except Exception:
+        return {"error": "权责收支表不存在，请先运行 step2_3 入库"}
+    if month not in months:
+        month = months[-1] if months else ""
+    # 区域公司名单与行序来源 = 系统设置·区域公司配置（2026-11-27 用户确定）：
+    # 行=启用的配置区域（按 sort 序）；库内存在但不在配置中的区域不进表不进小计；
+    # 配置区域在库内无数据时以 0 展示（提示配置名与数据表区域值不一致）。
+    cfg_regions = []
+    try:
+        cur.execute(f"SELECT region_name FROM `{DB_NAME}`.`profit_region_config` "
+                    f"WHERE enabled=1 ORDER BY sort, id")
+        cfg_regions = [r["region_name"] for r in cur.fetchall()]
+    except pymysql.err.MySQLError:
+        pass  # 配置表未建时回退：取库内实际区域并按营收降序
+
+    def agg_quanze(t):
+        cur.execute(f"SELECT region, SUM(COALESCE(revenue,0)) revenue, "
+                    f"SUM(COALESCE(assess_net_profit,0)) profit FROM {t} WHERE period_month=%s GROUP BY region",
+                    (month,))
+        return {r["region"] or "（未填区域）": {"revenue": float(r["revenue"] or 0),
+                "profit": float(r["profit"] or 0)} for r in cur.fetchall()}
+
+    def agg_bsf(t):
+        cur.execute(f"SELECT region, SUM(COALESCE(cash_income_excl_tax,0)) cash_excl, "
+                    f"SUM(COALESCE(cash_income_incl_tax,0)) cash_incl, "
+                    f"SUM(COALESCE(assess_net_profit,0)) profit FROM {t} WHERE period_month=%s GROUP BY region",
+                    (month,))
+        return {r["region"] or "（未填区域）": {"cash_excl": float(r["cash_excl"] or 0),
+                "cash_incl": float(r["cash_incl"] or 0), "profit": float(r["profit"] or 0)}
+                for r in cur.fetchall()}
+
+    qcs, bcs = agg_quanze(tb["qc"]), agg_bsf(tb["bc"])
+    qps, bps = agg_quanze(tb["qp"]), agg_bsf(tb["bp"])
+    zero_q, zero_b = {"revenue": 0.0, "profit": 0.0}, {"cash_excl": 0.0, "cash_incl": 0.0, "profit": 0.0}
+
+    def mk(q1, b1, q0, b0):
+        cd = {"revenue": q1["revenue"], "profit": q1["profit"],
+              "cost_fee": q1["revenue"] - q1["profit"],
+              "cash_excl": b1["cash_excl"], "cash_incl": b1["cash_incl"], "bsf_profit": b1["profit"]}
+        pd = {"revenue": q0["revenue"], "profit": q0["profit"],
+              "cost_fee": q0["revenue"] - q0["profit"],
+              "cash_excl": b0["cash_excl"], "cash_incl": b0["cash_incl"], "bsf_profit": b0["profit"]}
+
+        def yoy(c, p):
+            return None if (c is None or p is None or p == 0) else round((c - p) / abs(p) * 100, 2)
+
+        return {"cur": cd, "prev": pd,
+                # 成本费用同比、半收付净利润额同比（2026-11-30 用户确定）：不再按百分比，
+                # 均改为今年 − 去年的差额（元），>0红 <0绿；成本费用=营业收入−净利润不含计提总部管理费
+                "yoy_cost": round(cd["cost_fee"] - pd["cost_fee"], 2),
+                "yoy_bsf_amt": round(cd["bsf_profit"] - pd["bsf_profit"], 2),
+                # 半收付净利润率同比（2026-11-30 用户确定）：=（今年半收付净利润 − 去年）÷ |去年| × 100
+                # （去年为负分母取绝对值；去年为 0 → None 显示 —），与 Excel 样表口径一致
+                "yoy_bsf_rate": yoy(cd["bsf_profit"], pd["bsf_profit"]),
+                # 回款额同比（2026-11-30 用户确定）：今年−去年差额（元），>0红 <0绿；
+                # 取数列用累计回收现金收入（含税）cash_incl（不含税列仍用于回款额金额列与回款率）
+                "yoy_cashback": round(cd["cash_incl"] - pd["cash_incl"], 2),
+                # 回款率同比（2026-11-30 用户确定）：与半收付净利润率同比同款相对增长率，
+                # 数据换成累计回收现金收入（含税）：（今年含税 − 去年含税）÷ |去年含税| × 100
+                "yoy_cashback_rate": yoy(cd["cash_incl"], pd["cash_incl"]),
+                # 累计回收现金收入（不含税）额/率同比（2026-12-04 用户确定）：算法同含税两列，基础数据用不含税 cash_excl
+                "yoy_cash_excl": round(cd["cash_excl"] - pd["cash_excl"], 2),
+                "yoy_cash_excl_rate": yoy(cd["cash_excl"], pd["cash_excl"])}
+
+    if cfg_regions:
+        regions = cfg_regions  # 名单与行序以配置为准
+    else:
+        regions = sorted(set(qcs) | set(qps) | set(bcs) | set(bps))
+    rows = [dict(mk(qcs.get(rg, zero_q), bcs.get(rg, zero_b),
+                    qps.get(rg, zero_q), bps.get(rg, zero_b)), region=rg) for rg in regions]
+    if not cfg_regions:
+        rows.sort(key=lambda r: -r["cur"]["revenue"])
+
+    def sum_q(d):
+        return {"revenue": sum(x["revenue"] for x in d), "profit": sum(x["profit"] for x in d)}
+
+    def sum_b(d):
+        return {"cash_excl": sum(x["cash_excl"] for x in d), "cash_incl": sum(x["cash_incl"] for x in d),
+                "profit": sum(x["profit"] for x in d)}
+
+    # 区域小计 = 展示行（配置启用的区域）之和（2026-11-27 用户确定：合计与可见行一致，
+    # 不含未配置区域的数据）；未配置时 regions=全库区域，两者天然相等。
+    total = mk(sum_q([qcs.get(rg, zero_q) for rg in regions]),
+               sum_b([bcs.get(rg, zero_b) for rg in regions]),
+               sum_q([qps.get(rg, zero_q) for rg in regions]),
+               sum_b([bps.get(rg, zero_b) for rg in regions])) if rows else None
+    return {"month": str(month), "rows": rows, "total": total}
+
+
+# ── 项目分析（2026-11-28 新增，分析报表查看·项目分析路由专用）──
+# 权责收支表指标列：(库列名, 展示名)
+PA_QZ_COLS = [
+    ("revenue", "营业收入"),
+    ("discount_amount", "折让金额"),
+    ("monthly_parking_income", "月租停车收入"),
+    ("temp_parking_income", "临停收入"),
+    ("energy_service_income", "能源服务收入"),
+    ("outsourcing_cost", "业务外包成本"),
+    ("own_labor_cost", "项目自有人力"),
+    ("engineering_cost", "工程成本"),
+    ("energy_cost", "能耗成本"),
+    ("management_expense", "管理费用"),
+    ("assess_net_profit", "考核净利润（未含管理费）"),
+]
+# 半收付表指标列：(输出键, 展示名)；bsf_net_profit 源列为 assess_net_profit（与报表口径一致）
+PA_BS_COLS = [
+    ("cash_income_excl_tax", "累计回收现金收入（不含税）"),
+    ("cash_income_incl_tax", "累计回收现金收入（含税）"),
+    ("bsf_net_profit", "半收付净利润（调整账期前）"),
+]
+# 指标 → 源表 sheet 与源表头（2026-12-03 用户确定：口径说明需写明取源表哪个表头）。
+# 源头为纯净表（今年/去年纯净表.xlsx）的 权责收支明细表 / 半收付收支明细表 sheet，
+# 表头名与 step2_2_pure_std.py FIELD_DEFS 的源别名一致。
+PA_SRC_HEADERS = {
+    "revenue": ("权责收支明细表", "营业收入"),
+    "discount_amount": ("权责收支明细表", "折让金额"),
+    "monthly_parking_income": ("权责收支明细表", "月租停车收入"),
+    "temp_parking_income": ("权责收支明细表", "临停收入"),
+    "energy_service_income": ("权责收支明细表", "能源服务收入"),
+    "outsourcing_cost": ("权责收支明细表", "业务外包成本"),
+    "own_labor_cost": ("权责收支明细表", "项目自有人力"),
+    "engineering_cost": ("权责收支明细表", "工程费用"),
+    "energy_cost": ("权责收支明细表", "能耗成本"),
+    "management_expense": ("权责收支明细表", "管理费用"),
+    "assess_net_profit": ("权责收支明细表", "考核净利润未含管理费"),
+    "cash_income_excl_tax": ("半收付收支明细表", "累计回收现金收入（不含税）"),
+    "cash_income_incl_tax": ("半收付收支明细表", "累计回收现金收入（含税）"),
+    "bsf_net_profit": ("半收付收支明细表", "考核净利润未含管理费"),
+}
+
+
+def api_project_analysis(cur, qs):
+    """项目分析：行=项目（按立项编码，仅真实项目：编码非空、不含'.'、非 JKS999 调整行），
+    指标=今年/去年双列（元），今年← *_cur 表、去年← *_prev 表（同处理月批次）。
+    元数据（项目名/区域/属性/法人/项目状态）优先权责·当年，缺失按 当年半收付→去年权责→去年半收付 回退。
+    法人过滤与报表一致（profit_filter_config enabled=1 关键字，legal_mode=all 不过滤）。
+    同一编码多行时金额累加、元数据取首行。前端做维度勾选/方向/区域/属性/搜索筛选与小计。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    legal_mode = (qs.get("legal_mode", ["exclude"])[0] or "exclude").strip()
+    tbn = {"qc": "profit_pure_quanze_pnl_cur", "qp": "profit_pure_quanze_pnl_prev",
+           "bc": "profit_pure_banshoufu_pnl_cur", "bp": "profit_pure_banshoufu_pnl_prev"}
+    tb = {k: f"`{DB_NAME}`.`{v}`" for k, v in tbn.items()}
+    try:
+        cur.execute(f"SELECT DISTINCT period_month m FROM {tb['qc']} ORDER BY m")
+        months = [str(r["m"]) for r in cur.fetchall()]
+    except Exception:
+        return {"error": "权责收支表不存在，请先运行 step2_3 入库"}
+    if month not in months:
+        month = months[-1] if months else ""
+    legal_kws = load_legal_kws(cur, legal_mode)
+    # 区域名单以「区域公司配置」为唯一来源（2026-11-30 用户确定）：仅展示启用的配置区域，
+    # 库内存在但不在配置中的区域行（如金匠/集团总部/安保/空间调整）不进表也不进小计；
+    # 配置表未建时回退为数据实际区域。
+    cfg_regions = []
+    try:
+        cur.execute(f"SELECT region_name FROM `{DB_NAME}`.`profit_region_config` "
+                    f"WHERE enabled=1 ORDER BY sort, id")
+        cfg_regions = [r["region_name"] for r in cur.fetchall()]
+    except pymysql.err.MySQLError:
+        pass
+
+    REAL = ("lixiang_code IS NOT NULL AND lixiang_code <> '' "
+            "AND lixiang_code NOT LIKE '%%.%%' AND lixiang_code <> 'JKS999'")
+    sel_q = ", ".join(f"`{c}`" for c, _ in PA_QZ_COLS)
+    sel_b = ", ".join(("`assess_net_profit` AS `bsf_net_profit`" if k == "bsf_net_profit" else f"`{k}`")
+                      for k, _ in PA_BS_COLS)
+
+    def fetch(key, sel, keys):
+        sql = (f"SELECT lixiang_code, assess_project, region, assess_attr, legal_company, project_status, {sel} "
+               f"FROM {tb[key]} WHERE period_month=%s AND {REAL}")
+        args = [month]
+        lg = legal_sql_of(cur, tbn[key], legal_kws)
+        if lg:
+            sql += " " + lg[0]
+            args += lg[1]
+        cur.execute(sql, tuple(args))
+        out = {}
+        for r in cur.fetchall():
+            code = (r["lixiang_code"] or "").strip()
+            v = {k: (float(r[k]) if r[k] is not None else None) for k in keys}
+            if code in out:  # 同一编码多行：金额累加（None 视为 0，双方皆 None 保持 None）
+                for k in keys:
+                    a, b = out[code]["_v"][k], v[k]
+                    out[code]["_v"][k] = None if (a is None and b is None) else (a or 0) + (b or 0)
+            else:
+                out[code] = {"name": r["assess_project"], "region": r["region"],
+                             "attr": r["assess_attr"], "legal": r["legal_company"],
+                             "status": (r["project_status"] or "").strip(), "_v": v}
+        return out
+
+    qz_keys = [c for c, _ in PA_QZ_COLS]
+    bs_keys = [k for k, _ in PA_BS_COLS]
+    qc, qp = fetch("qc", sel_q, qz_keys), fetch("qp", sel_q, qz_keys)
+    bc, bp = fetch("bc", sel_b, bs_keys), fetch("bp", sel_b, bs_keys)
+
+    # 半收付净利润同比额（2026-12-03 用户确定：仅作为「重点项目」筛选条件，不在表格中展示）。
+    # 口径与据项目状态分析一致（缺失视为 0）：
+    #   当年调整账期后 = 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231
+    #   去年调整账期后 = 半收付净利润·去年 + 截至去年1月至目标月 − 前年·截至前年1231
+    #   同比额 = 当年调整账期后 − 去年调整账期后；未达账期取欠费明细「大业主未到账期金额」，业权=单一业权
+    def debt_unreached(tk):
+        tbn_debt = {"debt_cur": "profit_debt_cur", "debt_prev": "profit_debt_prev",
+                    "debt_target": "profit_debt_target", "debt_before_prev": "profit_debt_before_prev"}
+        out = {}
+        try:
+            cur.execute(f"SELECT lixiang_code, SUM(COALESCE(unreached_amount,0)) v "
+                        f"FROM `{DB_NAME}`.`{tbn_debt[tk]}` "
+                        f"WHERE period_month=%s AND TRIM(ownership_attr)='单一业权' AND {REAL} "
+                        f"GROUP BY lixiang_code", (month,))
+            out = {r["lixiang_code"]: float(r["v"] or 0) for r in cur.fetchall()}
+        except pymysql.err.MySQLError:
+            pass
+        return out
+    ucc = debt_unreached("debt_cur")            # 截至当年未达账期
+    ucy = debt_unreached("debt_prev")           # 截至去年1231
+    ut = debt_unreached("debt_target")          # 截至去年1月至目标月
+    ub = debt_unreached("debt_before_prev")     # 前年·截至前年1231
+
+    rows = []
+    for code in sorted(set(qc) | set(qp) | set(bc) | set(bp)):
+        src = qc.get(code) or bc.get(code) or qp.get(code) or bp.get(code)
+        if cfg_regions and src["region"] not in cfg_regions:
+            continue  # 不在区域配置中的区域行不展示
+        v = {}
+        for k in qz_keys:
+            v[k] = [qc.get(code, {}).get("_v", {}).get(k), qp.get(code, {}).get("_v", {}).get(k)]
+        for k in bs_keys:
+            v[k] = [bc.get(code, {}).get("_v", {}).get(k), bp.get(code, {}).get("_v", {}).get(k)]
+        bsf_c = (bc.get(code, {}).get("_v", {}).get("bsf_net_profit")) or 0.0
+        bsf_p = (bp.get(code, {}).get("_v", {}).get("bsf_net_profit")) or 0.0
+        # 2026-12-03 用户确定：调整账期后数值随行下发（前端展示两列），同比额=两者之差
+        adj_cur = bsf_c + ucc.get(code, 0.0) - ucy.get(code, 0.0)   # 当年调整账期后
+        adj_prev = bsf_p + ut.get(code, 0.0) - ub.get(code, 0.0)    # 去年调整账期后
+        rows.append({"code": code, "name": src["name"], "region": src["region"],
+                     "attr": src["attr"], "legal": src["legal"], "status": src.get("status", ""),
+                     "bsf_adj_prev": round(adj_prev, 2), "bsf_adj_cur": round(adj_cur, 2),
+                     "yoy_bsf_adj": round(adj_cur - adj_prev, 2), "v": v})
+    return {"month": str(month), "months": months,
+            "metrics": {**{c: cn for c, cn in PA_QZ_COLS}, **{k: cn for k, cn in PA_BS_COLS}},
+            # 指标 → 源表 sheet+源表头（前端口径行与下拉悬停展示，2026-12-03 用户确定）
+            "metric_src": PA_SRC_HEADERS,
+            # 指标按来源表分组（前端两个多选下拉分别展示权责表/半收付表指标）
+            "metric_groups": {"权责收支表": {c: cn for c, cn in PA_QZ_COLS},
+                              "半收付表": {k: cn for k, cn in PA_BS_COLS}},
+            "regions": cfg_regions if cfg_regions
+                       else sorted({r["region"] for r in rows if r["region"]}),
+            "attrs": sorted({r["attr"] for r in rows if r["attr"]}),
+            "statuses": sorted({r["status"] for r in rows if r["status"]}),
+            "rows": rows}
+
+
+def api_tables(cur, qs=None):
+    """表清单+导航数量角标：month 参数指定时，行数只统计该账期（2026-11-26 用户确定：
+    路由上的数据数量也要按右上角数据月份筛选），缺省口径不变（全表行数）。"""
+    month = ((qs or {}).get("month", [""])[0] or "").strip()
+    out = []
+    for tid, cfg in TABLES.items():
+        if month:
+            cur.execute(f"SELECT COUNT(*) n FROM `{DB_NAME}`.`{cfg['table']}` "
+                        f"WHERE period_month = %s", (month,))
+        else:
+            cur.execute(f"SELECT COUNT(*) n FROM `{DB_NAME}`.`{cfg['table']}`")
+        n = cur.fetchone()["n"]
+        cur.execute(f"SELECT DISTINCT period_month FROM `{DB_NAME}`.`{cfg['table']}` "
+                    f"ORDER BY period_month DESC")
+        months = [r["period_month"] for r in cur.fetchall()]
+        out.append({"id": tid, "label": cfg["label"], "rows": n, "months": months,
+                    "legal": bool(cfg["legal_col"])})
+    return out
+
+
+def api_quality(cur, qs):
+    """异常项目数据核查：台账最新快照中「日期与项目状态不匹配」的项目（2026-11-26 用户确定规则）：
+    已撤场→缺撤场时间（缺进场不算）；已进场/待撤场→缺进场时间。未进场无时间是正常状态，不算异常。"""
+    cur.execute(f"SELECT MAX(period_month) m FROM `{DB_NAME}`.`profit_project_baseinfo`")
+    mon = cur.fetchone()["m"]
+    # 全局数据月份筛选（2026-11-26 用户确定：除系统设置外所有表按右上角数据时间筛选）
+    month = (qs.get("month", [""])[0] or "").strip() or mon
+    cur.execute(f"SELECT COUNT(*) n FROM `{DB_NAME}`.`profit_project_baseinfo` WHERE period_month = %s", (month,))
+    has_data = cur.fetchone()["n"] > 0
+    cond = ("WHERE period_month = %s AND ((project_status = '已撤场' AND exit_date IS NULL)"
+            " OR (project_status IN ('已进场', '待撤场') AND entry_date IS NULL))")
+    cur.execute(f"SELECT * FROM `{DB_NAME}`.`profit_project_baseinfo` {cond} "
+                f"ORDER BY project_status, lixiang_code", (month,))
+    raw = cur.fetchall()  # 先取数：get_columns 在同一 cursor 上执行 SHOW FULL COLUMNS 会覆盖结果集
+    cols = get_columns(cur, "profit_project_baseinfo")
+    names = [n for n, _ in cols]
+    rows = []
+    for r in raw:
+        st, ed, xd = r.get("project_status") or "", r.get("entry_date"), r.get("exit_date")
+        miss_e, miss_x = ed is None, xd is None
+        if st == "已撤场":
+            problem = "缺进场和撤场时间" if (miss_e and miss_x) else "缺撤场时间"
+        else:
+            problem = "缺进场时间"
+        rows.append({**{k: _jsonify(v) for k, v in r.items() if k in names and k != "id"},
+                     "problem": problem})
+    stats = {}
+    for r in rows:
+        stats[r["project_status"]] = stats.get(r["project_status"], 0) + 1
+    return {"month": str(month or ""), "latest": str(mon or ""), "available": has_data,
+            "total": len(rows), "stats": stats, "columns": names, "rows": rows}
+
+
+def api_query(cur, params):
+    tid = params.get("t", [""])[0]
+    cfg = TABLES.get(tid)
+    if not cfg:
+        raise ValueError(f"未知表: {tid}")
+    cols = get_columns(cur, cfg["table"])
+    col_names = [n for n, _ in cols]
+    col_labels = {n: l for n, l in cols}
+    conds, excluded = build_conds(cfg, params, cur)
+    where = where_of(conds)
+    args = [a for _, _, as_ in conds for a in as_]
+
+    cur.execute(f"SELECT COUNT(*) n FROM `{DB_NAME}`.`{cfg['table']}` WHERE {where}", tuple(args))
+    total = cur.fetchone()["n"]
+
+    page = max(int(params.get("page", ["1"])[0]), 1)
+    size = min(max(int(params.get("size", ["15"])[0]), 1), 500)
+    order = ", ".join(f"`{c}`" for c in ("period_month", "region", "lixiang_code") if c in col_names)
+    cur.execute(f"SELECT {', '.join('`' + c + '`' for c in col_names)} "
+                f"FROM `{DB_NAME}`.`{cfg['table']}` WHERE {where} "
+                f"ORDER BY {order} LIMIT %s OFFSET %s",
+                tuple(args) + (size, (page - 1) * size))
+    rows = [{k: _jsonify(v) for k, v in r.items()} for r in cur.fetchall()]
+
+    # 金额汇总（当前全部筛选结果，非当前页）
+    money_cols = [c for c in col_names if c in MONEY_KEYS]
+    sums = {}
+    if money_cols:
+        select_sums = ", ".join(f"SUM(`{c}`) AS s{i}" for i, c in enumerate(money_cols))
+        cur.execute(f"SELECT {select_sums} FROM `{DB_NAME}`.`{cfg['table']}` WHERE {where}",
+                    tuple(args))
+        row = cur.fetchone()
+        sums = {c: (round(float(row[f"s{i}"]), 2) if row[f"s{i}"] is not None else None)
+                for i, c in enumerate(money_cols)}
+
+    # 筛选选项：各字段的 distinct 不受该字段自身筛选影响（否则选中后其它选项消失）
+    options = {}
+    for f in cfg["filters"]:
+        sub_where = where_of([(fl, sql, as_) for fl, sql, as_ in conds if fl != f])
+        sub_args = [a for fl, _, as_ in conds if fl != f for a in as_]
+        cur.execute(f"SELECT DISTINCT `{f}` v FROM `{DB_NAME}`.`{cfg['table']}` "
+                    f"WHERE `{f}` IS NOT NULL AND `{f}` <> '' AND {sub_where} "
+                    f"ORDER BY v LIMIT 300", tuple(sub_args))
+        options[f] = [r["v"] for r in cur.fetchall()]
+
+    return {"total": total, "page": page, "size": size, "excluded": excluded,
+            "legal": bool(cfg["legal_col"]),
+            "columns": col_names, "col_labels": col_labels, "money_keys": sorted(money_cols),
+            "sums": sums, "rows": rows, "options": options}
+
+
+def _safe_file_path(base, name):
+    """文件名安全校验（2026-11-30）：仅 .xlsx、禁止路径分隔符/..、解析后必须仍在 base 内。"""
+    if not base or not name or "/" in name or "\\" in name or ".." in name:
+        return None
+    if not re.match(r"^[\w\u4e00-\u9fff（）()\-．.、 ]+\.xlsx$", name) or name.startswith("~$"):
+        return None
+    p = os.path.abspath(os.path.join(base, name))
+    if os.path.commonpath([os.path.abspath(base), p]) != os.path.abspath(base):
+        return None
+    return p
+
+
+def api_files_list(qs):
+    """右上角下载清单：源数据 = datasource\\{month}\\（月份文件夹缺文件回退根目录，
+    与流水线定位规则一致）；标准化文件 = std\\*.xlsx（最新一次流水线产物，按月覆盖）。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    if not re.match(r"^\d{6}$", month):
+        try:
+            subs = [d for d in os.listdir(DATASOURCE_DIR)
+                    if re.match(r"^\d{6}$", d) and os.path.isdir(os.path.join(DATASOURCE_DIR, d))]
+            month = max(subs) if subs else ""
+        except OSError:
+            month = ""
+
+    def lst(d):
+        try:
+            out = []
+            for n in os.listdir(d):
+                p = os.path.join(d, n)
+                if os.path.isfile(p) and n.lower().endswith(".xlsx") and not n.startswith("~$"):
+                    st = os.stat(p)
+                    out.append({"name": n, "size": st.st_size, "mtime": datetime.datetime
+                                .fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M")})
+            return sorted(out, key=lambda x: x["name"])
+        except OSError:
+            return []
+
+    src_dir = os.path.join(DATASOURCE_DIR, month) if month else DATASOURCE_DIR
+    source = lst(src_dir)
+    if not source and month:
+        source = lst(DATASOURCE_DIR)
+        src_dir = DATASOURCE_DIR
+    # 标准化文件（2026-11-30 分年月改造）：std\{month}\ 优先，缺则回退 std 根目录（旧扁平产物）
+    std_dir = os.path.join(STD_DIR, month) if month else STD_DIR
+    std = lst(std_dir)
+    if not std and month:
+        std = lst(STD_DIR)
+        std_dir = STD_DIR
+    return {"month": month, "source": source, "source_dir": src_dir,
+            "std": std, "std_dir": std_dir}
+
+
+def api_files_zip(qs):
+    """勾选文件 ZIP 打包下载（2026-11-30）：files=kind:name|kind:name，
+    kind ∈ {source, std}。source 按 month 取 datasource\\{month}\\（缺月回退根目录，
+    与 api_files_list 一致），std 取 STD_DIR。逐个经 _safe_file_path 校验，
+    不存在/不合法的跳过不打断整包。ZIP 内结构：数据源表/<name>、标准数据/<name>。
+    成功返回 (bytes, packed, skipped)；无任何可打包文件返回 {"error": ...}。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    files = (qs.get("files", [""])[0] or "").strip()
+    if not re.match(r"^\d{6}$", month):
+        return {"error": "缺少有效的数据月份 month 参数"}
+    if not files:
+        return {"error": "缺少 files 参数"}
+
+    src_base = os.path.join(DATASOURCE_DIR, month)
+    if not os.path.isdir(src_base):
+        src_base = DATASOURCE_DIR
+    std_base = os.path.join(STD_DIR, month)   # 标准数据按数据月份文件夹取，缺则回退 std 根目录
+    if not os.path.isdir(std_base):
+        std_base = STD_DIR
+    pairs, skipped = [], []
+    for item in files.split("|"):
+        item = item.strip()
+        if not item or ":" not in item:
+            continue
+        kind, _, name = item.partition(":")
+        kind, name = kind.strip(), name.strip()
+        if kind == "source":
+            base, arcdir = src_base, "数据源表"
+        elif kind == "std":
+            base, arcdir = std_base, "标准数据"
+        else:
+            base = arcdir = None
+        fp = _safe_file_path(base, name) if base else None
+        if kind == "std" and (not fp or not os.path.isfile(fp)):
+            fp = _safe_file_path(STD_DIR, name)   # 月份文件夹缺文件回退 std 根目录
+        if not fp or not os.path.isfile(fp):
+            skipped.append(name or item)
+            continue
+        pairs.append((fp, f"{arcdir}/{name}"))
+    if not pairs:
+        return {"error": "所选文件均不存在或名称不合法" +
+                (f"（跳过：{'、'.join(skipped)}）" if skipped else "")}
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fp, arc in pairs:
+            with open(fp, "rb") as f:
+                zf.writestr(arc, f.read())
+    return buf.getvalue(), len(pairs), skipped
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, code, body, ctype="application/json; charset=utf-8"):
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        try:
+            if path == "/":
+                with open(HTML_PATH, "rb") as f:
+                    return self._send(200, f.read(), "text/html; charset=utf-8")
+            if path == "/api/files_list":
+                return self._send(200, api_files_list(parse_qs(urlparse(self.path).query)))
+            if path == "/api/files_zip":
+                r = api_files_zip(parse_qs(urlparse(self.path).query))
+                if isinstance(r, dict):
+                    return self._send(400, r)
+                data, packed, skipped = r
+                ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("X-Zip-Packed", str(packed))
+                self.send_header("X-Zip-Skipped", "|".join(skipped))
+                self.send_header("Access-Control-Expose-Headers", "X-Zip-Packed, X-Zip-Skipped")
+                self.send_header("Content-Disposition",
+                                 f"attachment; filename*=UTF-8''{quote('数据文件_' + ts + '.zip')}")
+                self.end_headers()
+                self.wfile.write(data)
+            if path == "/api/file_download":
+                qs = parse_qs(urlparse(self.path).query)
+                kind = (qs.get("kind", [""])[0] or "").strip()
+                name = (qs.get("name", [""])[0] or "").strip()
+                month = (qs.get("month", [""])[0] or "").strip()
+                base = None
+                if kind == "source":
+                    base = (os.path.join(DATASOURCE_DIR, month)
+                            if re.match(r"^\d{6}$", month) else None)
+                elif kind == "std":
+                    # 标准数据按数据月份文件夹取，缺则回退 std 根目录（旧扁平产物）
+                    base = os.path.join(STD_DIR, month) if re.match(r"^\d{6}$", month) else STD_DIR
+                    if not os.path.isdir(base):
+                        base = STD_DIR
+                fp = _safe_file_path(base, name)
+                if not fp or not os.path.isfile(fp):
+                    return self._send(404, {"error": "文件不存在或名称不合法"})
+                with open(fp, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type",
+                                 "application/vnd.openxmlformats-officedocument."
+                                 "spreadsheetml.sheet")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Disposition",
+                                 f"attachment; filename*=UTF-8''{quote(name)}")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            conn = get_conn()
+            try:
+                cur = conn.cursor()
+                if path == "/api/tables":
+                    return self._send(200, api_tables(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/dash":
+                    return self._send(200, api_dash(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/region_company":
+                    return self._send(200, api_region_company(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/project_analysis":
+                    return self._send(200, api_project_analysis(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/query":
+                    return self._send(200, api_query(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/rep_dims":
+                    return self._send(200, api_rep_dims(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/rep_data":
+                    return self._send(200, api_rep_data(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/rep_drill":
+                    return self._send(200, api_rep_drill(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/rep_unmatched":
+                    return self._send(200, api_rep_unmatched(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/quality":
+                    return self._send(200, api_quality(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/ac_data":
+                    return self._send(200, api_ac_data(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/ac_rule_get":
+                    return self._send(200, api_ac_rule_get(cur, parse_qs(urlparse(self.path).query)))
+                return self._send(404, {"error": "not found"})
+            finally:
+                conn.close()
+        except Exception as e:
+            return self._send(500, {"error": str(e)})
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        try:
+            if path != "/api/ac_rule_save":
+                return self._send(404, {"error": "not found"})
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(n).decode("utf-8"))
+            except Exception as e:
+                return self._send(400, {"error": f"请求体解析失败: {e}"})
+            conn = get_conn()
+            try:
+                cur = conn.cursor()
+                result = save_ac_rule(cur, payload)
+                conn.commit()
+                return self._send(200, result)
+            finally:
+                conn.close()
+        except Exception as e:
+            return self._send(500, {"error": str(e)})
+
+    def log_message(self, fmt, *args):
+        print(f"[{datetime.datetime.now():%H:%M:%S}] {self.address_string()} {fmt % args}")
+
+
+def main():
+    print("=" * 70)
+    print(f"H5 数据查询服务  http://localhost:{PORT}")
+    print(f"页面: {HTML_PATH}")
+    print(f"数据源: MySQL {DB_NAME}（9 张表，全字段展示 + 金额汇总）  Ctrl+C 停止")
+    print("=" * 70)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

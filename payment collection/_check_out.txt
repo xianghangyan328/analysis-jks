@@ -1,0 +1,6 @@
+CONFIG_TARGET = D:\sandbox\analysis\payment collection\datasource\撤场项目欠费清单（含取数口径）.xlsx
+exists = True
+sheets = ['透视', '截止1231多业权撤场项目', '数据透视', '区域欠费汇总', '多业权撤场欠费', '区域透视', '多业权透视', '撤场项目欠费清单', '大业主透视', '撤场项目欠费清单 (3)', '月会报告表格透视', '撤场项目欠费清单-取数口径', '取数步骤', '25年在管及撤场后底稿', 'Sheet3', '撤场项目欠费清单 (2)', 'Sheet2', 'Sheet1', 'Sheet1 (2)']
+sheet = 撤场项目欠费清单-取数口径, exists=True
+FOUND D3020210830301G: [(363, 362)]
+FOUND P30202411002601G: [(398, 397)]

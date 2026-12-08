@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "id": "src_arrears",
+  "display": "欠费明细（今年/去年/前年/目标月）",
+  "produced_by": "员工月度提供（source of truth，不可由脚本再生）",
+  "consumed_by": [
+    "profit/profit_project_status_calc.py",
+    "payment term/payment_translate_combine.py（读 thisyear.xlsx / lastyear.xlsx 副本）"
+  ],
+  "file_pattern": "^(今年|去年|前年)欠费明细(-目标月)?\\.xlsx$",
+  "sheet": { "mode": "cardinality", "note": "现状不一致：project_status 取第一个 sheet；payment_term 取 max_row 最大 sheet；目标月版本写死 欠费分类分关联方明细表-管理口径" },
+  "header": { "mode": "fixed", "row": 3, "search_rows_fallback": 20 },
+  "title_rows": { "1": "标题（截止 2026年10月应收款欠费分类…）", "2": "单位（元）" },
+  "data_start": "header_row + 1",
+  "columns": [
+    { "std": "序号", "required": true, "aliases": ["序号"] },
+    { "std": "区域", "required": true, "aliases": ["区域"] },
+    { "std": "立项编码", "required": true, "aliases": ["立项编码"] },
+    { "std": "项目名称", "required": true, "aliases": ["项目名称", "考核项目"] },
+    { "std": "法人名称", "required": false, "aliases": ["法人名称"] },
+    { "std": "考核属性", "required": true, "aliases": ["考核属性"] },
+    { "std": "业权属性", "required": true, "aliases": ["业权属性"] },
+    { "std": "年度", "required": false, "aliases": ["年度"] },
+    { "std": "小业主欠费小计", "required": true, "aliases": ["小业主欠费小计"] },
+    { "std": "大业主分类", "required": false, "aliases": ["大业主分类"] },
+    { "std": "关联方分类", "required": false, "aliases": ["关联方分类"] },
+    { "std": "大业主欠费小计", "required": true, "aliases": ["大业主欠费小计"] },
+    { "std": "考核欠费合计", "required": true, "aliases": ["考核欠费合计"] },
+    { "std": "大业主未到账期", "required": false, "aliases": ["其中：大业主未到账期金额"] }
+  ],
+  "column_count": { "expected": 39, "tolerance": 3, "note": "欠费分类明细列数随业务扩展（当前 39 列），中间明细类列允许增减" },
+  "row_checks": [
+    { "type": "min_data_rows", "value": 1000 },
+    { "type": "non_empty_ratio", "std": "区域", "min": 0.98 },
+    { "type": "sum_consistency", "target": "考核欠费合计", "equals_sum_of": ["小业主欠费小计", "大业主欠费小计"], "tolerance_pct": 0.5 }
+  ],
+  "known_risk": "文件名子串重叠：去年欠费明细 / 去年欠费明细-目标月 会互相误判（代码已有最长匹配补丁）；sheet 与表头行两套假设不统一"
+}
