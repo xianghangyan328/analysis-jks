@@ -2366,9 +2366,11 @@ async function drillDerived(key, m, s) {
     const region = (key || "").split("|")[3] || "—";
     drillEl._meta = { ...(drillEl._meta || {}), metric: m, region,
                       detailLabel: (drillEl._meta && drillEl._meta.label) || "派生指标" };
-    // 列宽：同比列多时压缩 4 个固定文本列，其余数值列（构成项 + 同比 + 结果）平分剩余宽度
+    // 仅「半收付净利润同比额（调整账期后）」下钻 dialog 取消法人公司列（2026-12-11 用户确定）；其余派生下钻保留
+    const showLegal = !yoyCols.length;
+    // 列宽：同比列多时压缩固定文本列，其余数值列（构成项 + 同比 + 结果）平分剩余宽度
     const nCols = comps.length + yoyCols.length;
-    const fixed = yoyCols.length ? [9, 12, 12, 8] : [11, 14, 16, 9];
+    const fixed = yoyCols.length ? [9, 12, 8] : [11, 14, 16, 9];
     const rest = (100 - fixed.reduce((a, b) => a + b, 0)) / (nCols + 1);
     const COLS = `<colgroup>` + fixed.map(w => `<col style="width:${w}%">`).join("")
       + Array.from({ length: nCols + 1 }, () => `<col style="width:${rest}%">`).join("") + `</colgroup>`;
@@ -2379,12 +2381,12 @@ async function drillDerived(key, m, s) {
       return `<th${attr} title="${esc(c.label)}：同比值 = 今年 − 去年（万元差额，成本类正绿负红、其余正红负绿）；派生指标按各自公式分别算今年/去年值后相减">`
         + `${esc(c.label)}<br><span style="font-weight:400;color:${cost ? "#fff" : "#64748b"}">同比值(万元)</span></th>`;
     }).join("");
-    const headRow = `<tr><th>立项编码</th><th>项目名称</th><th>法人名称</th><th>项目状态</th>`
+    const headRow = `<tr><th>立项编码</th><th>项目名称</th>${showLegal ? "<th>法人名称</th>" : ""}<th>项目状态</th>`
       + comps.map(c => `<th class="num nest" data-nest-k="${c.key}" title="点击查看该列${c.isDer ? "的算法与相关指标" : "的取值来源"}">`
         + `${esc(c.cn)}（万元）<br><span style="font-weight:400;color:#64748b">${esc(c.src)}</span></th>`).join("")
       + yoyTh
       + `<th class="num">${esc((drillEl._meta && drillEl._meta.label) || "计算结果")}（万元）</th></tr>`;
-    const sumRow = `<tr class="sum"><td colspan="4">合计（${rows.length} 个项目，其中 ${negCount} 个为负）</td>`
+    const sumRow = `<tr class="sum"><td colspan="${showLegal ? 4 : 3}">合计（${rows.length} 个项目，其中 ${negCount} 个为负）</td>`
       + colTotals.map(v => `<td class="num">${fmt(v)}</td>`).join("")
       + yoyTotals.map(v => `<td class="num">${fmt(v)}</td>`).join("")
       + `<td class="num">${fmt(totalResult)}</td></tr>`;
@@ -2398,7 +2400,7 @@ async function drillDerived(key, m, s) {
         return `<td class="num"><span class="${t}" style="color:${c};font-weight:600">${fmt(v)}</span></td>`;
       }).join("");
       return `<tr${neg ? ' class="neg"' : ""}><td>${esc(r.code || "")}</td><td>${esc(r.name || "")}</td>`
-        + `<td title="${esc(lg)}">${esc(lg.length > 12 ? lg.slice(0, 12) + "…" : lg)}</td>`
+        + (showLegal ? `<td title="${esc(lg)}">${esc(lg.length > 12 ? lg.slice(0, 12) + "…" : lg)}</td>` : "")
         + `<td class="dimCell">${esc(r.status || "—")}</td>`
         + valCells + yoyCells
         + `<td class="num">${fmt(r.result)}</td></tr>`;
