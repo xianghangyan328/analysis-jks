@@ -780,16 +780,25 @@ def api_region_company(cur, qs):
     """区域公司数据表（2026-11-27 用户确定，列结构参考桌面 sample.xlsx，仅用于区域公司利润分析路由）：
     今年/去年两组各 5 列（营业收入、净利润不含计提总部管理费、回款额、累计回收现金收入（含税）、
     半收付净利润不含计提总部管理费）+ 5 个同比（成本费用/半收付净利润额/半收付净利润率/回款额/回款率）。
-    取数（今年/去年表统一打处理月批次，同月份查询）：权责表 revenue/assess_net_profit；
+    取数（今年/去年表统一打处理月批次，同月份查询）：权责表 revenue/assess_net_profit/discount_amount；
     半收付表 cash_income_excl_tax(=回款额)/cash_income_incl_tax/assess_net_profit。
+    2026-12-11 用户确定：cur/prev 各增 discount（权责表折让金额汇总，元，库内为负数）；
+    绝对值展示与「同比额 = |今年| − |去年|」由前端按展示口径计算，服务端不改写原值。
+    2026-12-11 修复：四张纯净表统一按 legal_mode（本接口缺省 all 不过滤 / exclude 过滤）+ profit_filter_config
+    enabled=1 关键字做法人过滤（legal_company/legal_entity，NULL 视为无法人保留），与 api_rep_data 同款。
     口径：成本费用=营业收入-净利润不含计提总部管理费；回款额=累计回收现金收入（不含税）；
     半收付净利润率=半收付净利润/累计回收现金收入（不含税）；回款率=回款额/营业收入；
     额同比=(今年-去年)/|去年|；率同比=今年率-去年率（百分点）。行=区域公司（营收降序）+区域小计。"""
     month = (qs.get("month", [""])[0] or "").strip()
-    tb = {"qc": f"`{DB_NAME}`.`profit_pure_quanze_pnl_cur`",
-          "qp": f"`{DB_NAME}`.`profit_pure_quanze_pnl_prev`",
-          "bc": f"`{DB_NAME}`.`profit_pure_banshoufu_pnl_cur`",
-          "bp": f"`{DB_NAME}`.`profit_pure_banshoufu_pnl_prev`"}
+    TB = {"qc": "profit_pure_quanze_pnl_cur", "qp": "profit_pure_quanze_pnl_prev",
+          "bc": "profit_pure_banshoufu_pnl_cur", "bp": "profit_pure_banshoufu_pnl_prev"}
+    tb = {k: f"`{DB_NAME}`.`{v}`" for k, v in TB.items()}
+    # 法人过滤跟随筛选栏（2026-12-11 修复）：与 api_rep_data 共用 legal_sql_of / load_legal_kws，
+    # 四张纯净表按各自法人列（legal_company/legal_entity）排除命中关键字行；legal_mode=all 不过滤。
+    # 缺省 all 而非 exclude：首页看板 loadDash() 与 make_embed_h5 快照也调本接口且不带参数，
+    # 保持它们原有「不过滤」口径不变；只有区域公司利润分析视图的 loadRegionCo() 显式传筛选栏开关状态。
+    legal_mode = (qs.get("legal_mode", ["all"])[0] or "all").strip()
+    legal_kws = load_legal_kws(cur, legal_mode)
     try:
         cur.execute(f"SELECT DISTINCT period_month m FROM {tb['qc']} ORDER BY m")
         months = [str(r["m"]) for r in cur.fetchall()]
@@ -808,38 +817,75 @@ def api_region_company(cur, qs):
     except pymysql.err.MySQLError:
         pass  # 配置表未建时回退：取库内实际区域并按营收降序
 
-    def agg_quanze(t):
+    def agg_quanze(t, bare):
+        lsql = legal_sql_of(cur, bare, legal_kws)
         cur.execute(f"SELECT region, SUM(COALESCE(revenue,0)) revenue, "
-                    f"SUM(COALESCE(assess_net_profit,0)) profit FROM {t} WHERE period_month=%s GROUP BY region",
-                    (month,))
+                    f"SUM(COALESCE(assess_net_profit,0)) profit, "
+                    f"SUM(COALESCE(discount_amount,0)) discount FROM {t} "
+                    f"WHERE period_month=%s {lsql[0] if lsql else ''} GROUP BY region",
+                    (month, *(lsql[1] if lsql else [])))
         return {r["region"] or "（未填区域）": {"revenue": float(r["revenue"] or 0),
-                "profit": float(r["profit"] or 0)} for r in cur.fetchall()}
+                "profit": float(r["profit"] or 0), "discount": float(r["discount"] or 0)}
+                for r in cur.fetchall()}
 
-    def agg_bsf(t):
+    def agg_bsf(t, bare):
+        lsql = legal_sql_of(cur, bare, legal_kws)
         cur.execute(f"SELECT region, SUM(COALESCE(cash_income_excl_tax,0)) cash_excl, "
                     f"SUM(COALESCE(cash_income_incl_tax,0)) cash_incl, "
-                    f"SUM(COALESCE(assess_net_profit,0)) profit FROM {t} WHERE period_month=%s GROUP BY region",
-                    (month,))
+                    f"SUM(COALESCE(assess_net_profit,0)) profit FROM {t} "
+                    f"WHERE period_month=%s {lsql[0] if lsql else ''} GROUP BY region",
+                    (month, *(lsql[1] if lsql else [])))
         return {r["region"] or "（未填区域）": {"cash_excl": float(r["cash_excl"] or 0),
                 "cash_incl": float(r["cash_incl"] or 0), "profit": float(r["profit"] or 0)}
                 for r in cur.fetchall()}
 
-    qcs, bcs = agg_quanze(tb["qc"]), agg_bsf(tb["bc"])
-    qps, bps = agg_quanze(tb["qp"]), agg_bsf(tb["bp"])
-    zero_q, zero_b = {"revenue": 0.0, "profit": 0.0}, {"cash_excl": 0.0, "cash_incl": 0.0, "profit": 0.0}
+    qcs, bcs = agg_quanze(tb["qc"], TB["qc"]), agg_bsf(tb["bc"], TB["bc"])
+    qps, bps = agg_quanze(tb["qp"], TB["qp"]), agg_bsf(tb["bp"], TB["bp"])
+    zero_q = {"revenue": 0.0, "profit": 0.0, "discount": 0.0}
+    zero_b = {"cash_excl": 0.0, "cash_incl": 0.0, "profit": 0.0}
 
-    def mk(q1, b1, q0, b0):
-        cd = {"revenue": q1["revenue"], "profit": q1["profit"],
+    # 欠费分量（2026-12-11 用户确定新增「半收付净利润同比额（调整账期后）」）：按区域汇总未达账期，
+    # 口径与 api_rep_data 的 EXTRA / 文档 §2.2–§2.3 完全一致：SUM(unreached_amount)、仅单一业权；
+    # 截至当年/截至去年1月至目标月再筛政企服务（住宅行两项归零）；前年·截至前年1231 不筛政企；
+    # 欠费表法人过滤按各表实际法人列自动接入（debt_cur/target 有 legal_entity 跟随开关，
+    # debt_prev/before_prev 无法人列不过滤），与四张纯净表的 legal_mode 同源。
+    debt_tb = {"dc": "profit_debt_cur", "dp": "profit_debt_prev",
+               "dt": "profit_debt_target", "db": "profit_debt_before_prev"}
+
+    def agg_debt(tk, extra):
+        bare = debt_tb[tk]
+        t = f"`{DB_NAME}`.`{bare}`"
+        lsql = legal_sql_of(cur, bare, legal_kws)
+        cur.execute(f"SELECT region, SUM(COALESCE(unreached_amount,0)) v FROM {t} "
+                    f"WHERE period_month=%s AND TRIM(ownership_attr)='单一业权' {extra} "
+                    f"{lsql[0] if lsql else ''} GROUP BY region",
+                    (month, *(lsql[1] if lsql else [])))
+        return {r["region"] or "（未填区域）": float(r["v"] or 0) for r in cur.fetchall()}
+
+    ucc = agg_debt("dc", "AND TRIM(assess_attr)='政企服务'")   # 截至当年未达账期
+    ucy = agg_debt("dp", "")                                    # 截至去年1231
+    ut = agg_debt("dt", "AND TRIM(assess_attr)='政企服务'")   # 截至去年1月至目标月
+    ub = agg_debt("db", "")                                   # 前年·截至前年1231
+    zero_d = {"ucc": 0.0, "ucy": 0.0, "ut": 0.0, "ub": 0.0}
+
+    def mk(q1, b1, q0, b0, d):
+        cd = {"revenue": q1["revenue"], "profit": q1["profit"], "discount": q1["discount"],
               "cost_fee": q1["revenue"] - q1["profit"],
               "cash_excl": b1["cash_excl"], "cash_incl": b1["cash_incl"], "bsf_profit": b1["profit"]}
-        pd = {"revenue": q0["revenue"], "profit": q0["profit"],
+        pd = {"revenue": q0["revenue"], "profit": q0["profit"], "discount": q0["discount"],
               "cost_fee": q0["revenue"] - q0["profit"],
               "cash_excl": b0["cash_excl"], "cash_incl": b0["cash_incl"], "bsf_profit": b0["profit"]}
 
         def yoy(c, p):
             return None if (c is None or p is None or p == 0) else round((c - p) / abs(p) * 100, 2)
 
+        # 调整账期后 = 半收付净利润 + 未达账期调整（欠费单位元，与半收付表同单位）
+        adj_prev = round(pd["bsf_profit"] + d["ut"] - d["ub"], 2)
+        adj_cur = round(cd["bsf_profit"] + d["ucc"] - d["ucy"], 2)
+        adj_yoy = round(adj_cur - adj_prev, 2)
+
         return {"cur": cd, "prev": pd,
+                "bsf_adj_prev": adj_prev, "bsf_adj_cur": adj_cur, "yoy_bsf_adj": adj_yoy,
                 # 成本费用同比、半收付净利润额同比（2026-11-30 用户确定）：不再按百分比，
                 # 均改为今年 − 去年的差额（元），>0红 <0绿；成本费用=营业收入−净利润不含计提总部管理费
                 "yoy_cost": round(cd["cost_fee"] - pd["cost_fee"], 2),
@@ -861,13 +907,19 @@ def api_region_company(cur, qs):
         regions = cfg_regions  # 名单与行序以配置为准
     else:
         regions = sorted(set(qcs) | set(qps) | set(bcs) | set(bps))
+    def debt_of(rg):
+        return {"ucc": ucc.get(rg, 0.0), "ucy": ucy.get(rg, 0.0),
+                "ut": ut.get(rg, 0.0), "ub": ub.get(rg, 0.0)}
+
     rows = [dict(mk(qcs.get(rg, zero_q), bcs.get(rg, zero_b),
-                    qps.get(rg, zero_q), bps.get(rg, zero_b)), region=rg) for rg in regions]
+                    qps.get(rg, zero_q), bps.get(rg, zero_b), debt_of(rg)), region=rg)
+            for rg in regions]
     if not cfg_regions:
         rows.sort(key=lambda r: -r["cur"]["revenue"])
 
     def sum_q(d):
-        return {"revenue": sum(x["revenue"] for x in d), "profit": sum(x["profit"] for x in d)}
+        return {"revenue": sum(x["revenue"] for x in d), "profit": sum(x["profit"] for x in d),
+                "discount": sum(x["discount"] for x in d)}
 
     def sum_b(d):
         return {"cash_excl": sum(x["cash_excl"] for x in d), "cash_incl": sum(x["cash_incl"] for x in d),
@@ -878,7 +930,9 @@ def api_region_company(cur, qs):
     total = mk(sum_q([qcs.get(rg, zero_q) for rg in regions]),
                sum_b([bcs.get(rg, zero_b) for rg in regions]),
                sum_q([qps.get(rg, zero_q) for rg in regions]),
-               sum_b([bps.get(rg, zero_b) for rg in regions])) if rows else None
+               sum_b([bps.get(rg, zero_b) for rg in regions]),
+               {k: sum(debt_of(rg)[k] for rg in regions)
+                for k in ("ucc", "ucy", "ut", "ub")}) if rows else None
     return {"month": str(month), "rows": rows, "total": total}
 
 

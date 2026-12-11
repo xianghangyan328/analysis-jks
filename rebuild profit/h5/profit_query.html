@@ -367,7 +367,9 @@
   #repTable .freeze { border-right: 1px solid #000; }
   /* 利润分析（住宅+政企上下两表）：行=区域公司，列=指标×(去年/今年)，两级表头 sticky */
   #analysisView .ana-title { font-size: 13px; font-weight: 600; color: #cde2ff; margin: 14px 0 8px; }
-  #analysisView .tablebox { max-height: 42vh; }
+  /* 区域公司利润分析三表高度自适应（2026-12-11 用户确定）：不固定高度、不出现纵向滚轮，有几行展示几行；
+     仅保留横向滚动（表格远宽于视口）。表头 sticky 纵向吸顶随之失效，但无内部滚动时本就无需吸顶。 */
+  #analysisView .tablebox { max-height: none; overflow-x: auto; overflow-y: hidden; }
   .ana-table { font-size: 12px; min-width: 1500px; border-collapse: separate; border-spacing: 0; }
   .ana-table thead th { position: sticky; background: var(--panel2); color: var(--muted); font-weight: 600;
                        padding: 7px 9px; text-align: center; white-space: nowrap;
@@ -375,6 +377,12 @@
   .ana-table thead tr:first-child th { top: 0; color: #cde2ff; }
   .ana-table thead tr:nth-child(2) th { top: 34px; color: #9fb4cc; }
   .ana-table thead tr:nth-child(3) th { top: 68px; }  /* 口径行兜底，实际 top 由 fixAnaHead 按实测高度重设 */
+  /* 调整账期后三列表头深红底白字（2026-12-11 用户确定）：与据项目状态分析 #repTable .th-hl 同款；
+     特异性需盖过 tr:first-child th 的 #cde2ff，故用 !important */
+  .ana-table thead tr:first-child th.th-hl,
+  .ana-table thead tr th.th-hl { background: #7a1f24 !important; color: #fff !important; }
+  .ana-table thead th.th-hl .doc-inline { color: #ffd6d6; }
+  .ana-table thead th.th-hl .doc-chip { color: #ffb4b4; }
   .ana-table tbody td { padding: 5px 9px; border-bottom: 1px solid #21262d; border-right: 1px solid #21262d;
                        white-space: nowrap; text-align: center; color: var(--text); font-variant-numeric: tabular-nums; }
   .ana-table tbody td:first-child { text-align: left; color: #cde2ff; font-weight: 600; }
@@ -1570,6 +1578,8 @@ function closeDrill() { if (drillEl) { drillEl.remove(); drillEl = null; } close
 // 输入键拆分：unreached_cur_y1231 → (unreached_cur, y1231)；bsf_net_profit_prev → (bsf_net_profit, prev)
 /* ══ 业务利润分析（住宅/政企，2026-11-26 用户确定：参考 Excel 模板，指标取数口径后续确认）══
    m = repData 聚合键（{m}_prev / {m}_cur）；calc = 前端派生。改取数口径只需改本配置与 bizMetricVal。 */
+// 调整账期后三列（去年/当年/同比额）表头统一深红强调，与据项目状态分析 HL 同款（2026-12-11 用户确定）
+const ADJ_HL = new Set(["去年半收付净利润（调整账期后）", "当年半收付净利润（调整账期后）", "半收付净利润同比额（调整账期后）"]);
 const BIZ_METRICS = {
   residential: {
     title: "住宅利润分析", biz: "住宅",  // 与 rep_data 键首段一致（住宅|状态|窗|区域）
@@ -1581,7 +1591,8 @@ const BIZ_METRICS = {
       { label: "权责净利润额", m: "assess_net_profit" },
       { label: "月租停车收入", m: "monthly_parking_income" },
       { label: "临停收入", m: "temp_parking_income" },
-      { label: "折让金额", m: "discount" },
+      // 2026-12-11 用户确定：折让金额取权责表折让金额汇总，负数展示绝对值；同比额 = |今年| − |去年|
+      { label: "折让金额", m: "discount", abs: true, diffLabel: "同比额" },
       { label: "住宅能耗（能耗成本）", m: "energy_cost" },
       { label: "住宅能耗（能耗收入）", m: "energy_service_income" },
       { label: "住宅能耗成本净额", calc: "energy_net" },
@@ -1592,6 +1603,10 @@ const BIZ_METRICS = {
       // 考核净利润未含管理费 ←半收付表考核净利润（bsf_net_profit，2026-11-26 用户确定；权责净利润额仍取权责表）
       // 2026-12-03 用户确定：列名改为「半收付净利润（调整前）」
       { label: "半收付净利润（调整前）", m: "bsf_net_profit" },
+      // 2026-12-11 用户确定：新增调整账期后两金额列+同比额（均单列），公式见 BIZ_COL_DOC / 文档 §2.3
+      { label: "去年半收付净利润（调整账期后）", calc: "bsf_adj_prev" },
+      { label: "当年半收付净利润（调整账期后）", calc: "bsf_adj_cur" },
+      { label: "半收付净利润同比额（调整账期后）", calc: "bsf_yoy_adj" },
     ]
   },
   government: {
@@ -1605,8 +1620,14 @@ const BIZ_METRICS = {
       { label: "净利润率", calc: "np_rate", noRate: true },  // 2026-12-01 用户确定：保留去年/今年/同比值，去掉同比率；同比值按百分比展示
       { label: "月租停车收入", m: "monthly_parking_income" },
       { label: "临停收入", m: "temp_parking_income" },
+      // 2026-12-11 用户确定：三张表统一加折让金额（去年/今年，负数展示绝对值）+ 同比额（|今年|−|去年|）
+      { label: "折让金额", m: "discount", abs: true, noRate: true, diffLabel: "同比额" },
       // ←半收付表考核净利润（2026-11-26 用户确定）；2026-12-03 用户确定：列名与住宅表统一改为「半收付净利润（调整前）」
       { label: "半收付净利润（调整前）", m: "bsf_net_profit" },
+      // 2026-12-11 用户确定：新增调整账期后两金额列+同比额（均单列），与住宅表同口径同公式
+      { label: "去年半收付净利润（调整账期后）", calc: "bsf_adj_prev" },
+      { label: "当年半收付净利润（调整账期后）", calc: "bsf_adj_cur" },
+      { label: "半收付净利润同比额（调整账期后）", calc: "bsf_yoy_adj" },
       { label: "净利润额增长", calc: "np_growth" },
       { label: "净利润率同比", calc: "np_rate_yoy" },
     ]
@@ -1622,7 +1643,12 @@ function bizMetricVal(o, it) {
     return (x == null || y == null) ? null : x - y; };
   const add2 = (a, b, s) => { const x = o?.[a + s], y = o?.[b + s];
     return (x == null || y == null) ? null : x + y; };
-  if (it.m) return { prev: o?.[it.m + "_prev"] ?? null, cur: o?.[it.m + "_cur"] ?? null };
+  if (it.m) {
+    const p = o?.[it.m + "_prev"] ?? null, q = o?.[it.m + "_cur"] ?? null;
+    // 折让金额（2026-12-11 用户确定）：权责表汇总为负数，展示取绝对值；同比额随之 = |今年| − |去年|
+    return { prev: (it.abs && p != null) ? Math.abs(p) : p,
+             cur: (it.abs && q != null) ? Math.abs(q) : q };
+  }
   switch (it.calc) {
     case "energy_net": return { prev: sub2("energy_cost", "energy_service_income", "_prev"),
                                 cur: sub2("energy_cost", "energy_service_income", "_cur") };
@@ -1633,6 +1659,18 @@ function bizMetricVal(o, it) {
       return { single: (p == null || q == null) ? null : q - p }; }  // 今年−去年（考核净利润未含管理费）
     case "np_rate_yoy": { const p = npRate(o, "_prev"), q = npRate(o, "_cur");
       return { single: (p == null || q == null) ? null : q - p, pct: true }; }
+    // 半收付净利润同比额（调整账期后，2026-12-11 用户确定）：按文档 §2.3 公式用可加分量派生。
+    // 去年 = bsf_net_profit_prev + 截至去年1月至目标月未达账期 − 前年·截至前年1231未达账期；
+    // 今年 = bsf_net_profit_cur + 截至当年未达账期 − 截至去年1231未达账期；同比额 = 今年 − 去年。
+    // 不直接取 repData 的 bsf_net_profit_yoy_amt_v：bizAgg 跨状态/时间窗逐字段累加会重复计数。
+    case "bsf_adj_prev": case "bsf_adj_cur": case "bsf_yoy_adj": {
+      const adjPrev = (o?.bsf_net_profit_prev || 0) + (o?.unreached_target_y1231 || 0)
+        - (o?.unreached_before_y1231 || 0);
+      const adjCur = (o?.bsf_net_profit_cur || 0) + (o?.unreached_cur_cur || 0)
+        - (o?.unreached_cur_y1231 || 0);
+      return { single: it.calc === "bsf_adj_prev" ? adjPrev
+                     : it.calc === "bsf_adj_cur" ? adjCur : adjCur - adjPrev };
+    }
   }
   return { prev: null, cur: null };
 }
@@ -1642,7 +1680,7 @@ const BIZ_COL_DOC = {
   assess_net_profit: "权责表·考核净利润（未含管理费）求和",
   monthly_parking_income: "权责表·月租停车收入求和",
   temp_parking_income: "权责表·临停收入求和",
-  discount: "权责表·折让金额求和（库内负数）",
+  discount: "权责表·折让金额求和（库内负数，2026-12-11 用户确定展示取绝对值）；同比额 = |今年| − |去年|（万元差额，>0红 <0绿）",
   energy_cost: "权责表·能耗成本求和",
   energy_service_income: "权责表·能源服务收入求和",
   energy_net: "派生 = 能耗成本 − 能源服务收入（均取权责收支表）",
@@ -1655,6 +1693,9 @@ const BIZ_COL_DOC = {
   np_rate: "净利润率 = 权责净利润额（考核净利润未含管理费） ÷ 营业收入 × 100%",
   np_growth: "净利润额增长 = 今年权责净利润额（考核净利润未含管理费） − 去年同项（万元差额）",
   np_rate_yoy: "净利润率同比 = 今年净利润率 − 去年净利润率（百分点）；净利润率 = 权责净利润额 ÷ 营业收入 × 100%",
+  bsf_adj_prev: "去年半收付净利润（调整账期后）＝半收付净利润·去年 + 截至去年1月至目标月未达账期 − 前年·截至前年1231（未达账期取大业主未到账期金额·单一业权；万元）",
+  bsf_adj_cur: "当年半收付净利润（调整账期后）＝半收付净利润·今年 + 截至当年未达账期 − 截至去年1231（未达账期取大业主未到账期金额·单一业权；万元）",
+  bsf_yoy_adj: "同比额＝当年半收付净利润（调整账期后）−去年同项；当年＝半收付净利润·今年 + 截至当年未达账期 − 截至去年1231；去年＝半收付净利润·去年 + 截至去年1月至目标月未达账期 − 前年·截至前年1231（未达账期均取大业主未到账期金额·单一业权；万元差额，>0红 <0绿）",
 };
 // 专业公司利润分析（2026-11-26 用户确定新增路由）：展示 AC 表标准化入库数据
 // 2026-12-04 用户确定 X/Y 对换：行=专业公司（配置 X 轴，合计行置底高亮），列=指标（配置 Y 轴，子项列名含顶级·子项），值=交叉值（元→金额万元化，比率原样）
@@ -1909,7 +1950,7 @@ function renderProfitAnalysis() {
     dd("res", "住宅表列：", resOpts) +
     dd("gov", "政企表列：", govOpts) +
     `<label style="margin-left:10px"><input type="checkbox" ${state.repLegal !== "all" ? "checked" : ""}` +
-    ` onchange="state.repLegal=this.checked?'exclude':'all';loadRepData().then(renderProfitAnalysis)">过滤法人</label>` +
+    ` onchange="state.repLegal=this.checked?'exclude':'all';Promise.all([loadRepData(),loadRegionCo()]).then(renderProfitAnalysis)">过滤法人</label>` +
     `<button class="rep-export" onclick="exportProfitAnalysis()">导出 Excel</button>`;
   renderBizAnalysis("residential", "Res");
   renderBizAnalysis("government", "Gov");
@@ -1934,8 +1975,16 @@ function renderBizAnalysis(biz, sfx) {
   const PH2 = `<td class="ph">—</td>`;
   const cellOf = (o, it) => {
     const v = bizMetricVal(o, it);
-    if (v.single !== undefined) return v.single == null ? PH2
-      : `<td class="num">${v.pct ? v.single.toFixed(2) + "%" : wan0(v.single)}</td>`;
+    if (v.single !== undefined) {
+      if (v.single == null) return PH2;
+      const txt = v.pct ? v.single.toFixed(2) + "%" : wan0(v.single);
+      // 调整账期后同比额沿用据项目状态分析同款配色（>0 红 <0 绿，约 0 灰）；其它单列保持原样
+      if (it.calc === "bsf_yoy_adj") {
+        const cls = Math.abs(v.single) < 0.005 ? "flat" : v.single > 0 ? "up" : "down";
+        return `<td class="num"><span class="${cls}">${txt}</span></td>`;
+      }
+      return `<td class="num">${txt}</td>`;
+    }
     const f = x => x == null ? PH2 : `<td class="num">${v.pct ? x.toFixed(2) + "%" : wan0(x)}</td>`;
     // 同比值/同比率（2026-12-01 用户确定）：与住宅/政企项目同比分析同款口径。
     // 同比值=今年−去年（金额万元，率类指标为百分点差并以百分比展示），>0 红 <0 绿，约 0 显示 0.00；
@@ -1960,12 +2009,17 @@ function renderBizAnalysis(biz, sfx) {
   let h1 = `<tr><th rowspan="3" style="min-width:56px">区域公司</th>`, h2 = "<tr>", h3 = "<tr class=\"doc-row\">";
   cols.forEach(it => {
     const doc = BIZ_COL_DOC[it.m || it.calc] || "";
-    const single = it.calc === "np_growth" || it.calc === "np_rate_yoy";
-    if (single) h1 += `<th rowspan="3">${it.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`;
+    const single = it.calc === "np_growth" || it.calc === "np_rate_yoy"
+      || it.calc === "bsf_yoy_adj" || it.calc === "bsf_adj_prev" || it.calc === "bsf_adj_cur";
+    if (single) {
+      // 调整账期后三列：110px 限宽折行 + 深红表头（与据项目状态分析同款，2026-12-11 用户确定）
+      const hl = ADJ_HL.has(it.label);
+      h1 += `<th rowspan="3"${hl ? ' class="th-hl" style="min-width:110px;white-space:normal"' : ""}>${it.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`;
+    }
     else {
       const nsub = it.noRate ? 3 : 4;   // 净利润率只保留 去年/今年/同比值
       h1 += `<th colspan="${nsub}">${it.label}</th>`;
-      h2 += "<th>去年</th><th>今年</th><th>同比值</th>" + (it.noRate ? "" : "<th>同比率</th>");
+      h2 += "<th>去年</th><th>今年</th><th>" + (it.diffLabel || "同比值") + "</th>" + (it.noRate ? "" : "<th>同比率</th>");
       h3 += `<th colspan="${nsub}" title="${esc(doc)}">${docHtml(doc)}</th>`;
     }
   });
@@ -2031,9 +2085,15 @@ const REGION_CO_G = [
   ["profit", "净利润不含计提总部管理费", "权责表·考核净利润（未含管理费）求和"],
   ["cash_excl", "累计回收现金收入（不含税）", "半收付表·现金收入（不含税）求和"],
   ["bsf_profit", "半收付净利润不含计提总部管理费", "半收付表·考核净利润求和"],
+  // 2026-12-11 用户确定新增：折让金额三子列（去年/今年/同比额，无同比率），负数展示绝对值，同比额 = |今年| − |去年|
+  ["discount", "折让金额", "权责表·折让金额求和（库内负数，展示取绝对值）；同比额 = |今年| − |去年|（万元差额，>0红 <0绿）", "abs3"],
 ];
 const REGION_CO_YOYS = [["yoy_cost", "成本费用同比", "diff", "算法 = 今年成本费用 − 去年成本费用（万元差额，>0红 <0绿）；成本费用 = 营业收入 − 净利润不含计提总部管理费"],
-  ["yoy_bsf_amt", "半收付净利润额同比", "diff", "算法 = 今年半收付净利润（不含计提总部管理费） − 去年同项（万元差额，>0红 <0绿）"],
+  ["yoy_bsf_amt", "考核净利润未含管理费同比", "diff", "算法 = 今年半收付表「考核净利润未含管理费」 − 去年同项（万元差额，>0红 <0绿；2026-12-11 由「半收付净利润额同比」改名，仅标签，键/公式/取数不变）"],
+  // 2026-12-11 用户确定新增：三列同口径（文档 §2.2–§2.3），服务端按区域聚合欠费分量后算好
+  ["bsf_adj_prev", "去年半收付净利润（调整账期后）", "amt", "算法 = 半收付净利润·去年 + 截至去年1月至目标月 − 前年·截至前年1231（未达账期取大业主未到账期金额·单一业权；万元）"],
+  ["bsf_adj_cur", "当年半收付净利润（调整账期后）", "amt", "算法 = 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231（未达账期取大业主未到账期金额·单一业权；万元）"],
+  ["yoy_bsf_adj", "半收付净利润同比额（调整账期后）", "diff", "算法 = 当年半收付净利润（调整账期后） − 去年同项；当年＝半收付净利润·今年 + 截至当年未达账期 − 截至去年1231；去年＝半收付净利润·去年 + 截至去年1月至目标月 − 前年·截至前年1231（未达账期取大业主未到账期金额·单一业权，其中前两项仅政企服务；万元差额，>0红 <0绿）"],
   ["yoy_bsf_rate", "半收付净利润率同比", "pct", "算法 =（今年半收付净利润（不含计提总部管理费） − 去年同项）÷ |去年同项| × 100，去年为负时分母取绝对值（相对增长率，非百分点差）"],
   ["yoy_cashback", "累计回收现金收入（含税）（额）", "diff", "算法 = 今年累计回收现金收入（含税） − 去年同项（万元差额，>0红 <0绿）"],
   ["yoy_cashback_rate", "累计回收现金收入（含税）（率）", "pct", "算法 =（今年累计回收现金收入（含税） − 去年同项）÷ |去年同项| × 100（相对增长率）；回款率 = 累计回收现金收入（不含税） ÷ 营业收入"],
@@ -2042,7 +2102,9 @@ const REGION_CO_YOYS = [["yoy_cost", "成本费用同比", "diff", "算法 = 今
 
 async function loadRegionCo() {
   try {
-    const d = await (await fetch("/api/region_company?month=" + encodeURIComponent(state.month || ""))).json();
+    // 法人过滤跟随筛选栏开关（2026-12-11 修复）：与 rep_data 同传 legal_mode，服务端按同款口径过滤四张纯净表
+    const d = await (await fetch("/api/region_company?month=" + encodeURIComponent(state.month || "")
+      + "&legal_mode=" + (state.repLegal || "exclude"))).json();
     if (d.error) { toast(d.error); return; }
     state.regionCo = d;
   } catch (e) { toast("区域公司数据加载失败: " + e.message); }
@@ -2057,35 +2119,44 @@ function renderRegionCo() {
     return;
   }
   document.getElementById("regionCoNote").innerHTML =
-    `口径：各金额指标四子列 = 去年 | 今年 | 同比值 | 同比率；` +
+    `口径：各金额指标四子列 = 去年 | 今年 | 同比值 | 同比率（折让金额为三子列：去年 | 今年 | 同比额）；` +
+    `折让金额取权责表折让金额汇总、负数展示绝对值，同比额 = |今年| − |去年|（万元差额，>0红 <0绿，与据项目状态分析「折让同比」同款）；` +
     `同比值=今年−去年（万元差额，>0红 <0绿，约 0 显示 0.00），同比率=(今年−去年)÷|去年|×100（去年为 0/空显示 —，>0红↑ <0绿↓）；` +
     `成本费用=营业收入−净利润不含计提总部管理费；` +
-    `成本费用同比、半收付净利润额同比=今年−去年（万元差额，>0红 <0绿）；` +
+    `成本费用同比、考核净利润未含管理费同比（半收付表，原「半收付净利润额同比」）=今年−去年（万元差额，>0红 <0绿）；` +
+    `半收付净利润同比额（调整账期后）＝当年调整后−去年调整后；当年＝半收付净利润·今年 + 截至当年未达账期 − 截至去年1231，去年＝半收付净利润·去年 + 截至去年1月至目标月 − 前年·截至前年1231（未达账期取大业主未到账期金额·单一业权，其中前两项仅政企服务；与住宅/政企利润分析同款）；` +
     `累计回收现金收入（含税）（额）=今年−去年含税（万元差额，>0红 <0绿）；` +
     `累计回收现金收入（不含税）（额）=今年−去年不含税（万元差额，>0红 <0绿）；` +
     `半收付净利润率=半收付净利润/累计回收现金收入（不含税）；回款率=累计回收现金收入（不含税）/营业收入；` +
     `半收付净利润率同比=（今年半收付净利润−去年）÷|去年|×100（去年为负取绝对值）；` +
     `累计回收现金收入（含税）（率）=（今年含税−去年含税）÷|去年含税|×100；` +
-    `累计回收现金收入（不含税）（率）=（今年不含税−去年不含税）÷|去年不含税|×100。数据批次：今年/去年表统一为处理月快照 <b>${fmtMonth(d.month)}</b>。`;
+    `累计回收现金收入（不含税）（率）=（今年不含税−去年不含税）÷|去年不含税|×100。` +
+    `法人过滤跟随筛选栏「过滤法人」开关（四张纯净表按法人关键字排除命中行，与据项目状态分析同款；不勾选=不过滤）。` +
+    `数据批次：今年/去年表统一为处理月快照 <b>${fmtMonth(d.month)}</b>。`;
   // 动态表头（2026-12-03 用户确定）：按「区域公司数据列」勾选过滤指标组（四子列）与同比单列
   const selCo = state.anaSel.co;
   const G = selCo ? REGION_CO_G.filter(([k]) => selCo.includes(k)) : REGION_CO_G;
   const YS = selCo ? REGION_CO_YOYS.filter(([k]) => selCo.includes(k)) : REGION_CO_YOYS;
-  // 表头（2026-12-03 用户确定改版）：区域公司(rowspan3) + 5 指标×4 子列 + 5 同比(rowspan3)；
-  // 二级行 = 去年/今年/同比值/同比率，第三行 = 各指标取数口径（红色小字）
+  // 表头（2026-12-03 用户确定改版）：区域公司(rowspan3) + 指标×4 子列（折让金额 abs3=3 子列）+ 同比(rowspan3)；
+  // 二级行 = 去年/今年/同比值/同比率（折让金额 = 去年/今年/同比额），第三行 = 各指标取数口径（红色小字）
+  const subOf = g => g[3] === "abs3" ? 3 : 4;
   let h1 = `<tr><th rowspan="3" style="min-width:56px">区域公司</th>` +
-    G.map(([, t]) => t.length >= 8
-      ? `<th colspan="4" style="min-width:96px;white-space:normal">${t}</th>`
-      : `<th colspan="4">${t}</th>`).join("");
+    G.map(g => `<th colspan="${subOf(g)}"${g[1].length >= 8 ? ' style="min-width:96px;white-space:normal"' : ""}>${g[1]}</th>`).join("");
   // 同比列为派生指标（2026-11-30 用户确定）：表头内嵌算法标注（徽章样式，悬停看完整说明）
   YS.forEach(([, t, , doc]) => {
-    h1 += (t.length >= 8
-      ? `<th rowspan="3" style="width:96px;white-space:normal">${t}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`
-      : `<th rowspan="3">${t}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`);
+    // 调整账期后三列：110px 限宽折行 + 深红表头（与据项目状态分析同款，2026-12-11 用户确定）
+    const hl = ADJ_HL.has(t);
+    h1 += (hl
+      ? `<th rowspan="3" class="th-hl" style="min-width:110px;white-space:normal">${t}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`
+      : t.length >= 8
+        ? `<th rowspan="3" style="width:96px;white-space:normal">${t}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`
+        : `<th rowspan="3">${t}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`);
   });
-  const h2 = "<tr>" + G.map(() => "<th>去年</th><th>今年</th><th>同比值</th><th>同比率</th>").join("") + "</tr>";
-  const h3 = `<tr class="doc-row">` + G.map(([, , doc]) =>
-    `<th colspan="4" title="${esc(doc)}">${docHtml(doc)}</th>`).join("") + "</tr>";
+  const h2 = "<tr>" + G.map(g => subOf(g) === 3
+    ? "<th>去年</th><th>今年</th><th>同比额</th>"
+    : "<th>去年</th><th>今年</th><th>同比值</th><th>同比率</th>").join("") + "</tr>";
+  const h3 = `<tr class="doc-row">` + G.map(g =>
+    `<th colspan="${subOf(g)}" title="${esc(g[2])}">${docHtml(g[2])}</th>`).join("") + "</tr>";
   document.getElementById("regionCoThead").innerHTML = h1 + "</tr>" + h2 + "</tr>" + h3;
   const money = v => v == null ? PH2 : `<td class="num">${wan0(v)}</td>`;
   const pctTd = v => {
@@ -2100,14 +2171,19 @@ function renderRegionCo() {
     if (Math.abs(v) < 0.005) return `<td class="num"><span class="flat">0.00</span></td>`;
     return `<td class="num"><span class="${v > 0 ? "up" : "down"}">${wan0(v)}</span></td>`;
   };
-  const yoyTd = (r, k, ty) => ty === "diff" ? diffTd(r[k]) : pctTd(r[k]);
-  // 指标四子列（与 renderBizAnalysis 同款口径）：去年|今年|同比值|同比率
-  const grpCells = o => G.map(([k]) => {
-    const p = (o.prev || {})[k], c = (o.cur || {})[k];
-    if (p == null || c == null) return money(p) + money(c) + PH2 + PH2;
+  // amt = 金额单列（2026-12-11 新增去年/当年调整后半收付净利润，普通万元格式不着色）
+  const yoyTd = (r, k, ty) => ty === "amt" ? money(r[k]) : ty === "diff" ? diffTd(r[k]) : pctTd(r[k]);
+  // 指标四子列（与 renderBizAnalysis 同款口径）：去年|今年|同比值|同比率；
+  // abs3 组（折让金额）：去年/今年取绝对值、同比额 = |今年| − |去年|，无同比率
+  const grpCells = o => G.map(g => {
+    const k = g[0], abs3 = subOf(g) === 3;
+    const rp = (o.prev || {})[k], rc = (o.cur || {})[k];
+    const p = abs3 && rp != null ? Math.abs(rp) : rp, c = abs3 && rc != null ? Math.abs(rc) : rc;
+    if (p == null || c == null) return money(p) + money(c) + PH2 + (abs3 ? "" : PH2);
     const dv = c - p;
     const diff = Math.abs(dv) < 0.005 ? `<td class="num"><span class="flat">0.00</span></td>`
       : `<td class="num"><span class="${dv > 0 ? "up" : "down"}">${wan0(dv)}</span></td>`;
+    if (abs3) return money(p) + money(c) + diff;
     if (p === 0) return money(p) + money(c) + diff + PH2;   // 去年为 0，同比率不可算
     const r = dv / Math.abs(p) * 100;
     const rate = Math.abs(r) < 0.005 ? `<td class="num"><span class="flat">0.00%</span></td>`
@@ -2116,7 +2192,7 @@ function renderRegionCo() {
   }).join("");
   const rowHtml = r => `<tr><td>${esc(r.region)}</td>` + grpCells(r) +
     YS.map(([k, , ty]) => yoyTd(r, k, ty)).join("") + "</tr>";
-  const expect = 1 + G.length * 4 + YS.length;
+  const expect = 1 + G.reduce((n, g) => n + subOf(g), 0) + YS.length;
   const built = rowHtml(d.rows[0]);
   if ((built.match(/<td/g) || []).length !== expect)
     console.error("[列位错位] 区域公司数据表：实际", (built.match(/<td/g) || []).length, "≠ 期望", expect);
@@ -3489,7 +3565,7 @@ function renderDashPanel(rg) {
     ["bsf_profit", "半收付净利润不含计提总部管理费"],
   ];
   const yoys = [
-    ["yoy_cost", "成本费用同比（额）"], ["yoy_bsf_amt", "半收付净利润额同比"],
+    ["yoy_cost", "成本费用同比（额）"], ["yoy_bsf_amt", "考核净利润未含管理费同比"],
     ["yoy_bsf_rate", "半收付净利润率同比"], ["yoy_cashback", "含税回款额同比"],
   ];
   const cur = row.cur || {}, prev = row.prev || {};
