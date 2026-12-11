@@ -698,6 +698,15 @@
 <div class="wrap" id="analysisView" style="display:none">
   <div class="rep-note" id="anaNote"></div>
   <div class="rep-filterbar" id="anaFilterBar"></div>
+  <!-- 三表展示顺序（2026-12-11 用户确定）：区域公司数据 → 住宅利润分析 → 政企利润分析 -->
+  <div class="ana-title">区域公司数据</div>
+  <div class="rep-note" id="regionCoNote" style="margin-top:-4px"></div>
+  <div class="tablebox">
+    <table class="ana-table" id="regionCoTable">
+      <thead id="regionCoThead"></thead>
+      <tbody id="regionCoTbody"></tbody>
+    </table>
+  </div>
   <div class="ana-title">住宅利润分析</div>
   <div class="tablebox">
     <table class="ana-table" id="anaResTable">
@@ -710,14 +719,6 @@
     <table class="ana-table" id="anaGovTable">
       <thead id="anaGovThead"></thead>
       <tbody id="anaGovTbody"></tbody>
-    </table>
-  </div>
-  <div class="ana-title">区域公司数据</div>
-  <div class="rep-note" id="regionCoNote" style="margin-top:-4px"></div>
-  <div class="tablebox">
-    <table class="ana-table" id="regionCoTable">
-      <thead id="regionCoThead"></thead>
-      <tbody id="regionCoTbody"></tbody>
     </table>
   </div>
 </div>
@@ -1692,18 +1693,22 @@ async function showAc(month) {
   });
   sectors.sort((a, b) => (a === "合计") - (b === "合计"));
   const cell = new Map(d.rows.map(r => [r.metric + "\u0000" + r.sector, r.value]));
+  // X/Y 轴标题取配置项「展示名」（2026-12-11 用户确定）；未配置或旧快照无 titles 时回退原入库键名
+  const mt = (d.titles && d.titles.metric) || {}, st = (d.titles && d.titles.sector) || {};
+  const mTitle = m => mt[m] || m, sTitle = s => st[s] || s;
   const fmt = v => v == null ? `<td class="ph">—</td>`
     : (Math.abs(v) >= 1000 ? `<td class="num">${wan0(v)}</td>` : `<td class="num">${v.toFixed(2)}</td>`);
   document.getElementById("acNote").innerHTML =
     `行=专业公司（配置 X 轴），列=指标（配置 Y 轴）· 金额单位：万元（比率类原样）` +
+    ` · 两轴标题取配置项「展示名」（空=回退标准名/查找名）` +
     ` · 数据源：AC表标准化入库 profit_ac_metrics · 账期 ${fmtMonth(d.month) || d.month}`;
   document.getElementById("acFilterBar").innerHTML =
     `<button class="rep-export" onclick="exportAc()">导出 Excel</button>`;
   document.getElementById("acThead").innerHTML = "<tr><th>专业公司 \\ 指标</th>"
-    + metrics.map(m => `<th${m.includes("·") ? " style=\"color:#9fb4cc;white-space:normal\"" : " style=\"white-space:normal\""}>${esc(m)}</th>`).join("") + "</tr>";
+    + metrics.map(m => `<th${m.includes("·") ? " style=\"color:#9fb4cc;white-space:normal\"" : " style=\"white-space:normal\""}>${esc(mTitle(m))}</th>`).join("") + "</tr>";
   document.getElementById("acTbody").innerHTML = sectors.map(s => {
     const tot = s === "合计";
-    return `<tr${tot ? "" : ""}><td${tot ? " style=\"color:#ffd479;font-weight:600\"" : ""}>${esc(s)}</td>`
+    return `<tr${tot ? "" : ""}><td${tot ? " style=\"color:#ffd479;font-weight:600\"" : ""}>${esc(sTitle(s))}</td>`
       + metrics.map(m => fmt(cell.get(m + "\u0000" + s))).join("") + "</tr>";
   }).join("");
 }
@@ -1725,16 +1730,20 @@ const SET_META = {
   sector: { api: "sector", nav: "navAcSector", title: "AC表公司定位",
     head: "查找名（表内文字）", ph: "表内出现的名字",
     savedMsg: n => `已保存 ${n} 行到配置表，重跑 python step8_1_ac_std.py 生效`,
-    note: "X 轴配置：只需维护 <b>查找名</b>（必须与 AC 表内列头实际文字一致，表里名字变了就改这里）和" +
+    dispPh: "空=同查找名",
+    note: "X 轴配置：维护 <b>查找名</b>（必须与 AC 表内列头实际文字一致，表里名字变了就改这里）、" +
+          " <b>展示名</b>（2026-12-11 用户确定新增「展示列」：最终报表 X 轴显示的标题；留空自动回退标准名/查找名）和" +
           " <b>启用</b>（取消勾选=临时停用该板块）；<b>标准名</b>自动=查找名、<b>排序</b>按行序自动生成，无需编辑。" +
-          "保存后重跑 python step8_1_ac_std.py 生效。" },
+          "展示名只影响报表标题，保存后刷新「专业公司利润分析」即生效；查找名/启用变更后需重跑 python step8_1_ac_std.py。" },
   metric: { api: "metric", nav: "navAcMetric", title: "AC表指标定位",
     head: "查找名（表内文字）", ph: "表内出现的名字",
     savedMsg: n => `已保存 ${n} 行到配置表，重跑 step8_1 生效`,
-    note: "Y 轴配置：只需维护 <b>查找名</b>（AC 表内行名，子项写 <b>顶级&gt;子项</b>，如 营业收入&gt;第三方，" +
-          "先定位顶级行、其下同列找最近子项行防同名串组）和 <b>启用</b>；" +
-          "<b>标准名</b>自动=查找名（子项的 &gt; 自动转 ·）、<b>排序</b>按行序自动生成，无需编辑。" +
-          "保存后重跑 step8_1 生效。" },
+    dispPh: "空=同查找名",
+    note: "Y 轴配置：维护 <b>查找名</b>（AC 表内行名，子项写 <b>顶级&gt;子项</b>，如 营业收入&gt;第三方，" +
+          "先定位顶级行、其下同列找最近子项行防同名串组）、<b>展示名</b>" +
+          "（2026-12-11 用户确定新增「展示列」：最终报表 Y 轴显示的标题；留空自动回退标准名/查找名，子项的 &gt; 转 ·）和 <b>启用</b>；" +
+          "<b>标准名</b>自动=查找名、<b>排序</b>按行序自动生成，无需编辑。" +
+          "展示名只影响报表标题，保存后刷新「专业公司利润分析」即生效；查找名/启用变更后需重跑 step8_1。" },
   region: { api: "region", nav: "navRegionCfg", title: "区域公司配置",
     head: "区域公司名称（须与数据表区域值一致）", ph: "区域公司名称",
     savedMsg: n => `已保存 ${n} 个区域公司，刷新「区域公司利润分析」即生效`,
@@ -1753,6 +1762,8 @@ const SET_META = {
 // 两态交互（2026-11-26 用户确定）：进入页面=查看态（全部只读），点「编辑」才解锁；
 // 删除行需 confirm 确认。取消=放弃修改回查看态，保存成功=回查看态。
 let ruleKind = null, ruleRows = null;
+// 展示列（2026-12-11 用户确定）：仅 AC 表公司定位/指标定位两张配置表有展示名，区域/法人配置保持 4 列
+const RULE_DISPLAY = new Set(["sector", "metric"]);
 
 async function showAcRule(kind) {
   const m = SET_META[kind];
@@ -1781,14 +1792,16 @@ function ruleBarHtml(editing) {
 }
 function renderRuleTable(editing) {
   const m = SET_META[ruleKind];
+  const showDisp = RULE_DISPLAY.has(ruleKind);
   document.getElementById("setBtnBar").innerHTML = ruleBarHtml(editing);
   document.getElementById("setThead").innerHTML =
-    `<tr><th>${m.head}</th><th>排序（自动）</th><th>启用</th><th>操作</th></tr>`;
-  // 标准名列不展示（2026-11-26 用户确定：自动=查找名）；排序恒只读、保存时按行序自动生成
+    `<tr><th>${m.head}</th>${showDisp ? "<th>展示名（报表标题）</th>" : ""}<th>排序（自动）</th><th>启用</th><th>操作</th></tr>`;
+  // 标准名列不展示（2026-11-26 用户确定：自动=查找名）；展示名列仅 sector/metric 有；排序恒只读、保存时按行序自动生成
   document.getElementById("setTbody").innerHTML = (ruleRows.length ? ruleRows : [null]).map((r, i) => {
-    r = r || { lookup: "", sort: i + 1, enabled: true };
+    r = r || { lookup: "", display: "", sort: i + 1, enabled: true };
     return `<tr>` +
       `<td><input type="text" class="rf-lookup" ${editing ? "" : "readonly"} value="${esc(r.lookup)}" placeholder="${m.ph}"></td>` +
+      (showDisp ? `<td><input type="text" class="rf-display" ${editing ? "" : "readonly"} value="${esc(r.display || "")}" placeholder="${m.dispPh || "空=同查找名"}"></td>` : "") +
       `<td><input type="number" class="rf-sort" readonly value="${i + 1}" style="color:#9fb4cc"></td>` +
       `<td><input type="checkbox" class="rf-enabled" ${editing ? "" : "disabled"} ${r.enabled ? "checked" : ""}></td>` +
       (editing
@@ -1811,15 +1824,17 @@ function addRuleRow() {
   // 编辑态下在表尾插入一条空白可编辑行
   ruleRows = [...document.querySelectorAll("#setTbody tr")].map(tr => ({
     lookup: tr.querySelector(".rf-lookup").value,
+    display: tr.querySelector(".rf-display")?.value || "",
     sort: 0,  // 渲染时按行序重编
     enabled: tr.querySelector(".rf-enabled").checked }));
-  ruleRows.push({ lookup: "", sort: 0, enabled: true });
+  ruleRows.push({ lookup: "", display: "", sort: 0, enabled: true });
   renderRuleTable(true);
 }
 async function saveRule() {
   const rows = [...document.querySelectorAll("#setTbody tr")].map((tr, i) => ({
     lookup: tr.querySelector(".rf-lookup").value.trim(),
     std: "",  // 标准名列不展示，恒空（输出自动=查找名）
+    display: tr.querySelector(".rf-display")?.value.trim() || "",  // 展示列（仅 sector/metric，空=回退）
     sort: i + 1,  // 排序号自动生成（按页面行序 1..n，2026-11-26 用户确定）
     enabled: tr.querySelector(".rf-enabled").checked }));
   if (rows.some(r => !r.lookup)) { toast("查找名不能为空"); return; }
@@ -1888,10 +1903,11 @@ function renderProfitAnalysis() {
         ` onchange="anaToggleCol('${key}','${k}',this.checked)">${esc(cn)}</label>`).join("") +
       `</div></div>`;
   };
+  // 展示维度顺序（2026-12-11 用户确定）：区域公司数据 → 住宅表列 → 政企表列，与三表上下顺序一致
   document.getElementById("anaFilterBar").innerHTML =
+    dd("co", "区域公司数据列：", coOpts) +
     dd("res", "住宅表列：", resOpts) +
     dd("gov", "政企表列：", govOpts) +
-    dd("co", "区域公司数据列：", coOpts) +
     `<label style="margin-left:10px"><input type="checkbox" ${state.repLegal !== "all" ? "checked" : ""}` +
     ` onchange="state.repLegal=this.checked?'exclude':'all';loadRepData().then(renderProfitAnalysis)">过滤法人</label>` +
     `<button class="rep-export" onclick="exportProfitAnalysis()">导出 Excel</button>`;
@@ -2595,14 +2611,15 @@ function exportRep(kind) {
   URL.revokeObjectURL(a.href);
 }
 
-// 区域公司利润分析导出（2026-11-26 用户确定）：一个文件上下两张表，与页面布局一致。
+// 区域公司利润分析导出（2026-11-26 用户确定）：一个文件上下三张表，与页面布局一致。
 // 直接取渲染好的 DOM（rowspan/colspan 合并表头 Excel 可识别），照抄 exportRep 的 .xls 方案
+// 2026-12-11 用户确定：表顺序同步页面 → 区域公司数据、住宅利润分析、政企利润分析
 function exportProfitAnalysis() {
   const titleRow = t => `<tr><td><b style="font-size:14px">${t}</b></td></tr>`;
   const grab = id => xlsSigned(document.getElementById(id).outerHTML.replace("<table ", '<table border="1" '));
-  const html = `<table>${titleRow("住宅利润分析（单位：万元）")}</table>${grab("anaResTable")}` +
-               `<br><br><table>${titleRow("政企利润分析（单位：万元）")}</table>${grab("anaGovTable")}` +
-               `<br><br><table>${titleRow("区域公司数据（单位：万元）")}</table>${grab("regionCoTable")}`;
+  const html = `<table>${titleRow("区域公司数据（单位：万元）")}</table>${grab("regionCoTable")}` +
+               `<br><br><table>${titleRow("住宅利润分析（单位：万元）")}</table>${grab("anaResTable")}` +
+               `<br><br><table>${titleRow("政企利润分析（单位：万元）")}</table>${grab("anaGovTable")}`;
   const blob = new Blob(['\ufeff<html><head><meta charset="utf-8"></head><body>' + html + "</body></html>"],
     { type: "application/vnd.ms-excel" });
   const a = document.createElement("a");

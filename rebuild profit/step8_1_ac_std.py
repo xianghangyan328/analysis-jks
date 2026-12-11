@@ -13,6 +13,8 @@ r"""
 配置（2026-11-26 用户确定：配置写数据库）:
   MySQL `ai database search`.ac_rule_sector  （X 轴：专业公司，列要找的名字）
   MySQL `ai database search`.ac_rule_metric  （Y 轴：指标，行要找的名字，支持 顶级>子项）
+  两表 display_name（2026-12-11 用户确定）= 报表 X/Y 轴展示名，仅由 H5「系统设置」在线维护、经 /api/ac_data 传给前端渲染；
+  不参与源表定位、不改变 profit_ac_metrics 的 metric/sector 入库键，脚本只负责建表/幂等补列。
   MySQL `ai database search`.ac_rule_setting （键值：处理月覆盖等）
   首次运行自动建表，并从 rules\ac_rules.xlsx 导入种子（Excel 仅作初始化种子，
   之后在数据库中维护：INSERT/UPDATE/DELETE，enabled=0 可临时停用）
@@ -44,6 +46,7 @@ DDL_RULE = """CREATE TABLE IF NOT EXISTS `{db}`.`{tbl}` (
   id INT AUTO_INCREMENT PRIMARY KEY COMMENT '技术主键',
   {name_col} VARCHAR(255) NOT NULL COMMENT '{name_cmt}',
   std_name VARCHAR(255) NULL COMMENT '标准名（空=同查找名）',
+  display_name VARCHAR(255) NULL COMMENT '展示名（报表轴标题；空=回退标准名/查找名）',
   sort INT NOT NULL DEFAULT 0 COMMENT '排序（穷举顺序）',
   enabled TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=停用（停用不参与穷举）',
   UNIQUE KEY uk_lookup ({name_col}),
@@ -130,9 +133,21 @@ def seed_rules_from_excel(cur, tbl, sheet_name):
     return n > 0
 
 
+def ensure_display_column(cur, tbl):
+    """幂等补齐 display_name（老库建表时没有该列；只加列，不动已有配置数据）。"""
+    cur.execute("SELECT COUNT(*) FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s AND COLUMN_NAME='display_name'",
+                (DB_NAME, tbl))
+    if not cur.fetchone()[0]:
+        cur.execute(f"ALTER TABLE `{DB_NAME}`.`{tbl}` ADD COLUMN display_name VARCHAR(255) NULL "
+                    f"COMMENT '展示名（报表轴标题；空=回退标准名/查找名）' AFTER std_name")
+        print(f"[配置] {tbl} 已补齐 display_name 列")
+
+
 def load_rules():
     """从 MySQL 两张配置表读 X/Y 轴配置（2026-11-26 用户确定：配置写数据库，仅 2 张表）。
     表不存在自动建；空表从 rules\ac_rules.xlsx 导入种子（Excel 仅初始化用）。
+    display_name 仅用于报表展示（H5 在线维护），不参与定位与入库键。
     返回 (companies, metrics)"""
     conn = pymysql.connect(host=MYSQL_HOST, port=MYSQL_PORT, user=MYSQL_USER,
                            password=MYSQL_PASSWORD, database=DB_NAME, charset="utf8mb4")
@@ -140,6 +155,8 @@ def load_rules():
         cur = conn.cursor()
         cur.execute(SECTOR_DDL)
         cur.execute(METRIC_DDL)
+        for tbl in ("ac_rule_sector", "ac_rule_metric"):
+            ensure_display_column(cur, tbl)
         conn.commit()
         for tbl, sheet in (("ac_rule_sector", "专业公司"), ("ac_rule_metric", "指标")):
             cur.execute(f"SELECT COUNT(*) FROM `{DB_NAME}`.`{tbl}`")

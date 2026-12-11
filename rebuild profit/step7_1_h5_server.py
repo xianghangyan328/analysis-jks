@@ -597,12 +597,15 @@ def api_rep_unmatched(cur, qs):
 def api_ac_data(cur, qs):
     """专业公司利润分析（2026-11-26 用户确定新增路由）：读 AC 表标准化入库数据。
     行=指标（metric，含 ·子项），列=专业公司（sector，含合计），值=交叉值。
-    行/列顺序按入库 id（= 配置穷举顺序）；month 缺省取最新账期。"""
+    行/列顺序按入库 id（= 配置穷举顺序）；month 缺省取最新账期。
+    2026-12-11 用户确定：titles 返回 X/Y 轴「展示名」映射（键=入库键 std_name 回退规则，值=配置 display_name），
+    展示名只改标题不改键；离线内嵌旧快照无 titles 时前端回退原键名。"""
+    ensure_ac_display_cols(cur)
     cur.execute(f"SELECT DISTINCT period_month m FROM `{DB_NAME}`.`profit_ac_metrics` "
                 f"ORDER BY m DESC")
     months = [r["m"] for r in cur.fetchall()]
     if not months:
-        return {"months": [], "month": None, "rows": []}
+        return {"months": [], "month": None, "rows": [], "titles": {"metric": {}, "sector": {}}}
     month = (qs.get("month", [""])[0] or "").strip()
     if month not in months:
         month = months[0]
@@ -611,7 +614,17 @@ def api_ac_data(cur, qs):
     rows = [{"metric": r["metric"], "sector": r["sector"],
              "value": float(r["value"]) if r["value"] is not None else None}
             for r in cur.fetchall()]
-    return {"months": months, "month": month, "rows": rows}
+    def title_map(tbl, lk, is_metric=False):
+        # 与 step8_1.load_rules() 的入库键回退规则严格一致，保证展示名能对上 profit_ac_metrics 的键
+        fallback = f"REPLACE({lk},'>','·')" if is_metric else lk
+        cur.execute(f"SELECT IFNULL(NULLIF(std_name,''), {fallback}) AS k, display_name "
+                    f"FROM `{DB_NAME}`.`{tbl}` WHERE enabled=1 "
+                    f"AND display_name IS NOT NULL AND display_name<>''")
+        return {r["k"]: r["display_name"] for r in cur.fetchall()}
+
+    titles = {"metric": title_map("ac_rule_metric", "lookup_spec", True),
+              "sector": title_map("ac_rule_sector", "lookup_name")}
+    return {"months": months, "month": month, "rows": rows, "titles": titles}
 
 
 # 系统设置（2026-11-26 用户确定）：AC 表定位配置在线维护——公司定位（X轴）/指标定位（Y轴）
@@ -622,6 +635,20 @@ AC_RULE_TABLES = {"sector": ("ac_rule_sector", "lookup_name"),
                   "metric": ("ac_rule_metric", "lookup_spec"),
                   "region": ("profit_region_config", "region_name"),
                   "legal": ("profit_filter_config", "keyword")}
+AC_DISPLAY_TABLES = ("sector", "metric")   # 2026-12-11 用户确定：仅 AC 表 X/Y 定位配置有展示名列
+
+
+def ensure_ac_display_cols(cur):
+    """幂等补齐 display_name（老库无该列时自动加，不影响已有配置数据）。
+    展示名只用于报表 X/Y 轴标题，不参与 step8_1 定位、不改变 profit_ac_metrics 的入库键。"""
+    for t in AC_DISPLAY_TABLES:
+        tbl = AC_RULE_TABLES[t][0]
+        cur.execute("SELECT COUNT(*) AS n FROM information_schema.COLUMNS "
+                    "WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s AND COLUMN_NAME='display_name'",
+                    (DB_NAME, tbl))
+        if not cur.fetchone()["n"]:
+            cur.execute(f"ALTER TABLE `{DB_NAME}`.`{tbl}` ADD COLUMN display_name VARCHAR(255) NULL "
+                        f"COMMENT '展示名（报表轴标题；空=回退标准名/查找名）' AFTER std_name")
 
 
 def api_ac_rule_get(cur, qs):
@@ -634,25 +661,34 @@ def api_ac_rule_get(cur, qs):
         cur.execute(f"SELECT id, keyword, enabled, remark FROM `{DB_NAME}`.`profit_filter_config` "
                     f"WHERE filter_type='legal_entity' ORDER BY id")
         return {"table": table, "rows": [
-            {"id": r["id"], "lookup": r["keyword"], "std": "", "sort": i + 1,
+            {"id": r["id"], "lookup": r["keyword"], "std": "", "display": "", "sort": i + 1,
              "enabled": bool(r["enabled"]), "remark": r["remark"] or ""}
             for i, r in enumerate(cur.fetchall())]}
+    has_display = table in AC_DISPLAY_TABLES
+    if has_display:
+        ensure_ac_display_cols(cur)
     tbl, lk = AC_RULE_TABLES[table]
-    cur.execute(f"SELECT id, {lk} AS lookup_name, std_name, sort, enabled "
+    cur.execute(f"SELECT id, {lk} AS lookup_name, std_name, "
+                f"{'display_name' if has_display else 'NULL'} AS display_name, sort, enabled "
                 f"FROM `{DB_NAME}`.`{tbl}` ORDER BY sort, id")
     return {"table": table, "rows": [
         {"id": r["id"], "lookup": r["lookup_name"],
-         "std": r["std_name"] or "", "sort": r["sort"], "enabled": bool(r["enabled"])}
+         "std": r["std_name"] or "", "display": r["display_name"] or "",
+         "sort": r["sort"], "enabled": bool(r["enabled"])}
         for r in cur.fetchall()]}
 
 
 def save_ac_rule(cur, payload):
     """保存 AC 表定位配置：整表替换（配置表小，先删后插单事务，幂等且不会留脏行）。
-    payload: {table: sector|metric|region|legal, rows: [{lookup, std, sort, enabled}]}"""
+    payload: {table: sector|metric|region|legal, rows: [{lookup, std, display, sort, enabled}]}
+    2026-12-11 用户确定：sector/metric 增加 display（展示名=报表 X/Y 轴标题）。"""
     table = (payload.get("table") or "").strip()
     if table not in AC_RULE_TABLES:
         raise ValueError(f"未知配置表: {table}")
     rows = payload.get("rows") or []
+    has_display = table in AC_DISPLAY_TABLES
+    if has_display:
+        ensure_ac_display_cols(cur)
     data = []
     for r in rows:
         lookup = str(r.get("lookup") or "").strip()
@@ -665,7 +701,7 @@ def save_ac_rule(cur, payload):
         except (TypeError, ValueError):
             raise ValueError(f"排序值非法: {r.get('sort')!r}")
         data.append((lookup, str(r.get("std") or "").strip(), sort,
-                     1 if r.get("enabled") else 0))
+                     1 if r.get("enabled") else 0, str(r.get("display") or "").strip()))
     if len(data) != len({d[0] for d in data}):
         raise ValueError("查找名重复（同一配置表内必须唯一）")
     if table == "legal":
@@ -678,13 +714,18 @@ def save_ac_rule(cur, payload):
         cur.executemany(
             f"INSERT INTO `{DB_NAME}`.`profit_filter_config` (filter_type, keyword, enabled, remark) "
             f"VALUES ('legal_entity', %s, %s, %s)",
-            [(lk_, en, remarks.get(lk_)) for lk_, _, _, en in data])
+            [(lk_, en, remarks.get(lk_)) for lk_, _, _, en, _ in data])
         return {"table": table, "saved": len(data)}
     tbl, lk = AC_RULE_TABLES[table]
     cur.execute(f"DELETE FROM `{DB_NAME}`.`{tbl}`")
-    cur.executemany(
-        f"INSERT INTO `{DB_NAME}`.`{tbl}` ({lk}, std_name, sort, enabled) "
-        f"VALUES (%s, %s, %s, %s)", data)
+    if has_display:
+        cur.executemany(
+            f"INSERT INTO `{DB_NAME}`.`{tbl}` ({lk}, std_name, sort, enabled, display_name) "
+            f"VALUES (%s, %s, %s, %s, %s)", data)
+    else:
+        cur.executemany(
+            f"INSERT INTO `{DB_NAME}`.`{tbl}` ({lk}, std_name, sort, enabled) "
+            f"VALUES (%s, %s, %s, %s)", [d[:4] for d in data])
     return {"table": table, "saved": len(data)}
 
 
