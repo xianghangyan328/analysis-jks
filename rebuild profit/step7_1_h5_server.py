@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import socket
 import datetime
 import io
 import zipfile
@@ -28,6 +29,8 @@ if hasattr(sys.stdout, "reconfigure"):
 MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD = "localhost", 3306, "root", "morelove2"
 DB_NAME = "ai database search"
 PORT = 8899
+# 监听地址：默认 0.0.0.0（内网同事可访问）；如需只允许本机，设环境变量 H5_HOST=127.0.0.1
+HOST = os.environ.get("H5_HOST", "0.0.0.0")
 HERE = os.path.dirname(os.path.abspath(__file__))
 HTML_PATH = os.path.join(HERE, "h5", "profit_query.html")
 # 文件下载（2026-11-30 新增：右上角下载本月源数据/标准化文件，与流水线同源目录）
@@ -234,12 +237,14 @@ METRIC_CN = {
 EXTRA = {
     # 当年的未达账期调整金额·截至去年1231 = 去年欠费表 大业主未到账期金额，业权属性筛选单一业权
     "unreached_cur_y1231": ("debt_prev", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),
-    "unreached_cur_cur": ("debt_cur", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),  # 截至当年未达账期
-    # 前年的未达账期调整金额·截至前年1231（单列）= 前年欠费表 大业主未到账期金额，业权属性筛选单一业权
+    # 2026-12-10 用户确定：截至当年未达账期、截至去年1月至目标月在原有「单一业权」基础上，再筛考核属性=政企服务（住宅行这两列归零）
+    "unreached_cur_cur": ("debt_cur", "unreached_amount", "AND TRIM(ownership_attr)='单一业权' AND TRIM(assess_attr)='政企服务'"),  # 截至当年未达账期
+    # 前年的未达账期调整金额·截至前年1231（单列）= 前年欠费表 大业主未到账期金额，仅筛单一业权
+    # 2026-12-10 用户更正：取消政企服务筛选（住宅行也计入，恢复 2026-12-10 前的口径）
     "unreached_before_y1231": ("debt_before_prev", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),
-    # 截至去年1月至目标月的未达账期（单列）= 目标月表（欠费·目标月）大业主未到账期金额，业权属性筛选单一业权
+    # 截至去年1月至目标月的未达账期（单列）= 目标月表（欠费·目标月）大业主未到账期金额，业权属性筛选单一业权 + 政企服务
     # 业权属性来自台账回填（2026-11-26 用户确定，源表无此列）；键名按 前缀_子列 规则带 y1231 后缀
-    "unreached_target_y1231": ("debt_target", "unreached_amount", "AND TRIM(ownership_attr)='单一业权'"),
+    "unreached_target_y1231": ("debt_target", "unreached_amount", "AND TRIM(ownership_attr)='单一业权' AND TRIM(assess_attr)='政企服务'"),
 }
 _LEGAL_SQL_CACHE = {}
 
@@ -1220,6 +1225,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/":
                 with open(HTML_PATH, "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
+            if path in ("/china_map_data.js", "/dash_map_config.js", "/echarts.min.js",
+                        "/echarts-gl.min.js", "/china_geo_data.js"):
+                _p = os.path.join(HERE, "h5", path.lstrip("/"))
+                if os.path.isfile(_p):
+                    with open(_p, "rb") as f:
+                        return self._send(200, f.read(), "text/javascript; charset=utf-8")
+                return self._send(404, b"not found", "text/plain; charset=utf-8")
             if path == "/api/files_list":
                 return self._send(200, api_files_list(parse_qs(urlparse(self.path).query)))
             if path == "/api/files_zip":
@@ -1325,13 +1337,30 @@ class Handler(BaseHTTPRequestHandler):
         print(f"[{datetime.datetime.now():%H:%M:%S}] {self.address_string()} {fmt % args}")
 
 
+def lan_ip():
+    """取本机内网出口 IP（仅用于启动提示，不产生对外连接）"""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        try:
+            return socket.gethostbyname(socket.gethostname())
+        except Exception:
+            return "<本机内网IP>"
+
+
 def main():
     print("=" * 70)
-    print(f"H5 数据查询服务  http://localhost:{PORT}")
+    print(f"H5 数据查询服务  监听 {HOST}:{PORT}")
+    print(f"本机访问: http://localhost:{PORT}")
+    print(f"内网访问: http://{lan_ip()}:{PORT}   ← 同事用这个地址")
     print(f"页面: {HTML_PATH}")
     print(f"数据源: MySQL {DB_NAME}（9 张表，全字段展示 + 金额汇总）  Ctrl+C 停止")
     print("=" * 70)
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":

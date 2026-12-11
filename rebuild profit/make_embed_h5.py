@@ -182,6 +182,16 @@ print(f"   校验完成，不一致 {bad} 处 {'✅' if bad == 0 else '❌'}")
 
 print("⑥ 注入 fetch shim 并写出桌面 H5 …")
 html = open(SRC, encoding="utf-8").read()
+# 内联中国地图数据 + 区域配置脚本（离线单文件必须自包含）
+for _name in ("echarts.min.js", "echarts-gl.min.js", "china_geo_data.js",
+              "china_map_data.js", "dash_map_config.js"):
+    _p = os.path.join(os.path.dirname(SRC), _name)
+    if os.path.isfile(_p):
+        _data = open(_p, encoding="utf-8").read()
+        html = html.replace(f'<script src="{_name}"></script>',
+                            "<script>\n" + _data + "\n</script>")
+    else:
+        print(f"   [警告] 未找到 {_name}，离线地图将不可用")
 shim = """<script>
 /* ══ 数据全量内嵌离线版（make_embed_h5.py 生成）══ 全部 /api/* 由内嵌数据应答 */
 const EMBED = %s;

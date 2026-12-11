@@ -415,6 +415,14 @@
   .pa-key-tip { margin: 8px 0; padding: 9px 12px; border-left: 3px solid #b44555; border-radius: 4px;
     background: rgba(110, 35, 48, .28); color: #f0c9cd; font-size: 12.5px; line-height: 1.7; }
   .pa-key-tip b { color: #ff9aa6; }
+  /* 项目同比分析·建设中遮罩（2026-12-10 用户确定）：鼠标移入视图淡出看数、移开恢复 */
+  #paView { position: relative; }
+  #paWipMask { position: absolute; inset: 0; z-index: 40;
+    background: rgba(10, 16, 26, .62); backdrop-filter: blur(2px);
+    border-radius: 8px; pointer-events: none; transition: opacity .18s ease; }
+  #paWipMask span { position: sticky; top: 42vh; display: block; color: #ffd9dd;
+    font-size: 26px; font-weight: 600; letter-spacing: 6px; text-align: center; }
+  #paView:hover #paWipMask { opacity: 0; }
   #paTable tbody tr.pa-key td { background: #6e2330; color: #ffe2e2; }
   #paTable tbody tr.pa-key td.freeze { background: #6e2330; }
   #paTable tbody tr.pa-key td.num .up { color: #ffc2c2; }
@@ -444,6 +452,101 @@
   .dash-sec .unit { font-size: 11.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }
   .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; }
   @media (max-width: 1200px) { .dash-grid { grid-template-columns: 1fr; } }
+  /* 2026-12-10 布局调整（用户确定）：删顶部四卡，地图整体缩小、右侧数据区加大 */
+  .dash-map-wrap { display: grid; grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr); gap: 16px; align-items: stretch; }
+  @media (max-width: 960px) { .dash-map-wrap { grid-template-columns: 1fr; } }
+  /* 2026-12-11 版面优化（用户确定「地图框也取消、切换尺寸不动」）：地图盒去外框/底色/网格，
+     透明背景浮在页面上；flex 仍撑满 grid 行高（与右栏等高），但 420px 画布改为顶部对齐，
+     故切换集团↔区域时画布位置与尺寸完全不变（盒体高度变化不可见）。 */
+  .dash-map-box { position: relative; flex: 1 1 auto; display: flex; flex-direction: column;
+    justify-content: flex-start; min-height: 448px;
+    padding: 14px; overflow: hidden;
+    background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+  /* 柱底贴地旋转光圈：路径按相机投影实时生成，随缩放/旋转同步，始终贴着光柱最下侧 */
+  .dash-map-fx { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+  .dash-map-box .dash-map-fx svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+  .dash-map-fx .ring-glow { animation: dashGlowBreath 3.4s ease-in-out infinite; }
+  .dash-map-fx .ring-foot { opacity: .85; }
+  /* 区域公司名称：贴在光柱顶端上方（SVG 文字，随相机投影同步，不挡点击） */
+  .dash-map-fx .ring-label { font-size: 11px; font-weight: 600; letter-spacing: .5px;
+    paint-order: stroke; stroke: rgba(5,16,28,.92); stroke-width: 3px; stroke-linejoin: round; }
+  .dash-map-fx .ring-spin, .dash-map-fx .ring-spin.rev { stroke-linecap: round;
+    animation: dashRingSpin 3.6s linear infinite; }
+  .dash-map-fx .ring-spin.rev { animation-direction: reverse; animation-duration: 5.4s; }
+  @keyframes dashRingSpin { to { stroke-dashoffset: -100; } }
+  @keyframes dashGlowBreath { 0%, 100% { opacity: .42; } 50% { opacity: .8; } }
+  .dash-map-fx g.on .ring-glow { opacity: 1; }
+  .dash-map-fx g.on [data-k="core"] { stroke-opacity: .9; stroke-width: 2; }
+  .dash-map-fx g.hot [data-k="core"] { stroke-opacity: .85; stroke-width: 1.8; }
+  /* 柱体动态：沿柱上行的能量光流 + 柱顶脉冲，纯 CSS GPU 动画，不触发 echarts-gl 重绘 */
+  .dash-map-fx .beam-flow { stroke-linecap: round; animation: dashBeamFlow 2.6s linear infinite; }
+  .dash-map-fx .beam-tip { animation: dashTipPulse 2.6s ease-in-out infinite; }
+  @keyframes dashBeamFlow { to { stroke-dashoffset: -100; } }
+  @keyframes dashTipPulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+  .dash-map-box svg { width: 100%; height: auto; display: block; position: relative; }
+  .dash-map-box .prov { stroke: #0d141d; stroke-width: 1.1px; cursor: pointer;
+    transition: filter .2s ease, opacity .2s ease; stroke-linejoin: round; }
+  .dash-map-box .prov:hover { filter: brightness(1.45) saturate(1.2); }
+  .dash-map-box .prov.dim { opacity: .34; }
+  .dash-map-box .prov.sel { filter: brightness(1.4) saturate(1.3) drop-shadow(0 0 7px currentColor); }
+  .dash-map-box .dot { cursor: pointer; transition: transform .18s ease; transform-box: fill-box; transform-origin: center; }
+  .dash-map-box .dot:hover { transform: scale(1.5); }
+  .dash-map-box .dot-core { stroke: #fff; stroke-width: 1.4px; }
+  .dash-map-box .dot-halo { animation: dashPulse 2.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes dashPulse { 0% { transform: scale(.7); opacity: .5; } 70% { transform: scale(1.7); opacity: 0; } 100% { opacity: 0; } }
+  .dash-map-box .dot-label { font-size: 12px; font-weight: 700; letter-spacing: .5px; fill: #eaf2ff;
+    paint-order: stroke; stroke: #0b1119; stroke-width: 3.6px; pointer-events: none; }
+  .dash-map-box .dot-value { font-size: 9.5px; fill: #a9bdd6; paint-order: stroke;
+    stroke: #0b1119; stroke-width: 3px; pointer-events: none; }
+  .dash-map-tip { position: absolute; z-index: 9; pointer-events: none; display: none;
+    background: linear-gradient(145deg, #1a283a, #101823); border: 1px solid #405872; border-radius: 10px;
+    padding: 9px 12px; font-size: 12px; color: #e2ecf9; box-shadow: 0 10px 28px #000a; line-height: 1.6; }
+  .dash-map-tip b { font-size: 13px; }
+  /* 一体式分段控件：8 个标签必须在同一行（左列较窄，越宽越挤），故紧凑尺寸 + 不折行 */
+  .dash-map-left { display: flex; flex-direction: column; min-width: 0; }
+  .dash-tabs { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; padding: 3px;
+    margin: 0 0 10px; border-radius: 10px; background: #0c1826; border: 1px solid #22344a;
+    overflow-x: auto; scrollbar-width: thin; scrollbar-color: #2c4260 transparent; }
+  .dash-tab { position: relative; flex: 0 0 auto; display: inline-flex; align-items: center;
+    justify-content: center; padding: 6px 7px; border: 0; background: transparent;
+    border-radius: 7px; color: #8fa4bd; font-size: 11px; cursor: pointer;
+    white-space: nowrap; transition: background .16s ease, color .16s ease; }
+  .dash-tab:hover { color: #dce9fa; background: #16263a; }
+  .dash-tab.on { color: #fff; background: linear-gradient(180deg, #1d3550, #15283e);
+    box-shadow: inset 0 0 0 1px #35516f; }
+  /* 区域动态色改由选中态底部细线表达（原小圆点占宽，会挤到第二行） */
+  .dash-tab.on::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 1px;
+    height: 2px; border-radius: 1px; background: var(--tc, #4ea1ff);
+    box-shadow: 0 0 6px var(--tc, #4ea1ff); }
+  /* 2026-12-11 版面优化（用户确定）：右侧不再用整块外框包住「集团汇总 / 区域详情」，卡片本身即视觉单元；
+     动态色改由标题左侧细线 + 小标题/口径文案表达。高度仍交给 grid stretch，取数口径不变。 */
+  .dash-map-panel { position: relative; padding: 2px 2px 0; min-height: 0; overflow-y: auto;
+    background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+  .dash-map-panel h4 { margin: 2px 0 4px; padding-left: 10px; font-size: 18px; font-weight: 700;
+    color: #f0f6ff; letter-spacing: .5px; border-left: 3px solid var(--accent, #4ea1ff); }
+  .dash-map-panel .hint { color: #8fa4bd; font-size: 12px; line-height: 1.8; }
+  .dash-map-panel .p-sub { color: var(--accent, #7fc0ff); font-size: 11.5px; margin-bottom: 12px; }
+  /* 右侧数据区：卡片化（复用 .dash-card 质感，2 列）；未选区域=集团汇总，选中=该区域指标 */
+  .dash-map-panel .dash-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0 10px; }
+  .dash-map-panel .dash-card { padding: 13px 14px 11px; }
+  .dash-map-panel .dash-card .k { font-size: 11.5px; }
+  .dash-map-panel .dash-card .v { font-size: 21px; margin-top: 8px; }
+  .dash-map-panel .dash-card .d { font-size: 11px; line-height: 1.7; }
+  .dash-map-panel .dash-card .d .pos, .dash-map-panel .dp-mini b.pos { color: #ff8a8a; }
+  .dash-map-panel .dash-card .d .neg, .dash-map-panel .dp-mini b.neg { color: #58d68d; }
+  .dash-map-panel .grp { margin: 14px 0 7px; color: #cfe0f5; font-size: 12px; font-weight: 600;
+    border-left: 3px solid var(--accent, #4ea1ff); padding-left: 8px; }
+  .dash-map-panel .dp-mini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dash-map-panel .dp-mini div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    background: #1a2838; border: 1px solid #2c3d52; border-radius: 9px; padding: 8px 10px; }
+  .dash-map-panel .dp-mini span { color: #8fa4bd; font-size: 11px; }
+  .dash-map-panel .dp-mini b { color: #eaf2ff; font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dash-map-panel .dp-note { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #2c3d52;
+    color: #7f93ad; font-size: 11px; line-height: 1.8; }
+  @media (max-width: 700px) { .dash-map-panel .dash-cards, .dash-map-panel .dp-mini { grid-template-columns: 1fr; } }
+  .dash-map-metric { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .dash-map-metric select { background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+                            border-radius: 6px; padding: 4px 8px; font-size: 12px; }
   .chartbox { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
                padding: 12px 12px 6px; transition: border-color .15s; }
   .chartbox:hover { border-color: #35465f; }
@@ -511,18 +614,29 @@
   <div id="dlPanel" style="display:none"></div>
 </header>
 <div class="wrap" id="dashView" style="display:none">
-  <div class="rep-note" id="dashNote">
-    首页看板 · 口径与「据项目状态分析」一致：营收=营业收入；成本=人力成本（业务外包+项目自有人力）+工程成本+能耗成本净额（能耗成本−能源服务收入）；折让=折让金额（库内负数）。数据来源：权责收支·当年表，按处理月快照；图上悬停可看数值。
+  <div class="dash-sec">
+    <span class="t">区域公司分布</span>
+    <span class="unit">点击上方标签或地图切换区域 · 滚轮缩放 · 拖拽旋转 · 数据月份 <span id="dashMapMonth"></span></span>
+    <span class="dash-map-metric" style="margin-left:auto">映射指标
+      <select id="dashMapMetric" onchange="renderDashMap()">
+        <option value="revenue">营业收入</option>
+        <option value="profit">净利润</option>
+        <option value="cash_excl">回款（不含税）</option>
+      </select>
+    </span>
   </div>
-  <div class="dash-cards" id="dashCards"></div>
-  <div class="dash-grid">
-    <div>
-      <div class="dash-sec"><span class="t">区域公司营收 / 成本对比</span><span class="unit">当前数据月份 · 万元</span></div>
-      <div class="chartbox" id="dashRegionChart"></div>
+  <div class="dash-map-wrap">
+    <div class="dash-map-left">
+      <div class="dash-tabs" id="dashTabs"></div>
+      <div class="dash-map-box" id="dashMapBox">
+        <div id="dashMap3D" style="width:100%;flex:0 0 420px;height:420px"></div>
+        <div class="dash-map-fx" id="dashMapFx"></div>
+        <div class="dash-map-tip" id="dashMapTip"></div>
+      </div>
     </div>
-    <div>
-      <div class="dash-sec"><span class="t">收入 / 成本 / 折让趋势</span><span class="unit">全部数据月份 · 万元</span></div>
-      <div class="chartbox" id="dashTrendChart"></div>
+    <div class="dash-map-panel" id="dashMapPanel">
+      <h4>集团汇总</h4>
+      <div class="hint">正在加载集团汇总数据…</div>
     </div>
   </div>
 </div>
@@ -615,6 +729,7 @@
       <tbody id="paTbody"></tbody>
     </table>
   </div>
+  <div id="paWipMask"><span>建设中</span></div>
 </div>
 
 <div class="wrap" id="acView" style="display:none">
@@ -655,6 +770,10 @@
 <div class="toast" id="toast"></div>
 <div class="tip" id="tip"></div>
 
+<script src="echarts.min.js"></script>
+<script src="echarts-gl.min.js"></script>
+<script src="china_geo_data.js"></script>
+<script src="dash_map_config.js"></script>
 <script>
 const state = { table: "ledger", page: 1, size: 15, month: null, filterSel: {},
                 options: {}, columns: [], moneyKeys: [], sums: {}, monthsByTable: {},
@@ -800,6 +919,9 @@ const PH = "<td class='ph'>—</td>";  // 占位单元格（取数规则待定�
 const wan = v => (v / 10000).toFixed(2);  // 万元 2 位小数（首页看板等非报表路由沿用）
 // 万元 整数千分位·四舍五入（2026-12-04 用户确定：分析报表查看下 4 个路由的金额统一用此格式；百分比保留 2 位）
 const wan0 = v => { const n = v / 10000; return (n < 0 ? "-" : "") + Math.round(Math.abs(n)).toLocaleString("en-US"); };
+// 下钻 dialog 专用：万元 + 千分位 + 2 位小数（2026-12-11 用户确定，仅「半收付净利润同比额」下钻弹窗使用）。
+// 局部规则：不改 wan0，主表 4 路由的金额仍是万元整数；共享函数保持中性。
+const wan2 = v => (Number(v) / 10000).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // Excel 导出专用（2026-12-01 用户确定）：同比率用正负值，不用 ↑↓ 符号；仅作用于导出字符串，页面显示不变
 const xlsSigned = html => String(html).replace(/↑(?=\d)/g, "+").replace(/↓(?=\d)/g, "-");
 // 去年/今年双列指标额外增加「同比值(今年−去年万元差额)」「百分点((今年−去年)/|去年|×100)」两个子列（2026-11-30 用户确定）
@@ -1311,18 +1433,18 @@ const REP_DOC = {
   discount: "权责收支表「折让金额」列求和（库内为负数）。折让同比（2026-11-30 用户确定）= 差值 |今年折让|−|去年折让|（万元），大于 0 标红、小于 0 标绿。行筛选口径同营业收入。",
   labor_cost: "派生指标 = 业务外包成本 + 项目自有人力（即人力成本）。去年人力成本=去年外包+去年自有；今年人力成本=今年外包+今年自有。两项均取权责收支表同名列。",
   energy_minus_service: "派生指标 = 能耗成本 − 能源服务收入。去年/今年分别取权责收支表同名列后相减（2026-12-02 用户更正口径）。",
-  bsf_net_profit_adj: "派生指标 = 半收付净利润（调整账期前）·去年 + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231。输入分别来自半收付·去年表、欠费·目标月表、欠费·前年表（均按单一业权筛选未达账期金额），在同一行维度上相加减。",
-  bsf_net_profit_cur_adj: "派生指标 = 半收付净利润（调整账期前）·今年 + 当年的未达账期调整金额·截至当年未达账期 − 当年的未达账期调整金额·截至去年1231。输入分别来自半收付·今年表、欠费·今年表、欠费·去年表（均按单一业权筛选未达账期金额），在同一行维度上相加减。",
-  bsf_net_profit_yoy_amt: "派生指标 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）；两项分别按各自公式在同一行维度上计算后相减，正数表示同比增加、负数表示同比减少。",
+  bsf_net_profit_adj: "派生指标 = 半收付净利润（调整账期前）·去年 + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231。输入分别来自半收付·去年表、欠费·目标月表、欠费·前年表；截至去年1月至目标月按单一业权 + 考核属性=政企服务筛选（2026-12-10 用户确定，住宅行归零），截至前年1231 仅按单一业权（2026-12-10 用户更正，取消政企筛选，住宅行也计入），在同一行维度上相加减。",
+  bsf_net_profit_cur_adj: "派生指标 = 半收付净利润（调整账期前）·今年 + 当年的未达账期调整金额·截至当年未达账期 − 当年的未达账期调整金额·截至去年1231。输入分别来自半收付·今年表、欠费·今年表、欠费·去年表（前两项未达账期按单一业权 + 考核属性=政企服务筛选，2026-12-10 用户确定；截至去年1231 仅单一业权），在同一行维度上相加减；住宅行截至当年未达账期归零。",
+  bsf_net_profit_yoy_amt: "派生指标 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）；两项分别按各自公式在同一行维度上计算后相减，正数表示同比增加、负数表示同比减少。\n项目明细表额外附 8 个同比值列（营业收入 / 营业成本合计 / 人力成本 / 工程成本 / 能耗成本净额 / 管报净利润 / 累计回收现金收入（含税）/ 半收付净利润（调整账期前）），口径统一为「今年 − 去年」（万元差额，>0 红 <0 绿），用于逐项目归因净利润同比额的变化；人力成本、能耗成本净额按各自派生公式先算今年/去年值再相减；项目范围与口径过滤同本行维度，法人过滤跟随筛选栏开关。\n本弹窗金额单位万元、保留 2 位小数（2026-12-11 用户确定）；主表 4 路由金额仍为万元整数。",
   cost_total: "派生指标 = 人力成本 + 工程成本 + 能耗成本净额；其中人力成本=业务外包成本+项目自有人力，能耗成本净额=能耗成本−能源服务收入。成本同比数 =（今年成本汇总 − 去年成本汇总）÷ |去年成本汇总| × 100%，大于 0 标红、小于 0 标绿。",
-  unreached_cur: "欠费明细表「大业主未到账期金额」（unreached_amount）求和，业权属性=单一业权（台账回填）。\n截至去年1231←欠费·去年表；截至当年未达账期←欠费·今年表。",
-  unreached_before: "欠费·前年表「大业主未到账期金额」求和，业权属性=单一业权；口径=前年的未达账期调整金额·截至前年1231。",
-  unreached_target: "欠费·目标月表「大业主未到账期金额」求和，业权属性=单一业权；口径=截至去年1月至目标月的未达账期。",
+  unreached_cur: "欠费明细表「大业主未到账期金额」（unreached_amount）求和，业权属性=单一业权（台账回填）。\n截至去年1231←欠费·去年表（仅单一业权）；截至当年未达账期←欠费·今年表（单一业权 + 考核属性=政企服务，住宅行归零，2026-12-10 用户确定）。",
+  unreached_before: "欠费·前年表「大业主未到账期金额」求和，业权属性=单一业权（2026-12-10 用户更正：取消政企服务筛选，住宅行也计入）；口径=前年的未达账期调整金额·截至前年1231。",
+  unreached_target: "欠费·目标月表「大业主未到账期金额」求和，业权属性=单一业权 + 考核属性=政企服务（住宅行归零，2026-12-10 用户确定）；口径=截至去年1月至目标月的未达账期。",
   // 细项级口径（2026-12-03 用户确定：按子列分别展示，键 = 指标_子列）
   unreached_cur_y1231: "截至去年1231 = 欠费·去年表（profit_debt_prev）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行（台账回填）。",
-  unreached_cur_cur: "截至当年未达账期 = 欠费·今年表（profit_debt_cur，目标月批次）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行（台账回填）。",
-  unreached_before_y1231: "截至前年1231 = 欠费·前年表（profit_debt_before_prev）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行。",
-  unreached_target_y1231: "截至去年1月至目标月 = 欠费·目标月表（profit_debt_target）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行。",
+  unreached_cur_cur: "截至当年未达账期 = 欠费·今年表（profit_debt_cur，目标月批次）「大业主未到账期金额」（unreached_amount）求和，业权属性=单一业权（台账回填）+ 考核属性=政企服务（住宅行归零，2026-12-10 用户确定）。",
+  unreached_before_y1231: "截至前年1231 = 欠费·前年表（profit_debt_before_prev）「大业主未到账期金额」（unreached_amount）求和，仅计业权属性=单一业权的行（2026-12-10 用户更正：取消政企服务筛选，住宅行也计入）。",
+  unreached_target_y1231: "截至去年1月至目标月 = 欠费·目标月表（profit_debt_target）「大业主未到账期金额」（unreached_amount）求和，业权属性=单一业权 + 考核属性=政企服务（住宅行归零，2026-12-10 用户确定）。",
 };
 // 派生指标的输入键映射（悬浮窗展示公式各输入值；yoy 单独处理）
 // 2026-12-03 用户确定：派生弹窗按公式「直接构成」展示（构成项可为派生或原始指标），
@@ -1384,6 +1506,25 @@ const DERIVED_OPS = {
   labor_cost: ["＋"], energy_minus_service: ["−"], cost_total: ["＋", "＋"],
   bsf_net_profit_adj: ["＋", "−"], bsf_net_profit_cur_adj: ["＋", "−"], bsf_net_profit_yoy_amt: ["−"],
 };
+// 「半收付净利润同比额」下钻项目列表额外附带的 8 个同比列（2026-12-11 用户确定）。
+// 口径：同比值 = 今年 − 去年（万元差额，>0 红 <0 绿），与据项目状态分析各双列指标的「同比值」子列一致。
+// cur/prev 为 [明细键, 系数] 列表；明细键 = 指标_sub，逐项目明细走 /api/rep_drill（METRICS 已注册全部指标）。
+// 人力成本、能耗成本净额为派生指标，按各自公式展开成原始指标（外包+自有 / 能耗成本−能源服务收入）后，
+// 先分别算今年值与去年值，再相减；其余 6 项直接取同一指标的 今年−去年。
+const DRILL_YOY_COLS = [
+  { label: "营业收入同比", cur: [["revenue_cur", 1]], prev: [["revenue_prev", 1]] },
+  { label: "营业成本合计同比", cur: [["operating_cost_cur", 1]], prev: [["operating_cost_prev", 1]] },
+  { label: "人力成本同比", cur: [["outsourcing_cost_cur", 1], ["own_labor_cost_cur", 1]],
+    prev: [["outsourcing_cost_prev", 1], ["own_labor_cost_prev", 1]] },
+  { label: "工程成本同比", cur: [["engineering_cost_cur", 1]], prev: [["engineering_cost_prev", 1]] },
+  { label: "能耗成本净额同比", cur: [["energy_cost_cur", 1], ["energy_service_income_cur", -1]],
+    prev: [["energy_cost_prev", 1], ["energy_service_income_prev", -1]] },
+  { label: "管报净利润同比", cur: [["assess_net_profit_cur", 1]], prev: [["assess_net_profit_prev", 1]] },
+  { label: "累计回收现金收入（含税）同比", cur: [["cash_income_incl_tax_cur", 1]],
+    prev: [["cash_income_incl_tax_prev", 1]] },
+  { label: "半收付净利润（调整账期前）同比", cur: [["bsf_net_profit_cur", 1]],
+    prev: [["bsf_net_profit_prev", 1]] },
+];
 const DRILL_KEYS_CN = { outsourcing_cost: "业务外包成本", own_labor_cost: "项目自有人力",
   energy_service_income: "能源服务收入", energy_cost: "能耗成本" };
 let drillEl = null;
@@ -1958,6 +2099,8 @@ async function openDrill(td) {
   drillEl = document.createElement("div");
   drillEl.id = "drillPop";
   drillEl._inputs = [];  // 公式输入行 → {key, m, s, compare}，供「查看明细」二次穿透
+  // 半收付净利润同比额下钻附 8 个同比列，弹窗加宽容纳（2026-12-11 用户确定）；其余下钻仍用默认 1100px
+  if (m === "bsf_net_profit_yoy_amt") drillEl.style.width = "min(1680px, calc(100vw - 32px))";
   if (isPair) {
     // 汇总对比行：保留原明细/公式逻辑，另在顶部并列展示去年、今年、同比数、同比百分点
     const y = repYoy(cell, m);
@@ -1990,7 +2133,7 @@ async function openDrill(td) {
     (DERIVED_INPUTS[m](seg[0]) || []).forEach(k => {
       const v = cell?.[k];
       fmlRows += `<tr><td>${esc(repInputCn(k))}</td><td>${esc(repSourceCn(k))}</td>`
-        + `<td class="num">${v == null || !isFinite(v) ? "—" : wan0(v)}</td></tr>`;
+        + `<td class="num">${v == null || !isFinite(v) ? "—" : (m === "bsf_net_profit_yoy_amt" ? wan2(v) : wan0(v))}</td></tr>`;
     });
   }
   const fmlHtml = fmlRows ? `<table class="fml">${fmlRows}</table>` : "";
@@ -2103,6 +2246,8 @@ async function drillInput(idx, direct) {
 }
 // 派生指标弹窗：按项目列出公式直接构成项（派生/原始均可）的值、来源（中文）与最终计算结果；
 // 构成项全部可点击 → 单项目小弹窗（2026-12-03 用户确定，与半收付净利润同比额同款二级下钻）
+// 2026-12-11 用户确定：半收付净利润同比额下钻的项目列表额外附 8 个「同比值」列（今年−去年，万元），
+// 用于逐项目归因净利润同比额的变化；仅该指标生效，其余派生下钻的取数与渲染保持原样。
 async function drillDerived(key, m, s) {
   const holder = document.getElementById("drillDetail");
   const headEl = document.getElementById("drillHead");
@@ -2129,6 +2274,34 @@ async function drillDerived(key, m, s) {
       fetch(base + `&metric=${encodeURIComponent(sp.m)}&sub=${encodeURIComponent(sp.s)}`).then(r => r.json())));
     const bad = ds.find(d => d.error);
     if (bad) throw new Error(bad.error);
+    // ── 附加同比列（仅半收付净利润同比额）──
+    // 明细池：复用上面已拉取的构成项明细，缺的 (指标,子列) 并发补齐；与聚合共用 /api/rep_drill 口径。
+    // 同比值只给现有项目行补列，不新增项目（项目集合仍由主指标公式的明细决定）。
+    const yoyCols = m === "bsf_net_profit_yoy_amt" ? DRILL_YOY_COLS : [];
+    const yoyKeys = [...new Set(yoyCols.flatMap(c => [...c.cur, ...c.prev].map(([k]) => k)))];
+    const pool = new Map(rawList.map((k, i) => [k, ds[i]]));
+    const need = yoyKeys.filter(k => !pool.has(k));
+    if (need.length) {
+      const extra = await Promise.all(need.map(k => {
+        const sp = splitMetricKey(k);
+        return fetch(base + `&metric=${encodeURIComponent(sp.m)}&sub=${encodeURIComponent(sp.s)}`).then(r => r.json());
+      }));
+      const bad2 = extra.find(d => d && d.error);
+      if (bad2) throw new Error(bad2.error);
+      need.forEach((k, i) => pool.set(k, extra[i]));
+    }
+    const yoyByCode = new Map();
+    yoyKeys.forEach(k => (pool.get(k)?.rows || []).forEach(r => {
+      const id = String(r.code || r.name || "");
+      let o = yoyByCode.get(id);
+      if (!o) { o = {}; yoyByCode.set(id, o); }
+      o[k] = (o[k] || 0) + Number(r.value || 0);
+    }));
+    const termSum = (terms, o) => terms.reduce((a, [k, sign]) => a + sign * (Number(o?.[k]) || 0), 0);
+    const yoyVal = (col, o) => termSum(col.cur, o || {}) - termSum(col.prev, o || {});
+    // 合计 = 各明细 total 按同口径相减（与 /api/rep_drill 合计、主表该行维度同比值一致）
+    const totalObj = Object.fromEntries(yoyKeys.map(k => [k, Number(pool.get(k)?.total || 0)]));
+    const yoyTotals = yoyCols.map(col => yoyVal(col, totalObj));
     // 按立项编码合并各输入指标；缺失视为 0（与服务端聚合口径一致）
     const map = new Map();
     specs.forEach((sp, i) => (ds[i].rows || []).forEach(r => {
@@ -2146,37 +2319,50 @@ async function drillDerived(key, m, s) {
       : (vals[idxOf(c.key)] ?? 0);
     const rows = Array.from(map.values()).map(it => {
       const colVals = comps.map(c => colCalc(c, it.vals));
-      return { ...it, colVals, result: fn ? fn(colVals) : null };
+      const yoyVals = yoyCols.map(c => yoyVal(c, yoyByCode.get(String(it.code || it.name || ""))));
+      return { ...it, colVals, yoyVals, result: fn ? fn(colVals) : null };
     });
     rows.sort((a, b) => Math.abs(b.result || 0) - Math.abs(a.result || 0));
     const negCount = rows.filter(r => (r.result ?? 0) < 0).length;
     const totals = specs.map((sp, i) => Number(ds[i].total || 0));
     const colTotals = comps.map(c => colCalc(c, totals));
     const totalResult = fn ? fn(colTotals) : null;
-    const fmt = v => v == null || !isFinite(Number(v)) ? "—"
-      : (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+    // 本弹窗（半收付净利润同比额下钻 dialog）金额统一万元 2 位小数（2026-12-11 用户确定，局部规则）；
+    // 其余派生下钻沿用原万元整数，主表 4 路由的 wan0 不受影响
+    const fmtInt = v => (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+    const fmt = v => v == null || !isFinite(Number(v)) ? "—" : (yoyCols.length ? wan2(v) : fmtInt(v));
     const region = (key || "").split("|")[3] || "—";
     drillEl._meta = { ...(drillEl._meta || {}), metric: m, region,
                       detailLabel: (drillEl._meta && drillEl._meta.label) || "派生指标" };
-    const nCols = comps.length;
-    const fixed = [11, 14, 16, 9], rest = (100 - fixed.reduce((a, b) => a + b, 0)) / (nCols + 1);
+    // 列宽：同比列多时压缩 4 个固定文本列，其余数值列（构成项 + 同比 + 结果）平分剩余宽度
+    const nCols = comps.length + yoyCols.length;
+    const fixed = yoyCols.length ? [9, 12, 12, 8] : [11, 14, 16, 9];
+    const rest = (100 - fixed.reduce((a, b) => a + b, 0)) / (nCols + 1);
     const COLS = `<colgroup>` + fixed.map(w => `<col style="width:${w}%">`).join("")
       + Array.from({ length: nCols + 1 }, () => `<col style="width:${rest}%">`).join("") + `</colgroup>`;
+    const yoyTh = yoyCols.map(c => `<th class="num" title="${esc(c.label)}：同比值 = 今年 − 去年（万元差额，>0 红 <0 绿）；派生指标按各自公式分别算今年/去年值后相减">`
+      + `${esc(c.label)}<br><span style="font-weight:400;color:#64748b">同比值(万元)</span></th>`).join("");
     const headRow = `<tr><th>立项编码</th><th>项目名称</th><th>法人名称</th><th>项目状态</th>`
       + comps.map(c => `<th class="num nest" data-nest-k="${c.key}" title="点击查看该列${c.isDer ? "的算法与相关指标" : "的取值来源"}">`
         + `${esc(c.cn)}（万元）<br><span style="font-weight:400;color:#64748b">${esc(c.src)}</span></th>`).join("")
+      + yoyTh
       + `<th class="num">${esc((drillEl._meta && drillEl._meta.label) || "计算结果")}（万元）</th></tr>`;
     const sumRow = `<tr class="sum"><td colspan="4">合计（${rows.length} 个项目，其中 ${negCount} 个为负）</td>`
       + colTotals.map(v => `<td class="num">${fmt(v)}</td>`).join("")
+      + yoyTotals.map(v => `<td class="num">${fmt(v)}</td>`).join("")
       + `<td class="num">${fmt(totalResult)}</td></tr>`;
     const rowHtml = rows.map(r => {
       const lg = r.legal || "";
       const neg = (r.result ?? 0) < 0;   // 结果为负：整行浅绿底 + 结果列绿字加粗
       const valCells = comps.map((c, ci) => `<td class="num nest" data-nest-k="${c.key}" title="点击查看该项目 ${esc(c.cn)} 的${c.isDer ? "计算过程" : "取值来源"}">${fmt(r.colVals[ci])}</td>`).join("");
+      const yoyCells = r.yoyVals.map(v => {
+        const t = repTone(v), c = t === "up" ? "#ff6b6b" : t === "down" ? "#4ade80" : "#e6edf3";
+        return `<td class="num"><span class="${t}" style="color:${c};font-weight:600">${fmt(v)}</span></td>`;
+      }).join("");
       return `<tr${neg ? ' class="neg"' : ""}><td>${esc(r.code || "")}</td><td>${esc(r.name || "")}</td>`
         + `<td title="${esc(lg)}">${esc(lg.length > 12 ? lg.slice(0, 12) + "…" : lg)}</td>`
         + `<td class="dimCell">${esc(r.status || "—")}</td>`
-        + valCells
+        + valCells + yoyCells
         + `<td class="num">${fmt(r.result)}</td></tr>`;
     }).join("");
     headEl.innerHTML = `<table class="drill-t">${COLS}<thead>${headRow}${sumRow}</thead></table>`;
@@ -2769,12 +2955,19 @@ async function showDash() {
 }
 
 async function loadDash(m) {
-  let d;
+  let d, rc;
   try {
-    d = await (await fetch("/api/dash?month=" + encodeURIComponent(m || state.month || ""))).json();
+    const mm = encodeURIComponent(m || state.month || "");
+    [d, rc] = await Promise.all([
+      fetch("/api/dash?month=" + mm).then(r => r.json()),
+      fetch("/api/region_company?month=" + mm).then(r => r.json())
+    ]);
   } catch (e) { toast("看板数据加载失败: " + e.message); return; }
   if (d.error) { toast(d.error); return; }
   state.month = d.month;
+  d.rc = rc && !rc.error ? rc : { rows: [], total: null };
+  state.dashData = d;
+  state.dashRegion = null;
   // 看板月份下拉 = 权责收支·当年表可用数据月份（「基于有的数据月份」）
   document.getElementById("monthSel").innerHTML = d.months.map(x =>
     `<option value="${x}"${x === d.month ? " selected" : ""}>${fmtMonth(x)}</option>`).join("");
@@ -2784,10 +2977,16 @@ async function loadDash(m) {
 const dashW = v => (v / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
 
 function renderDash(d) {
-  const t = d.total || {};
-  const trend = d.trend || [];
-  const cur = trend.find(x => x.month === d.month);
-  const prev = trend[trend.findIndex(x => x.month === d.month) - 1] || null;
+  document.getElementById("dashMapMonth").textContent = fmtMonth(d.month);
+  renderDashMap();
+  renderDashPanel(state.dashRegion);   // 未选区域=集团汇总卡片，选中=该区域卡片
+}
+
+// 集团汇总卡片：口径沿用原顶部四卡（/api/dash 的 total + trend 环比），只是搬进右侧数据区
+function dashGroupCards() {
+  const d = state.dashData || {}, t = d.total || {}, trend = d.trend || [];
+  const idx = trend.findIndex(x => x.month === d.month);
+  const cur = idx >= 0 ? trend[idx] : null, prev = idx > 0 ? trend[idx - 1] : null;
   const badge = (key, goodUp, flip) => {
     if (!cur || !prev) return `<div class="d">首个月份，无环比</div>`;
     let p = (cur[key] - prev[key]) / Math.abs(prev[key] || 1) * 100;
@@ -2803,17 +3002,461 @@ function renderDash(d) {
     { k: "折让合计", sub: "折让力度 · 库内负数", key: "discount", c: "#ff6b6b", goodUp: false, flip: true },
     { k: "考核净利润", sub: "未含管理费 · 权责口径", key: "net", c: "#58d68d", goodUp: true, flip: false },
   ];
-  document.getElementById("dashCards").innerHTML = cards.map(x =>
+  return `<div class="dash-cards">` + cards.map(x =>
     `<div class="dash-card" style="--ac:${x.c}; background:linear-gradient(150deg, ${x.c}22, transparent 55%), var(--panel)">
        <div class="k">${x.k}<span class="sub">${x.sub}</span></div>
        <div class="v">${wan(t[x.key] || 0)}<small>万元</small></div>
        ${badge(x.key, x.goodUp, x.flip)}
-     </div>`).join("");
-  dashRegionChart(document.getElementById("dashRegionChart"), d.regions || []);
-  dashTrendChart(document.getElementById("dashTrendChart"), d.trend || []);
+     </div>`).join("") + `</div>`;
 }
 
-// 区域公司营收/成本分组柱状图（渐变柱 + 悬停高亮 + 营收值标签）
+// ── 首页中国地图（2026-12-10 用户确定：取消两张 BI 图，改为区域公司地图 + 点击详情）──
+// 区域名单/配色/覆盖省份/锚点统一由 h5/dash_map_config.js 维护（DASH_MAP_CFG.REGS）
+const dashRegs = () => (window.DASH_MAP_CFG && window.DASH_MAP_CFG.REGS) || [];
+const dashRegionCfg = name => dashRegs().find(r => r.name === name);
+// 光柱 / 柱底光圈动态配色：按当前映射指标的同比方向判定（上涨红 / 下降绿 / 持平白），
+// 三色与默认相机距离在 h5/dash_map_config.js 的 colorRules / defaultDistance 维护。
+let dashColorMap = {};
+function dashColorOf(name) {
+  const cr = (window.DASH_MAP_CFG || {}).colorRules || {};
+  return dashColorMap[name] || cr.flat || "#ffffff";
+}
+const DASH_MAP_LON0 = 73, DASH_MAP_LON1 = 135, DASH_MAP_LAT0 = 17, DASH_MAP_LAT1 = 55;
+const DASH_MAP_PAD = 12;
+function dashProject(lon, lat) {
+  const M = window.CHINA_MAP || { w: 900, h: 640 };
+  return [DASH_MAP_PAD + (lon - DASH_MAP_LON0) / (DASH_MAP_LON1 - DASH_MAP_LON0) * (M.w - 2 * DASH_MAP_PAD),
+          DASH_MAP_PAD + (DASH_MAP_LAT1 - lat) / (DASH_MAP_LAT1 - DASH_MAP_LAT0) * (M.h - 2 * DASH_MAP_PAD)];
+}
+function dashMapValue(row, key) {
+  const c = (row.cur || {})[key];
+  return Number(c) || 0;
+}
+let dashChart3D = null;
+// 光圈叠加层与 3D 画布的偏移（.dash-map-box 有 14px padding，投影坐标以画布为原点）
+function dashOverlayOffset() {
+  const box = document.getElementById("dashMap3D"), fx = document.getElementById("dashMapFx");
+  if (!box || !fx) return { x: 0, y: 0 };
+  const a = box.getBoundingClientRect(), b = fx.getBoundingClientRect();
+  return { x: a.left - b.left, y: a.top - b.top };
+}
+// 当前相机视角：选择区域重建图表时保留用户的缩放/旋转/平移
+function dashCurrentView() {
+  try {
+    const v = dashChart3D && dashChart3D._componentsViews.find(x => x && x.__model && x.__model.mainType === "geo3D");
+    const c = v && v._control;
+    if (!c || !c.getDistance) return null;
+    return { alpha: c.getAlpha(), beta: c.getBeta(), distance: c.getDistance(), center: c.getCenter() };
+  } catch (e) { return null; }
+}
+// 投影上下文：每次重绘只解析一次 geo3D 视图 / 相机矩阵，供 7×4 次投影复用
+// （矩阵用 Float32Array 原数组直接索引，避免每点 Array.from 复制两份 16 元素数组）
+function dashProjCtx() {
+  const v = dashChart3D && dashChart3D._componentsViews.find(x => x && x.__model && x.__model.mainType === "geo3D");
+  if (!v) return null;
+  try {
+    const g = v._geo3DBuilder._api.getCoordinateSystems().find(x => x.type === "geo3D");
+    const cam = v._control.viewGL.camera, vp = v._control.viewGL.viewport;
+    return { g, P: cam.projectionMatrix.array, V: cam.viewMatrix.array, vp, c: v._control };
+  } catch (e) { return null; }
+}
+// 相机指纹：autoRotate 关闭时相机静止，指纹不变就完全跳过 SVG 重绘（稳态 0 次 DOM 写入）
+function dashViewKeyNow(ctx) {
+  const c = ctx && ctx.c;
+  if (!c || !c.getDistance) return "";
+  const ctr = c.getCenter() || [0, 0, 0];
+  const box = document.getElementById("dashMap3D");
+  return [c.getAlpha().toFixed(3), c.getBeta().toFixed(3), c.getDistance().toFixed(2),
+          ctr.map(n => n.toFixed(2)).join(","), box.clientWidth, box.clientHeight].join("|");
+}
+// 地面圆的屏幕透视路径：o=柱底，u/v=经向/纬向每 1° 的屏幕位移，r=半径（度）
+function dashGroundPath(o, u, v, r) {
+  const pts = [];
+  for (let i = 0; i <= 40; i++) {
+    const a = i * Math.PI * 2 / 40, c = Math.cos(a) * r, s = Math.sin(a) * r;
+    pts.push(`${(o.x + u.x * c + v.x * s).toFixed(1)},${(o.y + u.y * c + v.y * s).toFixed(1)}`);
+  }
+  return "M" + pts.join("L") + "Z";
+}
+// 一次构建：SVG 贴地光圈（渐变光晕 + 常亮细环 + 旋转光弧 + 柱底亮点）+ 柱体 CSS 光流
+// 全部 pointer-events:none，不拦任何鼠标事件，缩放/拖拽完全交给 ECharts
+// 子元素引用一次性缓存，避免每帧 7×8 次 querySelector
+let dashFxKey = "", dashPinPts = [], dashFxEls = [], dashFxDirty = true, dashViewKey = "", dashHoverRg = null;
+function dashBuildOverlays() {
+  const fx = document.getElementById("dashMapFx");
+  const REGS = dashRegs();
+  if (!fx) return false;
+  const key = REGS.map(r => `${r.name}|${dashColorOf(r.name)}|${(r.anchor || []).join(",")}`).join(";");
+  if (dashFxKey === key && fx.querySelectorAll("svg g.ring").length === REGS.length) return true;
+  dashFxKey = key; dashFxDirty = true; dashHoverRg = null;
+  const defs = REGS.map((rg, i) => {
+    const c = dashColorOf(rg.name);
+    return `<radialGradient id="dashGlow${i}"><stop offset="0%" stop-color="${c}" stop-opacity=".62"/>` +
+      `<stop offset="48%" stop-color="${c}" stop-opacity=".18"/>` +
+      `<stop offset="100%" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  }).join("");
+  const groups = REGS.map((rg, i) => {
+    const c = dashColorOf(rg.name);
+    const cm = `fill="none" stroke="${c}" pathLength="100"`;
+    return `<g class="ring" data-rg="${esc(rg.name)}" style="--pc:${c}">` +
+      `<g class="beam">` +
+        `<path class="beam-flow" data-k="beam" stroke="${c}" stroke-width="2" stroke-opacity=".85" pathLength="100" stroke-dasharray="16 84"/>` +
+        `<circle class="beam-tip" data-k="tip" r="1.8" fill="#ffffff"/>` +
+      `</g>` +
+      `<path class="ring-glow" data-k="glow" fill="url(#dashGlow${i})" stroke="none"/>` +
+      `<path class="ring-spin rev" data-k="arc2" ${cm} stroke-width="1.3" stroke-opacity=".5" stroke-dasharray="5 95"/>` +
+      `<path class="ring-spin" data-k="halo" ${cm} stroke-width="6" stroke-opacity=".16" stroke-dasharray="16 84"/>` +
+      `<path data-k="core" ${cm} stroke-width="1.1" stroke-opacity=".38"/>` +
+      `<path class="ring-spin" data-k="arc" ${cm} stroke-width="2.2" stroke-opacity=".95" stroke-dasharray="16 84"/>` +
+      `<circle class="ring-foot" data-k="foot" r="2" fill="#ffffff"/>` +
+      `<text class="ring-label" data-k="label" text-anchor="middle" fill="${c}">${esc(rg.name)}</text>` +
+      `</g>`;
+  }).join("");
+  fx.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs>${groups}</svg>`;
+  dashFxEls = [...fx.querySelectorAll("svg g.ring")].map(g => ({
+    g,
+    glow: g.querySelector('[data-k="glow"]'), arc2: g.querySelector('[data-k="arc2"]'),
+    halo: g.querySelector('[data-k="halo"]'), core: g.querySelector('[data-k="core"]'),
+    arc: g.querySelector('[data-k="arc"]'), foot: g.querySelector('[data-k="foot"]'),
+    beam: g.querySelector('[data-k="beam"]'), tip: g.querySelector('[data-k="tip"]'),
+    label: g.querySelector('[data-k="label"]'),
+  }));
+  return true;
+}
+// 点击命中：以每根光柱的「柱底→柱顶」线段为准取最近区域，命中半径 38px（含标签附近）
+// 只在画布上加捕获监听，不覆盖任何 DOM 热区，滚轮缩放 / 拖拽旋转 / tooltip 全部保持原生
+let dashBarClickTs = 0, dashDown = null, dashMapClickBound = false;
+function dashNearestBar(x, y, maxD) {
+  let best = null, bd = Infinity;
+  dashPinPts.forEach(p => {
+    const dx = p.tx - p.bx, dy = p.ty - p.by;
+    const len2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - p.bx) * dx + (y - p.by) * dy) / len2));
+    const d = Math.hypot(x - (p.bx + t * dx), y - (p.by + t * dy));
+    if (d < bd) { bd = d; best = p.name; }
+  });
+  return bd <= (maxD || 38) ? best : null;
+}
+function dashBindMapClick() {
+  if (dashMapClickBound) return;
+  const box = document.getElementById("dashMap3D");
+  if (!box) return;
+  dashMapClickBound = true;
+  // 地图上方切换标签：集团 = null；点区域公司即选中并高亮对应地块
+  const tabs = document.getElementById("dashTabs");
+  if (tabs) tabs.addEventListener("click", ev => {
+    const b = ev.target.closest && ev.target.closest(".dash-tab");
+    if (b) dashSelectRegion(b.dataset.rg || null);
+  });
+  box.addEventListener("pointerdown", ev => { dashDown = { x: ev.clientX, y: ev.clientY, t: Date.now() }; }, true);
+  box.addEventListener("click", ev => {
+    const d = dashDown;
+    if (!d || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5 || Date.now() - d.t > 800) return;
+    // dashPinPts 与投影一致，都是 #dashMap3D 画布坐标；SVG 绘制时才单独补 14px 叠加层偏移
+    const r = box.getBoundingClientRect();
+    const name = dashNearestBar(ev.clientX - r.left, ev.clientY - r.top);
+    if (name) { dashBarClickTs = Date.now(); dashSelectRegion(name); }
+  }, true);
+  box.addEventListener("mousemove", ev => {
+    const r = box.getBoundingClientRect();
+    const name = dashNearestBar(ev.clientX - r.left, ev.clientY - r.top);
+    if (name === dashHoverRg) return;                 // 目标没变就不写样式/DOM，避免每帧 reflow
+    dashHoverRg = name;
+    box.style.cursor = name ? "pointer" : "";
+    dashFxEls.forEach(e => e.g.classList.toggle("hot", !!name && e.g.dataset.rg === name));
+  });
+  // 画布尺寸变化（窗口缩放 / 侧栏折叠）时让 echarts-gl 重设视口并强制重算光圈投影
+  let rzTimer = 0;
+  window.addEventListener("resize", () => {
+    clearTimeout(rzTimer);
+    rzTimer = setTimeout(() => {
+      if (dashChart3D) { try { dashChart3D.resize(); } catch (e) {} }
+      dashFxDirty = true;
+    }, 120);
+  });
+  // 2026-12-11 版面优化配套：右侧卡片内容高度变化（集团↔区域）会改变 grid 行高，
+  // 地图盒随之变高、420px 画布垂直居中的 y 偏移也变；相机指纹只含画布尺寸，
+  // 故盒体尺寸变化时置脏标记，让 dashSyncPins 用新的 dashOverlayOffset() 重投影，避免光圈/标签错位。
+  const mapBox = document.getElementById("dashMapBox");
+  if (mapBox && window.ResizeObserver) {
+    new ResizeObserver(() => { dashFxDirty = true; }).observe(mapBox);
+  }
+}
+// 把 geo3D 区域锚点投影到画布屏幕坐标（复用 dashProjCtx，一次重绘只解析一次相机）
+function dashProjectPoint(lon, lat, height, ctx) {
+  if (!ctx) return null;
+  try {
+    const p = ctx.g.dataToPoint([lon, lat, height || 0]);
+    const P = ctx.P, V = ctx.V, vp = ctx.vp;
+    const [x, y, z] = p;
+    const mv = [V[0]*x+V[4]*y+V[8]*z+V[12], V[1]*x+V[5]*y+V[9]*z+V[13],
+                V[2]*x+V[6]*y+V[10]*z+V[14], V[3]*x+V[7]*y+V[11]*z+V[15]];
+    const cx = P[0]*mv[0]+P[4]*mv[1]+P[8]*mv[2]+P[12]*mv[3];
+    const cy = P[1]*mv[0]+P[5]*mv[1]+P[9]*mv[2]+P[13]*mv[3];
+    const cw = P[3]*mv[0]+P[7]*mv[1]+P[11]*mv[2]+P[15]*mv[3];
+    if (!cw) return null;
+    return { x: (cx/cw*0.5+0.5)*vp.width+vp.x, y: (1-(cy/cw*0.5+0.5))*vp.height+vp.y };
+  } catch (e) { return null; }
+}
+function dashSyncPins(force) {
+  if (!dashChart3D || !dashBuildOverlays()) return;
+  const ctx = dashProjCtx();
+  if (!ctx) return;
+  const key = dashViewKeyNow(ctx);
+  if (!force && !dashFxDirty && key === dashViewKey) return;   // 相机没动：稳态 0 次 DOM 写入
+  dashViewKey = key; dashFxDirty = false;
+  const off = dashOverlayOffset();
+  const R = Number((window.DASH_MAP_CFG || {}).ringRadius) || 1.25;
+  const pts = [];
+  dashRegs().forEach((rg, i) => {
+    const e = dashFxEls[i];
+    if (!e) return;
+    const [lon, lat] = rg.anchor || [105, 30];
+    const o = dashProjectPoint(lon, lat, 0, ctx);
+    const px = dashProjectPoint(lon + 1, lat, 0, ctx);
+    const py = dashProjectPoint(lon, lat + 1, 0, ctx);
+    const H = (dashBreathData && dashBreathData.top[i] && dashBreathData.top[i].h) || 40;
+    const tp = dashProjectPoint(lon, lat, H, ctx);
+    if (!o || !px || !py) { e.g.style.display = "none"; return; }
+    e.g.style.display = "";
+    const ox = o.x + off.x, oy = o.y + off.y;
+    const tx = (tp ? tp.x : o.x) + off.x, ty = (tp ? tp.y : o.y - 30) + off.y;
+    const u = { x: px.x - o.x, y: px.y - o.y }, v = { x: py.x - o.x, y: py.y - o.y };
+    const C = { x: ox, y: oy }, core = dashGroundPath(C, u, v, R);
+    e.glow.setAttribute("d", dashGroundPath(C, u, v, R * 1.85));
+    e.arc2.setAttribute("d", dashGroundPath(C, u, v, R * 1.42));
+    e.halo.setAttribute("d", core); e.core.setAttribute("d", core); e.arc.setAttribute("d", core);
+    e.foot.setAttribute("cx", ox.toFixed(1)); e.foot.setAttribute("cy", oy.toFixed(1));
+    e.beam.setAttribute("d", `M${ox.toFixed(1)},${oy.toFixed(1)}L${tx.toFixed(1)},${ty.toFixed(1)}`);
+    e.tip.setAttribute("cx", tx.toFixed(1)); e.tip.setAttribute("cy", ty.toFixed(1));
+    e.label.setAttribute("x", tx.toFixed(1)); e.label.setAttribute("y", (ty - 10).toFixed(1));
+    e.g.classList.toggle("on", state.dashRegion === rg.name);
+    pts.push({ name: rg.name, bx: o.x, by: o.y,
+               tx: tp ? tp.x : o.x, ty: tp ? tp.y : o.y - 30 });
+  });
+  dashPinPts = pts;
+}
+// 柱体动态不再走 setOption：实测 echarts-gl 每次 setOption（哪怕是空对象）都要 ~118ms，
+// 完整呼吸更新约 200ms/次，每 120ms 调一次会把主线程占满——这是卡顿主因。
+// 现在柱体几何静态，动态感由纯 CSS 承担：.beam-flow（沿柱上行光流）、.beam-tip（柱顶脉冲）、
+// .ring-spin（柱底贴地旋转光弧）、.ring-glow（呼吸光晕），全部 GPU 合成、零 setOption。
+let dashBreathData = null;
+function dashSetBarData(data) {
+  dashBreathData = data;   // { base, mid, top, tops } 每项含 lon/lat/h，供柱顶定位与点击命中
+  dashFxDirty = true;
+}
+let dashPinRaf = 0;
+function dashPinLoop() {
+  if (document.getElementById("dashView").style.display === "none") { dashPinRaf = 0; return; }
+  dashSyncPins();
+  dashPinRaf = requestAnimationFrame(dashPinLoop);
+}
+
+function renderDashMap() {
+  const box = document.getElementById("dashMap3D");
+  const REGS = dashRegs(), cfg0 = window.DASH_MAP_CFG || {};
+  if (!window.echarts || !window.CHINA_GEO || !(window["echarts-gl"] || window.echarts_gl)) {
+    box.innerHTML = `<div style="padding:40px;color:var(--muted)">3D 组件未加载（echarts / echarts-gl / china_geo_data.js）</div>`;
+    return;
+  }
+  if (!dashChart3D) dashChart3D = echarts.init(box, null, { renderer: "canvas" });
+  dashBindMapClick();
+  const curView = dashCurrentView();   // 重建前先记住用户已缩放/旋转到的视角
+  const rows = (((state.dashData || {}).rc) || {}).rows || [];
+  const metric = (document.getElementById("dashMapMetric") || {}).value || "revenue";
+  const metricName = { revenue: "营业收入", profit: "净利润", cash_excl: "回款（不含税）" }[metric];
+  const byRegion = Object.fromEntries(rows.map(r => [r.region, r]));
+  const prov2reg = {};
+  REGS.forEach(rg => (rg.cities || []).forEach(pv => { prov2reg[pv] = rg.name; }));
+  const mx = Math.max(...REGS.map(rg => Math.abs(dashMapValue(byRegion[rg.name] || {}, metric))), 1);
+  // 动态配色：按当前映射指标的同比（今年 − 去年）方向着色，上涨红 / 下降绿 / 持平白
+  // 同比取区域公司数据表的 cur/prev 同名字段；柱高仍取 cur 绝对值，与颜色无关
+  const cr = cfg0.colorRules || {};
+  const cUp = cr.up || "#ff4d4f", cDown = cr.down || "#3ddc84", cFlat = cr.flat || "#ffffff";
+  dashColorMap = {};
+  REGS.forEach(rg => {
+    const row = byRegion[rg.name] || {};
+    const c = (row.cur || {})[metric] || 0, p = (row.prev || {})[metric] || 0;
+    const yoy = c - p;
+    dashColorMap[rg.name] = yoy > 0 ? cUp : (yoy < 0 ? cDown : cFlat);
+  });
+  const sel = state.dashRegion;
+  echarts.registerMap("china", window.CHINA_GEO);
+  // 选中区域要高亮的地块：优先 highlight（仅高亮、不参与点击归属），否则用 cities
+  const selProvs = new Set();
+  const selCfg = sel ? dashRegionCfg(sel) : null;
+  if (selCfg) (selCfg.highlight || selCfg.cities || []).forEach(p => selProvs.add(p));
+  // 省份着色：选中地块亮蓝粗边，其余全部淡化，让高亮一眼可见
+  const regStyle = name => {
+    const isSel = selProvs.has(name);
+    const other = !!sel && !isSel;
+    return {
+      areaColor: isSel ? cfg0.selectArea : (other ? "#08192a" : cfg0.baseArea),
+      color: isSel ? cfg0.selectArea : (other ? "#0a2136" : cfg0.baseArea),
+      borderColor: isSel ? cfg0.selectBorder : (other ? "#12324c" : cfg0.baseBorder),
+      borderWidth: isSel ? 2.6 : (other ? .8 : 1.1),
+      opacity: other ? .45 : 1,
+    };
+  };
+  function rgbAlpha(hex, a) {
+    const h = hex.replace("#", "");
+    const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  const regions = window.CHINA_GEO.features.map(f => {
+    const st = regStyle(f.properties.name);
+    return { name: f.properties.name, itemStyle: st, label: { show: false } };
+  });
+  // 区域公司柱状标记：三段渐变透明荧光柱（底实→中透→顶虚）+ 柱顶光点
+  // 高度存 data.baseH，dashBarBreath 动画只改 value[2]（每 120ms 7 个点，开销极低）
+  const bars = [], segMid = [], segTop = [], tops = [];
+  REGS.forEach(rg => {
+    const v = dashMapValue(byRegion[rg.name] || {}, metric);
+    const lonlat = rg.anchor || [105, 30];
+    const h = 24 + Math.abs(v) / mx * 52;   // 拉高
+    const c = dashColorOf(rg.name);
+    bars.push({ name: rg.name, value: [lonlat[0], lonlat[1], h * 0.5], region: rg.name,
+                metricValue: v, baseH: h, itemStyle: { color: rgbAlpha(c, .95),
+                shadowBlur: 16, shadowColor: c } });
+    segMid.push({ name: rg.name, value: [lonlat[0], lonlat[1], h * 0.78], region: rg.name,
+                  baseH: h, itemStyle: { color: rgbAlpha(c, .5), shadowBlur: 12, shadowColor: c } });
+    segTop.push({ name: rg.name, value: [lonlat[0], lonlat[1], h], region: rg.name,
+                  baseH: h, itemStyle: { color: rgbAlpha(c, .22), shadowBlur: 8, shadowColor: c } });
+    tops.push({ name: rg.name, value: [lonlat[0], lonlat[1], h + 1.5], region: rg.name, baseH: h,
+                itemStyle: { color: "#ffffff" } });
+  });
+  dashBreathData = {
+    base: bars.map(d => ({ name: d.name, region: d.region, metricValue: d.metricValue,
+                           itemStyle: d.itemStyle, lon: d.value[0], lat: d.value[1], h: d.baseH })),
+    mid: segMid.map(d => ({ name: d.name, region: d.region, itemStyle: d.itemStyle,
+                            lon: d.value[0], lat: d.value[1], h: d.baseH })),
+    top: segTop.map(d => ({ name: d.name, region: d.region, itemStyle: d.itemStyle,
+                            lon: d.value[0], lat: d.value[1], h: d.baseH })),
+    tops: tops.map(d => ({ name: d.name, region: d.region, itemStyle: d.itemStyle,
+                           lon: d.value[0], lat: d.value[1], h: d.baseH })),
+  };
+  const opt = {
+    backgroundColor: "transparent",
+    tooltip: { show: true, formatter: p => {
+      if (p.seriesType === "scatter3D") {
+        const r = REGS.find(x => x.name === (p.data.region || p.name));
+        return `<b style="color:${r ? dashColorOf(r.name) : "#7fc0ff"}">${esc(p.name || p.data.region || "")}</b><br>${metricName}：${wan(p.data.metricValue != null ? p.data.metricValue : 0)} 万元`;
+      }
+      return esc(p.name || "");
+    }},
+    geo3D: {
+      map: "china", roam: true, regionHeight: 5,
+      viewControl: { autoRotate: false,
+        alpha: curView ? curView.alpha : 42, beta: curView ? curView.beta : 0,
+        distance: curView ? curView.distance : (Number(cfg0.defaultDistance) || 118), center: curView ? curView.center : [0, 0, 0],
+        minDistance: 60, maxDistance: 240, zoomSensitivity: 1, panSensitivity: .8 },
+      itemStyle: { color: "#123d63", borderColor: "#2aa4ff", borderWidth: 1, opacity: 1,
+        shading: "lambert" },
+      emphasis: { itemStyle: { color: "#2b7fc4", borderColor: "#8fd8ff", borderWidth: 2 }, label: { show: false } },
+      light: { main: { intensity: 1.15, shadow: true, alpha: 35, beta: 20 },
+               ambient: { intensity: .62 }, ambientCubemap: { exposure: 1 } },
+      regions,
+    },
+    series: [
+      { type: "scatter3D", id: "dashBarBase", coordinateSystem: "geo3D", data: bars, symbol: "cylinder",
+        symbolSize: (val, params) => [3.4, val[2] || 10],
+        itemStyle: { opacity: 1 }, emphasis: { itemStyle: { color: "#fff" } },
+        label: { show: false } },   // 区域名称改由叠加层 SVG text 放在光柱顶端上方，位置完全可控
+      { type: "scatter3D", id: "dashBarMid", coordinateSystem: "geo3D", data: segMid, symbol: "cylinder",
+        symbolSize: (val, params) => [3.1, val[2] || 10], silent: true,
+        itemStyle: { opacity: 1 }, label: { show: false }, tooltip: { show: false } },
+      { type: "scatter3D", id: "dashBarTop", coordinateSystem: "geo3D", data: segTop, symbol: "cylinder",
+        symbolSize: (val, params) => [2.7, val[2] || 10], silent: true,
+        itemStyle: { opacity: 1 }, label: { show: false }, tooltip: { show: false } },
+      // 柱顶光点
+      { type: "scatter3D", id: "dashTops", coordinateSystem: "geo3D", data: tops,
+        symbol: "circle", symbolSize: 7, itemStyle: { color: "#ffffff", opacity: .9 },
+        label: { show: false }, tooltip: { show: false }, silent: true },
+    ],
+  };
+  dashChart3D.setOption(opt, true);
+  dashSetBarData(dashBreathData);
+  dashSyncPins(true);
+  if (!dashPinRaf) dashPinRaf = requestAnimationFrame(dashPinLoop);
+  dashChart3D.off("click");
+  dashChart3D.on("click", p => {
+    if (Date.now() - dashBarClickTs < 400) return;   // 已由光柱邻近命中处理，避免重复选中
+    let rgName = null;
+    if (p.data && p.data.region) rgName = p.data.region;
+    if (!rgName && p.name && prov2reg[p.name]) rgName = prov2reg[p.name];
+    if (rgName) dashSelectRegion(rgName);
+  });
+  // 地图上方切换标签：集团(=null) + 7 区域公司；选中态与右侧详情、地块高亮保持同步
+  const tabs = document.getElementById("dashTabs");
+  if (tabs) {
+    tabs.innerHTML =
+      `<button class="dash-tab${sel ? "" : " on"}" style="--tc:#4ea1ff" data-rg="">集团</button>` +
+      REGS.map(rg => `<button class="dash-tab${sel === rg.name ? " on" : ""}" style="--tc:${dashColorOf(rg.name)}" data-rg="${esc(rg.name)}">${esc(rg.name)}</button>`).join("");
+  }
+}
+function dashSelectRegion(rg) {
+  state.dashRegion = rg;
+  renderDashMap();
+  renderDashPanel(rg);
+}
+
+// 区域详情面板：复用区域公司数据表指标（5 金额指标 4 子列 + 首页保留的 4 个同比单列）
+// 2026-12-11 用户确定：首页取消 含税回款率同比 / 不含税回款额同比 / 不含税回款率同比；
+// 「区域公司数据表」仍保留全部 7 个同比单列，服务端 /api/region_company 取数口径不变。
+function renderDashPanel(rg) {
+  const panel = document.getElementById("dashMapPanel");
+  const d = state.dashData || {};
+  const rows = (d.rc || {}).rows || [];
+  const rcfg = rg ? dashRegionCfg(rg) : null;
+  const accent = rg ? dashColorOf(rg) : "#4ea1ff";
+  const month = fmtMonth(d.month || "");
+  panel.style.setProperty("--accent", accent);
+  if (!rg) {
+    panel.innerHTML = `<h4>集团汇总</h4>` +
+      `<div class="p-sub">权责收支 · 当年表全量 ｜ 数据月份 ${month}</div>` +
+      dashGroupCards() +
+      `<div class="hint">点击上方标签或地图上的光柱 / 省份色块，查看单个区域公司的完整指标卡片。</div>` +
+      `<div class="dp-note">口径：营收＝营业收入；成本＝人力成本（业务外包＋项目自有人力）＋工程成本＋能耗成本净额（能耗成本−能源服务收入）；折让＝折让金额（库内负数）；净利润＝考核净利润未含管理费。取权责收支·当年表按处理月快照，环比＝较上月。</div>`;
+    return;
+  }
+  const row = rows.find(r => r.region === rg);
+  if (!row) {
+    panel.innerHTML = `<h4>${esc(rg)} · 区域详情</h4><div class="hint">该区域在当前账期无数据。</div>`;
+    return;
+  }
+  const money = [
+    ["revenue", "营业收入"], ["cash_incl", "累计回收现金收入（含税）"],
+    ["profit", "净利润不含计提总部管理费"], ["cash_excl", "累计回收现金收入（不含税）"],
+    ["bsf_profit", "半收付净利润不含计提总部管理费"],
+  ];
+  const yoys = [
+    ["yoy_cost", "成本费用同比（额）"], ["yoy_bsf_amt", "半收付净利润额同比"],
+    ["yoy_bsf_rate", "半收付净利润率同比"], ["yoy_cashback", "含税回款额同比"],
+  ];
+  const cur = row.cur || {}, prev = row.prev || {};
+  const num = (v, pct) => (v == null || !isFinite(v)) ? "—" : (pct ? Number(v).toFixed(2) + "%" : wan(v));
+  const cls = v => (v == null || !isFinite(v)) ? "" : (v > 0 ? "pos" : (v < 0 ? "neg" : ""));
+  const moneyCards = money.map(([k, label]) => {
+    const c = cur[k] || 0, p = prev[k] || 0;
+    const diff = c - p, rate = p === 0 ? null : diff / Math.abs(p) * 100;
+    return `<div class="dash-card" style="--ac:${accent}; background:linear-gradient(150deg, ${accent}18, transparent 55%), var(--panel)">
+       <div class="k">${label}<span class="sub">万元 · 今年</span></div>
+       <div class="v">${wan(c)}<small>万元</small></div>
+       <div class="d">去年 ${wan(p)} ｜ 同比 <span class="${cls(diff)}">${num(diff)}</span> <span class="${cls(rate)}">(${num(rate, true)})</span></div>
+     </div>`;
+  }).join("");
+  const mini = yoys.map(([k, label]) => {
+    const v = row[k], isRate = /rate/.test(k);
+    return `<div><span>${label}</span><b class="${cls(v)}">${num(v, isRate)}</b></div>`;
+  }).join("");
+  panel.innerHTML = `<h4>${esc(rg)} · 区域详情</h4>` +
+    `<div class="p-sub">${((rcfg && rcfg.cities) || []).join(" · ") || "区域公司"} ｜ 数据月份 ${month}</div>` +
+    `<div class="dash-cards">${moneyCards}</div>` +
+    `<div class="grp">同比单列</div><div class="dp-mini">${mini}</div>` +
+    `<div class="dp-note">口径与「区域公司数据表」一致：金额万元（2 位小数）；同比值＝今年−去年，同比率＝(今年−去年)÷|去年|×100；涨红跌绿。</div>`;
+}
+
+// ── 旧 BI 图表函数（已取消，保留占位避免旧调用报错）──
 function dashRegionChart(box, regions) {
   if (!regions.length) {
     box.innerHTML = `<div style="padding:30px;color:var(--muted)">当前账期无权责收支数据</div>`;
