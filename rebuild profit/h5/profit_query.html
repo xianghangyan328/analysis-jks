@@ -214,6 +214,17 @@
   #repTable thead th.th-hl { background: #7a1f24; color: #fff; }
   #repTable thead th.th-hl .doc-inline { color: #ffd6d6; }
   #repTable thead th.th-hl .doc-chip { color: #ffb4b4; }
+  /* 成本项表头橙色底白字（2026-12-11 用户确定）：据项目状态分析 7 个成本指标的三行表头 + 下钻弹窗 4 个成本同比列 */
+  #repTable thead th.th-cost,
+  #repTable thead tr:nth-child(2) th.th-cost,
+  #repTable thead tr.doc-row th.th-cost,
+  #drillPop table.drill-t th.th-cost { background: #c2410c; color: #fff; }
+  #repTable thead th.th-cost .doc-inline,
+  #repTable thead tr.doc-row th.th-cost .doc-body,
+  #repTable thead tr.doc-row th.th-cost .doc-chip,
+  #drillPop table.drill-t th.th-cost span { color: #fff; }
+  #repTable thead tr.doc-row th.th-cost .doc-chip { background: rgba(255,255,255,.16);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }
   /* 表格外筛选条（业态 / 项目状态 / 时间条件） */
   .rep-filterbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
   .rep-filterbar label { font-size: 12px; color: var(--muted); }
@@ -909,7 +920,7 @@ const REP_HEADERS = [
   { label: "截至去年1月至目标月的未达账期", subs: [""], wrap: true },
   { label: "去年半收付净利润（调整账期后）", subs: [""], wrap: true },
   { label: "当年半收付净利润（调整账期后）", subs: [""], wrap: true },
-  { label: "半收付净利润同比额", subs: [""], wrap: true },
+  { label: "半收付净利润同比额（调整账期后）", subs: [""], wrap: true },
   { label: "成本汇总", subs: ["去年", "今年", "成本同比数"] },
   { label: "去年折让金额", subs: [""] },
   { label: "今年折让金额", subs: [""] },
@@ -919,9 +930,9 @@ const PH = "<td class='ph'>—</td>";  // 占位单元格（取数规则待定�
 const wan = v => (v / 10000).toFixed(2);  // 万元 2 位小数（首页看板等非报表路由沿用）
 // 万元 整数千分位·四舍五入（2026-12-04 用户确定：分析报表查看下 4 个路由的金额统一用此格式；百分比保留 2 位）
 const wan0 = v => { const n = v / 10000; return (n < 0 ? "-" : "") + Math.round(Math.abs(n)).toLocaleString("en-US"); };
-// 下钻 dialog 专用：万元 + 千分位 + 2 位小数（2026-12-11 用户确定，仅「半收付净利润同比额」下钻弹窗使用）。
+// 下钻 dialog 专用：万元 + 千分位 + 1 位小数（2026-12-11 用户确定，仅「半收付净利润同比额（调整账期后）」下钻弹窗使用）。
 // 局部规则：不改 wan0，主表 4 路由的金额仍是万元整数；共享函数保持中性。
-const wan2 = v => (Number(v) / 10000).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const wan1 = v => (Number(v) / 10000).toLocaleString("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 // Excel 导出专用（2026-12-01 用户确定）：同比率用正负值，不用 ↑↓ 符号；仅作用于导出字符串，页面显示不变
 const xlsSigned = html => String(html).replace(/↑(?=\d)/g, "+").replace(/↓(?=\d)/g, "-");
 // 去年/今年双列指标额外增加「同比值(今年−去年万元差额)」「百分点((今年−去年)/|去年|×100)」两个子列（2026-11-30 用户确定）
@@ -940,6 +951,21 @@ const repYoy = (o, m) => {
   return { p, q, diff, pct: p === 0 ? null : diff / Math.abs(p) * 100 };
 };
 const repTone = v => v == null || Math.abs(v) < 0.005 ? "flat" : v > 0 ? "up" : "down";
+// 成本类指标颜色反转（2026-12-11 用户确定）：成本项同比正数标绿、负数标红，其余指标沿用正红负绿。
+// 同时作用于主表 7 个成本项的「同比值/百分点」子列、下钻弹窗的 4 个成本同比列及 Excel 导出。
+const REP_COST_METRICS = new Set([
+  "operating_cost",       // 营业成本合计
+  "outsourcing_cost",     // 其中：业务外包成本
+  "own_labor_cost",       // 其中：项目自有人力
+  "labor_cost",           // 其中：人力成本（派生）
+  "engineering_cost",     // 工程成本
+  "energy_cost",          // 其中：能耗成本
+  "energy_minus_service", // 能耗成本净额（派生）
+]);
+const costTone = (v, m) => {
+  const t = repTone(v);
+  return (t !== "flat" && REP_COST_METRICS.has(m)) ? (t === "up" ? "down" : "up") : t;
+};
 const repDiffText = y => Math.abs(y.diff) < 0.005 ? "0" : wan0(y.diff);
 const repPctText = y => {
   if (y.pct == null) return null;
@@ -947,12 +973,15 @@ const repPctText = y => {
   return (y.pct > 0 ? "↑" : "↓") + Math.abs(y.pct).toFixed(2) + "%";
 };
 // 同比两列无 data-m/data-s，不进入点击穿透事件委托
-const repDiffCell = y => y ? `<td class="num"><span class="${repTone(y.diff)}">${repDiffText(y)}</span></td>` : PH;
-const repPctCell = y => y && y.pct != null ? `<td class="num"><span class="${repTone(y.pct)}">${repPctText(y)}</span></td>` : PH;
-const repYoyColor = v => v == null || Math.abs(v) < 0.005 ? "#000" : v > 0 ? "#ff6b6b" : "#4ade80";
-const repDiffExcel = y => y ? `<td style="mso-number-format:'#,##0';color:${repYoyColor(y.diff)}">${repDiffText(y)}</td>` : "<td></td>";
-const repPctExcel = y => y && y.pct != null
-  ? xlsSigned(`<td><span style="color:${repYoyColor(y.pct)};font-weight:600">${repPctText(y)}</span></td>`) : "<td></td>";
+const repDiffCell = (y, m) => y ? `<td class="num"><span class="${costTone(y.diff, m)}">${repDiffText(y)}</span></td>` : PH;
+const repPctCell = (y, m) => y && y.pct != null ? `<td class="num"><span class="${costTone(y.pct, m)}">${repPctText(y)}</span></td>` : PH;
+const repYoyColor = (v, m) => {
+  const t = costTone(v, m);
+  return t === "flat" ? "#000" : t === "up" ? "#ff6b6b" : "#4ade80";
+};
+const repDiffExcel = (y, m) => y ? `<td style="mso-number-format:'#,##0';color:${repYoyColor(y.diff, m)}">${repDiffText(y)}</td>` : "<td></td>";
+const repPctExcel = (y, m) => y && y.pct != null
+  ? xlsSigned(`<td><span style="color:${repYoyColor(y.pct, m)};font-weight:600">${repPctText(y)}</span></td>`) : "<td></td>";
 // 指标取数配置：与 REP_HEADERS 严格一一对应（22 项），null=该指标规则待定义（整项占位）。
 // 绝不压缩跳过未定义项，否则后续指标会整体前移导致串列（2026-11-26 修复）。
 // m=数据键前缀，subs=子列键（缺省去年/今年双列），其长度必须等于对应表头子列数。
@@ -1109,7 +1138,7 @@ function repHeadCells(Y, allGroups) {
   // 第三行 = 每个指标列的取数口径（红色小字，2026-11-30 用户确定）
   const DIMS = [["业态", "52px"], ["项目状态", "64px"], ["时间条件", "210px"], ["区域公司", "56px"]];
   // 半收付净利润（调整账期后）×2 与同比额三列表头深红底白字强调（2026-12-03 用户确定）
-  const HL = new Set(["去年半收付净利润（调整账期后）", "当年半收付净利润（调整账期后）", "半收付净利润同比额"]);
+  const HL = new Set(["去年半收付净利润（调整账期后）", "当年半收付净利润（调整账期后）", "半收付净利润同比额（调整账期后）"]);
   let r1 = DIMS.map(([t, w]) => `<th rowspan="3" style="min-width:${w}">${t}</th>`).join("");
   let r2 = "", r3 = "";
   // 长表头折行（2026-11-30 用户确定）：REP_HEADERS 带 wrap:true 的列限宽允许换行，避免整表过宽
@@ -1120,19 +1149,21 @@ function repHeadCells(Y, allGroups) {
     const subs = repSubs(i);  // 去年/今年指标自动扩为四子列（含同比值、百分点）
     const doc = REP_COL_DOC[i] || "";
     const hl = HL.has(String(h.label || "")) ? "th-hl" : "";
+    // 成本项表头橙色底白字（2026-12-11 用户确定）：与 REP_COST_METRICS 成本着色集合一致，该指标的三行表头整组高亮
+    const cost = REP_COST_METRICS.has(REP_DATA_COLS[i]?.m) ? "th-cost" : "";
     if (h.subs.length === 1 && !h.subs[0]) {
       // 单列指标：三行合并为一个单元格，口径以徽章样式附在标签下方
       r1 += (h.wrap
-        ? `<th rowspan="3" class="${hl}" style="width:110px;white-space:normal">${h.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`
-        : `<th rowspan="3" class="${hl}">${h.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`);
+        ? `<th rowspan="3" class="${hl} ${cost}" style="width:110px;white-space:normal">${h.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`
+        : `<th rowspan="3" class="${hl} ${cost}">${h.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`);
     } else {
-      r1 += thWrap(h, `colspan="${subs.length}"`);
-      r2 += subs.map(s => `<th>${s || "&nbsp;"}</th>`).join("");
+      r1 += thWrap(h, `colspan="${subs.length}" class="${cost}"`);
+      r2 += subs.map(s => `<th class="${cost}">${s || "&nbsp;"}</th>`).join("");
       // 口径说明支持按子列分别渲染（对象类型，2026-12-03 用户确定）；键兼容数据键(y1231/cur)与中文子列名
       r3 += (doc && typeof doc === "object")
         ? subs.map((s, si) => { const dk = (REP_DATA_COLS[i].subs || [])[si]; const txt = doc[dk] != null ? doc[dk] : (doc[s] || "");
-            return `<th title="${esc(txt)}">${docHtml(txt)}</th>`; }).join("")
-        : `<th colspan="${subs.length}" title="${esc(doc)}">${docHtml(doc)}</th>`;
+            return `<th class="${cost}" title="${esc(txt)}">${docHtml(txt)}</th>`; }).join("")
+        : `<th colspan="${subs.length}" class="${cost}" title="${esc(doc)}">${docHtml(doc)}</th>`;
     }
   });
   return `<tr>${r1}</tr><tr>${r2}</tr><tr class="doc-row">${r3}</tr>`;
@@ -1212,7 +1243,7 @@ function renderStatusReport() {
       }).join("");
       if (!REP_PAIR(i)) return base;
       const y = repYoy(c, it.m);
-      return base + repDiffCell(y) + repPctCell(y);
+      return base + repDiffCell(y, it.m) + repPctCell(y, it.m);
     }).join("");
   };
   const rowCell = (g, rg) => D?.[`${g.biz}|${g.status}|${g.code}|${rg}`];
@@ -1435,7 +1466,7 @@ const REP_DOC = {
   energy_minus_service: "派生指标 = 能耗成本 − 能源服务收入。去年/今年分别取权责收支表同名列后相减（2026-12-02 用户更正口径）。",
   bsf_net_profit_adj: "派生指标 = 半收付净利润（调整账期前）·去年 + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231。输入分别来自半收付·去年表、欠费·目标月表、欠费·前年表；截至去年1月至目标月按单一业权 + 考核属性=政企服务筛选（2026-12-10 用户确定，住宅行归零），截至前年1231 仅按单一业权（2026-12-10 用户更正，取消政企筛选，住宅行也计入），在同一行维度上相加减。",
   bsf_net_profit_cur_adj: "派生指标 = 半收付净利润（调整账期前）·今年 + 当年的未达账期调整金额·截至当年未达账期 − 当年的未达账期调整金额·截至去年1231。输入分别来自半收付·今年表、欠费·今年表、欠费·去年表（前两项未达账期按单一业权 + 考核属性=政企服务筛选，2026-12-10 用户确定；截至去年1231 仅单一业权），在同一行维度上相加减；住宅行截至当年未达账期归零。",
-  bsf_net_profit_yoy_amt: "派生指标 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）；两项分别按各自公式在同一行维度上计算后相减，正数表示同比增加、负数表示同比减少。\n项目明细表额外附 8 个同比值列（营业收入 / 营业成本合计 / 人力成本 / 工程成本 / 能耗成本净额 / 管报净利润 / 累计回收现金收入（含税）/ 半收付净利润（调整账期前）），口径统一为「今年 − 去年」（万元差额，>0 红 <0 绿），用于逐项目归因净利润同比额的变化；人力成本、能耗成本净额按各自派生公式先算今年/去年值再相减；项目范围与口径过滤同本行维度，法人过滤跟随筛选栏开关。\n本弹窗金额单位万元、保留 2 位小数（2026-12-11 用户确定）；主表 4 路由金额仍为万元整数。",
+  bsf_net_profit_yoy_amt: "派生指标 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）；两项分别按各自公式在同一行维度上计算后相减，正数表示同比增加、负数表示同比减少。\n项目明细表额外附 8 个同比值列（营业收入 / 营业成本合计 / 人力成本 / 工程成本 / 能耗成本净额 / 管报净利润 / 累计回收现金收入（含税）/ 半收付净利润（调整账期前）），口径统一为「今年 − 去年」（万元差额）；其中 4 个成本类同比（营业成本合计 / 人力成本 / 工程成本 / 能耗成本净额）正数标绿、负数标红，其余正红负绿，用于逐项目归因净利润同比额的变化；人力成本、能耗成本净额按各自派生公式先算今年/去年值再相减；项目范围与口径过滤同本行维度，法人过滤跟随筛选栏开关。\n本弹窗金额单位万元、保留 1 位小数（2026-12-11 用户确定）；主表 4 路由金额仍为万元整数。",
   cost_total: "派生指标 = 人力成本 + 工程成本 + 能耗成本净额；其中人力成本=业务外包成本+项目自有人力，能耗成本净额=能耗成本−能源服务收入。成本同比数 =（今年成本汇总 − 去年成本汇总）÷ |去年成本汇总| × 100%，大于 0 标红、小于 0 标绿。",
   unreached_cur: "欠费明细表「大业主未到账期金额」（unreached_amount）求和，业权属性=单一业权（台账回填）。\n截至去年1231←欠费·去年表（仅单一业权）；截至当年未达账期←欠费·今年表（单一业权 + 考核属性=政企服务，住宅行归零，2026-12-10 用户确定）。",
   unreached_before: "欠费·前年表「大业主未到账期金额」求和，业权属性=单一业权（2026-12-10 用户更正：取消政企服务筛选，住宅行也计入）；口径=前年的未达账期调整金额·截至前年1231。",
@@ -1506,23 +1537,24 @@ const DERIVED_OPS = {
   labor_cost: ["＋"], energy_minus_service: ["−"], cost_total: ["＋", "＋"],
   bsf_net_profit_adj: ["＋", "−"], bsf_net_profit_cur_adj: ["＋", "−"], bsf_net_profit_yoy_amt: ["−"],
 };
-// 「半收付净利润同比额」下钻项目列表额外附带的 8 个同比列（2026-12-11 用户确定）。
-// 口径：同比值 = 今年 − 去年（万元差额，>0 红 <0 绿），与据项目状态分析各双列指标的「同比值」子列一致。
+// 「半收付净利润同比额（调整账期后）」下钻项目列表额外附带的 8 个同比列（2026-12-11 用户确定）。
+// 口径：同比值 = 今年 − 去年（万元差额），与据项目状态分析各双列指标的「同比值」子列一致。
+// m = 指标键，交给 costTone 判颜色：REP_COST_METRICS 内的 4 个成本列正绿负红，其余正红负绿。
 // cur/prev 为 [明细键, 系数] 列表；明细键 = 指标_sub，逐项目明细走 /api/rep_drill（METRICS 已注册全部指标）。
 // 人力成本、能耗成本净额为派生指标，按各自公式展开成原始指标（外包+自有 / 能耗成本−能源服务收入）后，
 // 先分别算今年值与去年值，再相减；其余 6 项直接取同一指标的 今年−去年。
 const DRILL_YOY_COLS = [
-  { label: "营业收入同比", cur: [["revenue_cur", 1]], prev: [["revenue_prev", 1]] },
-  { label: "营业成本合计同比", cur: [["operating_cost_cur", 1]], prev: [["operating_cost_prev", 1]] },
-  { label: "人力成本同比", cur: [["outsourcing_cost_cur", 1], ["own_labor_cost_cur", 1]],
+  { label: "营业收入同比", m: "revenue", cur: [["revenue_cur", 1]], prev: [["revenue_prev", 1]] },
+  { label: "营业成本合计同比", m: "operating_cost", cur: [["operating_cost_cur", 1]], prev: [["operating_cost_prev", 1]] },
+  { label: "人力成本同比", m: "labor_cost", cur: [["outsourcing_cost_cur", 1], ["own_labor_cost_cur", 1]],
     prev: [["outsourcing_cost_prev", 1], ["own_labor_cost_prev", 1]] },
-  { label: "工程成本同比", cur: [["engineering_cost_cur", 1]], prev: [["engineering_cost_prev", 1]] },
-  { label: "能耗成本净额同比", cur: [["energy_cost_cur", 1], ["energy_service_income_cur", -1]],
+  { label: "工程成本同比", m: "engineering_cost", cur: [["engineering_cost_cur", 1]], prev: [["engineering_cost_prev", 1]] },
+  { label: "能耗成本净额同比", m: "energy_minus_service", cur: [["energy_cost_cur", 1], ["energy_service_income_cur", -1]],
     prev: [["energy_cost_prev", 1], ["energy_service_income_prev", -1]] },
-  { label: "管报净利润同比", cur: [["assess_net_profit_cur", 1]], prev: [["assess_net_profit_prev", 1]] },
-  { label: "累计回收现金收入（含税）同比", cur: [["cash_income_incl_tax_cur", 1]],
+  { label: "管报净利润同比", m: "assess_net_profit", cur: [["assess_net_profit_cur", 1]], prev: [["assess_net_profit_prev", 1]] },
+  { label: "累计回收现金收入（含税）同比", m: "cash_income_incl_tax", cur: [["cash_income_incl_tax_cur", 1]],
     prev: [["cash_income_incl_tax_prev", 1]] },
-  { label: "半收付净利润（调整账期前）同比", cur: [["bsf_net_profit_cur", 1]],
+  { label: "半收付净利润（调整账期前）同比", m: "bsf_net_profit", cur: [["bsf_net_profit_cur", 1]],
     prev: [["bsf_net_profit_prev", 1]] },
 ];
 const DRILL_KEYS_CN = { outsourcing_cost: "业务外包成本", own_labor_cost: "项目自有人力",
@@ -2105,8 +2137,8 @@ async function openDrill(td) {
     // 汇总对比行：保留原明细/公式逻辑，另在顶部并列展示去年、今年、同比数、同比百分点
     const y = repYoy(cell, m);
     const fmt = v => v == null ? "—" : (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
-    const diffHtml = y ? `<span class="${repTone(y.diff)}">${fmt(y.diff)}</span>` : "—";
-    const pctHtml = y && y.pct != null ? `<span class="${repTone(y.pct)}">${repPctText(y)}</span>` : "—";
+    const diffHtml = y ? `<span class="${costTone(y.diff, m)}">${fmt(y.diff)}</span>` : "—";
+    const pctHtml = y && y.pct != null ? `<span class="${costTone(y.pct, m)}">${repPctText(y)}</span>` : "—";
     const card = (t, v) => `<div class="ps-item"><div class="ps-label">${t}</div><div class="ps-value">${v}</div></div>`;
     pairHtml = `<div class="pair-summary">`
       + card("去年数据（万元）", y ? fmt(y.p) : "—")
@@ -2133,7 +2165,7 @@ async function openDrill(td) {
     (DERIVED_INPUTS[m](seg[0]) || []).forEach(k => {
       const v = cell?.[k];
       fmlRows += `<tr><td>${esc(repInputCn(k))}</td><td>${esc(repSourceCn(k))}</td>`
-        + `<td class="num">${v == null || !isFinite(v) ? "—" : (m === "bsf_net_profit_yoy_amt" ? wan2(v) : wan0(v))}</td></tr>`;
+        + `<td class="num">${v == null || !isFinite(v) ? "—" : (m === "bsf_net_profit_yoy_amt" ? wan1(v) : wan0(v))}</td></tr>`;
     });
   }
   const fmlHtml = fmlRows ? `<table class="fml">${fmlRows}</table>` : "";
@@ -2327,10 +2359,10 @@ async function drillDerived(key, m, s) {
     const totals = specs.map((sp, i) => Number(ds[i].total || 0));
     const colTotals = comps.map(c => colCalc(c, totals));
     const totalResult = fn ? fn(colTotals) : null;
-    // 本弹窗（半收付净利润同比额下钻 dialog）金额统一万元 2 位小数（2026-12-11 用户确定，局部规则）；
+    // 本弹窗（半收付净利润同比额（调整账期后）下钻 dialog）金额统一万元 1 位小数（2026-12-11 用户确定，局部规则）；
     // 其余派生下钻沿用原万元整数，主表 4 路由的 wan0 不受影响
     const fmtInt = v => (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
-    const fmt = v => v == null || !isFinite(Number(v)) ? "—" : (yoyCols.length ? wan2(v) : fmtInt(v));
+    const fmt = v => v == null || !isFinite(Number(v)) ? "—" : (yoyCols.length ? wan1(v) : fmtInt(v));
     const region = (key || "").split("|")[3] || "—";
     drillEl._meta = { ...(drillEl._meta || {}), metric: m, region,
                       detailLabel: (drillEl._meta && drillEl._meta.label) || "派生指标" };
@@ -2340,8 +2372,13 @@ async function drillDerived(key, m, s) {
     const rest = (100 - fixed.reduce((a, b) => a + b, 0)) / (nCols + 1);
     const COLS = `<colgroup>` + fixed.map(w => `<col style="width:${w}%">`).join("")
       + Array.from({ length: nCols + 1 }, () => `<col style="width:${rest}%">`).join("") + `</colgroup>`;
-    const yoyTh = yoyCols.map(c => `<th class="num" title="${esc(c.label)}：同比值 = 今年 − 去年（万元差额，>0 红 <0 绿）；派生指标按各自公式分别算今年/去年值后相减">`
-      + `${esc(c.label)}<br><span style="font-weight:400;color:#64748b">同比值(万元)</span></th>`).join("");
+    // 成本类同比列表头橙色底白字（2026-12-11 用户确定）；内联样式同时保证导出 Excel 表头同色
+    const yoyTh = yoyCols.map(c => {
+      const cost = REP_COST_METRICS.has(c.m);
+      const attr = cost ? ' class="num th-cost" style="background:#c2410c;color:#fff"' : ' class="num"';
+      return `<th${attr} title="${esc(c.label)}：同比值 = 今年 − 去年（万元差额，成本类正绿负红、其余正红负绿）；派生指标按各自公式分别算今年/去年值后相减">`
+        + `${esc(c.label)}<br><span style="font-weight:400;color:${cost ? "#fff" : "#64748b"}">同比值(万元)</span></th>`;
+    }).join("");
     const headRow = `<tr><th>立项编码</th><th>项目名称</th><th>法人名称</th><th>项目状态</th>`
       + comps.map(c => `<th class="num nest" data-nest-k="${c.key}" title="点击查看该列${c.isDer ? "的算法与相关指标" : "的取值来源"}">`
         + `${esc(c.cn)}（万元）<br><span style="font-weight:400;color:#64748b">${esc(c.src)}</span></th>`).join("")
@@ -2355,8 +2392,9 @@ async function drillDerived(key, m, s) {
       const lg = r.legal || "";
       const neg = (r.result ?? 0) < 0;   // 结果为负：整行浅绿底 + 结果列绿字加粗
       const valCells = comps.map((c, ci) => `<td class="num nest" data-nest-k="${c.key}" title="点击查看该项目 ${esc(c.cn)} 的${c.isDer ? "计算过程" : "取值来源"}">${fmt(r.colVals[ci])}</td>`).join("");
-      const yoyCells = r.yoyVals.map(v => {
-        const t = repTone(v), c = t === "up" ? "#ff6b6b" : t === "down" ? "#4ade80" : "#e6edf3";
+      const yoyCells = r.yoyVals.map((v, ci) => {
+        const t = costTone(v, yoyCols[ci].m);
+        const c = t === "up" ? "#ff6b6b" : t === "down" ? "#4ade80" : "#e6edf3";
         return `<td class="num"><span class="${t}" style="color:${c};font-weight:600">${fmt(v)}</span></td>`;
       }).join("");
       return `<tr${neg ? ' class="neg"' : ""}><td>${esc(r.code || "")}</td><td>${esc(r.name || "")}</td>`
@@ -2485,9 +2523,11 @@ function repExcelHead() {
   let r2 = "";
   REP_HEADERS.forEach((h, i) => {
     const subs = repSubs(i);
-    if (h.subs.length === 1 && !h.subs[0]) r1 += `<td rowspan="2"><b>${h.label}</b></td>`;
-    else { r1 += `<td colspan="${subs.length}"><b>${h.label}</b></td>`;
-           r2 += subs.map(s => `<td>${s || ""}</td>`).join(""); }
+    // 成本项表头导出同色（2026-12-11 用户确定）：与页面 th-cost 集合一致
+    const cost = REP_COST_METRICS.has(REP_DATA_COLS[i]?.m) ? ' style="background:#c2410c;color:#fff"' : "";
+    if (h.subs.length === 1 && !h.subs[0]) r1 += `<td rowspan="2"${cost}><b>${h.label}</b></td>`;
+    else { r1 += `<td colspan="${subs.length}"${cost}><b>${h.label}</b></td>`;
+           r2 += subs.map(s => `<td${cost}>${s || ""}</td>`).join(""); }
   });
   return `<tr>${r1}</tr>${r2 ? `<tr>${r2}</tr>` : ""}`;
 }
@@ -2513,7 +2553,7 @@ function repExcelCells(c) {
     }).join("");
     if (!REP_PAIR(i)) return base;
     const y = repYoy(c, it.m);
-    return base + repDiffExcel(y) + repPctExcel(y);
+    return base + repDiffExcel(y, it.m) + repPctExcel(y, it.m);
   }).join("");
 }
 function exportRep(kind) {
