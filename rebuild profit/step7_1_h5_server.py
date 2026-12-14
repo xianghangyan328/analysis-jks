@@ -885,6 +885,13 @@ def api_region_company(cur, qs):
         adj_yoy = round(adj_cur - adj_prev, 2)
 
         return {"cur": cd, "prev": pd,
+                # 2026-12-11 用户确定下发四个未达账期分量（元），供三表展示与数据核验：
+                # 当年调整后 = bsf_cur + unreached_cur_cur − unreached_cur_y1231；
+                # 去年调整后 = bsf_prev + unreached_target_y1231 − unreached_before_y1231
+                "unreached_cur_y1231": round(d["ucy"], 2),
+                "unreached_cur_cur": round(d["ucc"], 2),
+                "unreached_before_y1231": round(d["ub"], 2),
+                "unreached_target_y1231": round(d["ut"], 2),
                 "bsf_adj_prev": adj_prev, "bsf_adj_cur": adj_cur, "yoy_bsf_adj": adj_yoy,
                 # 成本费用同比、半收付净利润额同比（2026-11-30 用户确定）：不再按百分比，
                 # 均改为今年 − 去年的差额（元），>0红 <0绿；成本费用=营业收入−净利润不含计提总部管理费

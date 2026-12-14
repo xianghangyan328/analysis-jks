@@ -4,7 +4,7 @@
 内嵌范围：
 ① 所有账期的 rep_dims / rep_data(两种法人口径) / drill 明细索引；
 ② 基础数据全部表、全部月份、全部行 × 全部列（本地实现 /api/query）；
-③ 页面当前调用的全部 GET 接口：tables / quality / dash / region_company /
+③ 页面当前调用的全部 GET 接口：tables / quality / dash / region_company(两种法人口径) /
    project_analysis(两种法人口径) / ac_data / ac_rule_get / files_list；
 ④ 右上角数据源表、标准数据文件的原始字节（Base64），离线仍可下载；
 ⑤ 系统设置保存接口在离线版改为内存态更新，不写库。
@@ -42,7 +42,10 @@ api = {
                          for mode in ("exclude", "all")} for m in MONTHS},  # 异常数据下钻（2026-12-03 新增路由同步内嵌）
     "quality": {m: get(f"/api/quality?month={m}") for m in MONTHS},
     "dash": {m: get(f"/api/dash?month={m}") for m in MONTHS},
-    "regionCompany": {m: get(f"/api/region_company?month={m}") for m in MONTHS},
+    # 区域公司表在线默认 legal_mode=exclude，离线必须同样内嵌两种口径；
+    # 2026-12-11 修复：此前只取缺省 all，导致离线默认视图与在线过滤法人结果不一致（四川去年三项实测不同）。
+    "regionCompany": {m: {mode: get(f"/api/region_company?month={m}&legal_mode={mode}")
+                          for mode in ("exclude", "all")} for m in MONTHS},
     "projectAnalysis": {m: {mode: get(f"/api/project_analysis?month={m}&legal_mode={mode}")
                             for mode in ("exclude", "all")} for m in MONTHS},
     "acData": {m: get(f"/api/ac_data?month={m}") for m in MONTHS},
@@ -311,7 +314,10 @@ window.fetch = (url, init) => {
   }
   if (u.startsWith("/api/quality")) return rsp(EMBED.api.quality[mon] || EMBED.api.quality[EMBED.month]);
   if (u.startsWith("/api/dash")) return rsp(EMBED.api.dash[mon] || EMBED.api.dash[EMBED.month]);
-  if (u.startsWith("/api/region_company")) return rsp(EMBED.api.regionCompany[mon] || EMBED.api.regionCompany[EMBED.month]);
+  if (u.startsWith("/api/region_company")) {
+    const mode = q.legal_mode === "all" ? "all" : "exclude";
+    return rsp((EMBED.api.regionCompany[mon] || EMBED.api.regionCompany[EMBED.month])[mode]);
+  }
   if (u.startsWith("/api/project_analysis")) {
     const mode = q.legal_mode === "all" ? "all" : "exclude";
     return rsp((EMBED.api.projectAnalysis[mon] || EMBED.api.projectAnalysis[EMBED.month])[mode]);
