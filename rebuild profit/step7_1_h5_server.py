@@ -817,30 +817,41 @@ def api_region_company(cur, qs):
     except pymysql.err.MySQLError:
         pass  # 配置表未建时回退：取库内实际区域并按营收降序
 
-    def agg_quanze(t, bare):
+    def agg_quanze(t, bare, mm=None):
+        mm = mm or month
         lsql = legal_sql_of(cur, bare, legal_kws)
         cur.execute(f"SELECT region, SUM(COALESCE(revenue,0)) revenue, "
                     f"SUM(COALESCE(assess_net_profit,0)) profit, "
                     f"SUM(COALESCE(discount_amount,0)) discount FROM {t} "
                     f"WHERE period_month=%s {lsql[0] if lsql else ''} GROUP BY region",
-                    (month, *(lsql[1] if lsql else [])))
+                    (mm, *(lsql[1] if lsql else [])))
         return {r["region"] or "（未填区域）": {"revenue": float(r["revenue"] or 0),
                 "profit": float(r["profit"] or 0), "discount": float(r["discount"] or 0)}
                 for r in cur.fetchall()}
 
-    def agg_bsf(t, bare):
+    def agg_bsf(t, bare, mm=None):
+        mm = mm or month
         lsql = legal_sql_of(cur, bare, legal_kws)
         cur.execute(f"SELECT region, SUM(COALESCE(cash_income_excl_tax,0)) cash_excl, "
                     f"SUM(COALESCE(cash_income_incl_tax,0)) cash_incl, "
                     f"SUM(COALESCE(assess_net_profit,0)) profit FROM {t} "
                     f"WHERE period_month=%s {lsql[0] if lsql else ''} GROUP BY region",
-                    (month, *(lsql[1] if lsql else [])))
+                    (mm, *(lsql[1] if lsql else [])))
         return {r["region"] or "（未填区域）": {"cash_excl": float(r["cash_excl"] or 0),
                 "cash_incl": float(r["cash_incl"] or 0), "profit": float(r["profit"] or 0)}
                 for r in cur.fetchall()}
 
     qcs, bcs = agg_quanze(tb["qc"], TB["qc"]), agg_bsf(tb["bc"], TB["bc"])
     qps, bps = agg_quanze(tb["qp"], TB["qp"]), agg_bsf(tb["bp"], TB["bp"])
+    # 2026-12-14 用户确定新增「单月新增环比」：period_month 为累计快照，
+    # 本月新增=本月累计−上月累计；上月新增=上月累计−上上月累计。同 legal_mode/区域口径。
+    mi = months.index(month) if month in months else -1
+    prev_month = months[mi - 1] if mi >= 1 else None
+    prev2_month = months[mi - 2] if mi >= 2 else None
+    qcs_m1 = agg_quanze(tb["qc"], TB["qc"], prev_month) if prev_month else None
+    bcs_m1 = agg_bsf(tb["bc"], TB["bc"], prev_month) if prev_month else None
+    qcs_m2 = agg_quanze(tb["qc"], TB["qc"], prev2_month) if prev2_month else None
+    bcs_m2 = agg_bsf(tb["bc"], TB["bc"], prev2_month) if prev2_month else None
     zero_q = {"revenue": 0.0, "profit": 0.0, "discount": 0.0}
     zero_b = {"cash_excl": 0.0, "cash_incl": 0.0, "profit": 0.0}
 
@@ -868,7 +879,7 @@ def api_region_company(cur, qs):
     ub = agg_debt("db", "")                                   # 前年·截至前年1231
     zero_d = {"ucc": 0.0, "ucy": 0.0, "ut": 0.0, "ub": 0.0}
 
-    def mk(q1, b1, q0, b0, d):
+    def mk(q1, b1, q0, b0, d, mq1=None, mb1=None, mq2=None, mb2=None):
         cd = {"revenue": q1["revenue"], "profit": q1["profit"], "discount": q1["discount"],
               "cost_fee": q1["revenue"] - q1["profit"],
               "cash_excl": b1["cash_excl"], "cash_incl": b1["cash_incl"], "bsf_profit": b1["profit"]}
@@ -879,12 +890,29 @@ def api_region_company(cur, qs):
         def yoy(c, p):
             return None if (c is None or p is None or p == 0) else round((c - p) / abs(p) * 100, 2)
 
+        def mom_of(cv, m1, k1, m2, k2):
+            if not m1 or not m2:
+                return {"inc": None, "prev_inc": None, "diff": None, "rate": None}
+            v1, v2 = float(m1.get(k1) or 0), float(m2.get(k2) or 0)
+            inc, pinc = round(cv - v1, 2), round(v1 - v2, 2)
+            diff = round(inc - pinc, 2)
+            rate = None if pinc == 0 else round(diff / abs(pinc) * 100, 2)
+            return {"inc": inc, "prev_inc": pinc, "diff": diff, "rate": rate}
+
+        mom = {
+            "revenue": mom_of(cd["revenue"], mq1, "revenue", mq2, "revenue"),
+            "cash_incl": mom_of(cd["cash_incl"], mb1, "cash_incl", mb2, "cash_incl"),
+            "profit": mom_of(cd["profit"], mq1, "profit", mq2, "profit"),
+            "cash_excl": mom_of(cd["cash_excl"], mb1, "cash_excl", mb2, "cash_excl"),
+            "bsf_profit": mom_of(cd["bsf_profit"], mb1, "profit", mb2, "profit"),
+        }
+
         # 调整账期后 = 半收付净利润 + 未达账期调整（欠费单位元，与半收付表同单位）
         adj_prev = round(pd["bsf_profit"] + d["ut"] - d["ub"], 2)
         adj_cur = round(cd["bsf_profit"] + d["ucc"] - d["ucy"], 2)
         adj_yoy = round(adj_cur - adj_prev, 2)
 
-        return {"cur": cd, "prev": pd,
+        return {"cur": cd, "prev": pd, "mom": mom,
                 # 2026-12-11 用户确定下发四个未达账期分量（元），供三表展示与数据核验：
                 # 当年调整后 = bsf_cur + unreached_cur_cur − unreached_cur_y1231；
                 # 去年调整后 = bsf_prev + unreached_target_y1231 − unreached_before_y1231
@@ -918,8 +946,13 @@ def api_region_company(cur, qs):
         return {"ucc": ucc.get(rg, 0.0), "ucy": ucy.get(rg, 0.0),
                 "ut": ut.get(rg, 0.0), "ub": ub.get(rg, 0.0)}
 
+    def prev_of(m, rg, zero):
+        return m.get(rg, zero) if m else None
+
     rows = [dict(mk(qcs.get(rg, zero_q), bcs.get(rg, zero_b),
-                    qps.get(rg, zero_q), bps.get(rg, zero_b), debt_of(rg)), region=rg)
+                    qps.get(rg, zero_q), bps.get(rg, zero_b), debt_of(rg),
+                    prev_of(qcs_m1, rg, zero_q), prev_of(bcs_m1, rg, zero_b),
+                    prev_of(qcs_m2, rg, zero_q), prev_of(bcs_m2, rg, zero_b)), region=rg)
             for rg in regions]
     if not cfg_regions:
         rows.sort(key=lambda r: -r["cur"]["revenue"])
@@ -939,8 +972,13 @@ def api_region_company(cur, qs):
                sum_q([qps.get(rg, zero_q) for rg in regions]),
                sum_b([bps.get(rg, zero_b) for rg in regions]),
                {k: sum(debt_of(rg)[k] for rg in regions)
-                for k in ("ucc", "ucy", "ut", "ub")}) if rows else None
-    return {"month": str(month), "rows": rows, "total": total}
+                for k in ("ucc", "ucy", "ut", "ub")},
+               sum_q([qcs_m1.get(rg, zero_q) for rg in regions]) if qcs_m1 else None,
+               sum_b([bcs_m1.get(rg, zero_b) for rg in regions]) if bcs_m1 else None,
+               sum_q([qcs_m2.get(rg, zero_q) for rg in regions]) if qcs_m2 else None,
+               sum_b([bcs_m2.get(rg, zero_b) for rg in regions]) if bcs_m2 else None) if rows else None
+    return {"month": str(month), "months": months, "prev_month": prev_month,
+            "prev2_month": prev2_month, "rows": rows, "total": total}
 
 
 # ── 项目分析（2026-11-28 新增，分析报表查看·项目分析路由专用）──

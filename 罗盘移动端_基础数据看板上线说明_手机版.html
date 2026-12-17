@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>罗盘移动端 · 基础数据看板上线说明</title>
+<style>
+:root{
+  --bg:#0A0A0A;--card:#141414;--card2:#181818;--line:#282828;
+  --t1:#FAFAFA;--t2:#B6B6B6;--t3:#7C7C7C;
+  --indigo:#6366F1;--cyan:#06B6D4;--green:#22C55E;--amber:#F59E0B;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--t1);line-height:1.6;font-size:15px;-webkit-font-smoothing:antialiased;
+}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);
+  background-size:40px 40px}
+.wrap{max-width:640px;margin:0 auto;padding:20px 16px 40px;position:relative;z-index:1}
+
+/* 顶部 */
+.hero{padding:6px 2px 16px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.05em;
+  color:#C7D2FE;border:1px solid rgba(99,102,241,.45);background:rgba(99,102,241,.1);
+  padding:4px 11px;border-radius:100px;margin-bottom:10px}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+h1{font-size:25px;line-height:1.3;font-weight:800;letter-spacing:-.02em}
+.grad{background:linear-gradient(120deg,#A5B4FC,#818CF8 45%,#22D3EE);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--t2);font-size:13px;margin-top:9px;line-height:1.65}
+.meta{margin-top:11px;font-size:11.5px;color:var(--t3);line-height:1.8}
+.meta b{color:var(--t2);font-weight:600}
+
+/* 区块 */
+.st{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;margin:22px 0 10px}
+.st .bar{width:4px;height:16px;border-radius:2px;background:linear-gradient(var(--indigo),var(--cyan))}
+.st .hint{font-weight:400;font-size:11px;color:var(--t3);margin-left:2px}
+
+.card{background:linear-gradient(160deg,#171717,#121212);border:1px solid var(--line);
+  border-radius:14px;padding:15px 16px}
+.card h2{font-size:15px;font-weight:700;display:flex;align-items:center;gap:9px}
+.card h2 .n{flex:none;width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  font-size:12px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--indigo),#4338CA)}
+.card h2 .n.c{background:linear-gradient(135deg,var(--cyan),#0E7490)}
+.card h2 .n.a{background:linear-gradient(135deg,var(--amber),#B45309)}
+.card p{color:var(--t2);font-size:12.5px;margin-top:8px;line-height:1.7}
+.card p b{color:#E5E7EB;font-weight:650}
+.card-sub{font-weight:400;color:var(--t3);font-size:11px}
+
+/* PC 看板图 */
+.board{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0D0D0D}
+.board img{display:block;width:100%;height:auto;cursor:zoom-in}
+.board-note{padding:9px 12px;font-size:11.5px;color:var(--t2);line-height:1.6;
+  background:linear-gradient(90deg,rgba(99,102,241,.1),transparent);border-top:1px solid var(--line)}
+.board-note .tag{font-size:10px;color:#C7D2FE;border:1px solid rgba(99,102,241,.45);
+  border-radius:4px;padding:1px 6px;margin-right:5px;white-space:nowrap}
+
+/* 入口路径 */
+.path{display:flex;align-items:center;gap:6px;margin:12px 0;flex-wrap:wrap}
+.path .node{font-size:12px;font-weight:650;color:#E5E7EB;background:#1C1C1C;
+  border:1px solid #333;border-radius:7px;padding:5px 11px}
+.path .arrow{color:var(--indigo);font-weight:700}
+.shots{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px}
+.shot{text-align:center;flex:none;width:29%}
+.phone{border:1px solid #333;border-radius:10px;overflow:hidden;background:#050505}
+.phone img{width:100%;height:auto;object-fit:contain;display:block;cursor:zoom-in}
+.cap{font-size:10px;color:var(--t3);margin-top:6px;line-height:1.4}
+.flow-arrow{color:var(--indigo);font-size:19px;font-weight:800;flex:none;text-shadow:0 0 12px rgba(99,102,241,.55)}
+
+/* 实拍两图 */
+.mshots{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mshot{background:#0D0D0D;border:1px solid var(--line);border-radius:12px;
+  padding:10px;overflow:hidden}
+.mshot img{width:100%;height:auto;border-radius:8px;border:1px solid #333;
+  display:block;cursor:zoom-in;background:#050505}
+.mshot h3{font-size:12.5px;color:#E5E7EB;font-weight:700;margin:9px 0 5px}
+.mshot p{font-size:11px;color:var(--t3);line-height:1.55}
+.mshot p b{color:#E5E7EB}
+
+/* 期待 */
+.future ul{list-style:none;margin-top:10px}
+.future li{display:flex;gap:11px;align-items:flex-start;padding:9px 0}
+.future li+li{border-top:1px solid var(--line)}
+.future li .idx{flex:none;width:23px;height:23px;border-radius:6px;display:grid;place-items:center;
+  font-size:11px;font-weight:800;color:#0A0A0A;background:linear-gradient(135deg,#34D399,var(--green))}
+.future li b{font-size:13px;font-weight:650;color:#F3F4F6;display:block}
+.future li p{font-size:11.5px;color:var(--t3);margin-top:2px;line-height:1.6}
+
+.tipbar{font-size:10.5px;color:var(--t3);text-align:center;margin:14px 0 4px}
+.foot{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);
+  display:flex;justify-content:space-between;font-size:10px;color:var(--t3)}
+.foot .brand{color:#A5B4FC;font-weight:650;letter-spacing:.05em}
+
+/* 图片放大查看器（微信内置浏览器兼容：内联 onclick + 独立遮罩层） */
+img.zoomable{cursor:zoom-in;-webkit-tap-highlight-color:rgba(99,102,241,.3)}
+#imgViewer{display:none;position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.97);
+  align-items:center;justify-content:center;flex-direction:column;padding:16px}
+#imgViewer.on{display:flex}
+#imgViewer img{max-width:100%;max-height:82vh;object-fit:contain;border-radius:8px}
+#imgViewer .vtip{color:#aaa;font-size:12px;margin-top:16px}
+
+</style>
+</head>
+<body>
+<div class="wrap" style="max-width:480px;margin:0 auto;padding:20px 16px 30px">
+
+  <header class="hero">
+    <div class="badge"><span class="dot"></span>罗盘移动端 · 功能上线说明</div>
+    <h1>片区与项目<span class="grad">「基础数据看板」</span>正式上线</h1>
+    <p class="sub">移动端罗盘新增片区端、项目端基础数据看板，管理者在手机上即可随时掌握所辖项目的经营指标与达成情况，入口不变、口径一致。</p>
+    <div class="meta">适用对象：<b>片区管理者 · 多项目负责人 · 项目负责人</b><br>访问方式：<b>企业微信 → 工作台 → 数智罗盘</b></div>
+  </header>
+
+  <div class="st"><span class="bar"></span>本次上线内容速览<span class="hint">蓝框为本次移动端同步上线内容</span></div>
+  <div class="board">
+    <img class="zoomable" src="images/compass_pc_dashboard.png" alt="PC端罗盘基础数据看板，蓝框标注本次移动端上线内容" onclick="zoomImg(this)">
+    <div class="board-note"><span class="tag">蓝框区域</span>考核净利润、回款率、回款额、欠费等核心指标；顶部支持日期切换，移动端保持一致逻辑。</div>
+  </div>
+
+  <div class="st"><span class="bar"></span>进入路径<span class="hint">与集团/区域领导、职能人员同一入口</span></div>
+  <section class="card">
+    <h2><span class="n a">1</span>三步进入数智罗盘</h2>
+    <div class="path">
+      <span class="node">企业微信</span><span class="arrow">›</span>
+      <span class="node">工作台</span><span class="arrow">›</span>
+      <span class="node">数智罗盘</span>
+    </div>
+    <div class="shots">
+      <div class="shot"><div class="phone"><img class="zoomable" src="images/entry_step1_workbench.jpg" alt="企业微信底部进入工作台" onclick="zoomImg(this)"></div><div class="cap">① 工作台</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="shot"><div class="phone"><img class="zoomable" src="images/entry_step2_app.jpg" alt="工作台中找到数智罗盘" onclick="zoomImg(this)"></div><div class="cap">② 数智罗盘</div></div>
+      <div class="flow-arrow">→</div>
+      <div class="shot"><div class="phone"><img class="zoomable" src="images/entry_step3_enter.jpg" alt="进入数智罗盘" onclick="zoomImg(this)"></div><div class="cap">③ 进入看板</div></div>
+    </div>
+  </section>
+
+  <div class="st"><span class="bar"></span>移动端实拍<span class="hint">点击图片可放大</span></div>
+  <div class="mshots">
+    <div class="mshot">
+      <img class="zoomable" src="images/compass_org_select.png" alt="移动端组织架构选择，可切换项目组织" onclick="zoomImg(this)">
+      <h3>组织选择 · 灵活切换</h3>
+      <p>可切换查看不同项目组织数据；<b>片区级组织暂未开放</b>，当前以项目维度为主。</p>
+    </div>
+    <div class="mshot">
+      <img class="zoomable" src="images/compass_base_page.png" alt="罗盘移动端基本页面，回款营收比等核心指标" onclick="zoomImg(this)">
+      <h3>罗盘首页 · 指标尽览</h3>
+      <p>回款营收比、回款率、累计回款额及 KPI 趋势一屏呈现，随组织切换刷新。</p>
+    </div>
+  </div>
+
+  <div class="st"><span class="bar"></span>敬请期待 · 后续优化</div>
+  <section class="card future">
+    <ul>
+      <li><span class="idx">01</span><div><b>多项目指标达成排行榜</b><p>移动端一眼洞悉各项目达成情况，优劣对比更直观。</p></div></li>
+      <li><span class="idx">02</span><div><b>指标定义与计算说明</b><p>更易理解指标如何计算与构成，看数更清楚。</p></div></li>
+    </ul>
+  </section>
+
+  <div class="tipbar">点击任意图片可放大查看 · 再次点击或按返回关闭</div>
+  <footer class="foot">
+    <span class="brand">数智罗盘 · COMPASS</span>
+    <span>让经营数据触手可及</span>
+  </footer>
+
+</div>
+
+<!-- 图片放大查看器 -->
+<div id="imgViewer" role="dialog" aria-label="图片放大预览">
+  <img id="viewerImg" src="" alt="放大预览">
+  <div class="vtip">点击空白处或按手机返回键关闭</div>
+</div>
+<script type="text/javascript">
+function zoomImg(el){
+  var v = document.getElementById('imgViewer');
+  var vi = document.getElementById('viewerImg');
+  vi.src = el.src;
+  vi.alt = el.alt || '放大预览';
+  v.className = 'on';
+}
+function closeImg(){
+  var v = document.getElementById('imgViewer');
+  v.className = '';
+  document.getElementById('viewerImg').src = '';
+}
+document.getElementById('imgViewer').onclick = closeImg;
+</script>
+</body>
+</html>

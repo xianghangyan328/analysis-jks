@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BPMA 业务编排平台 · 业务系统架构图</title>
+<style>
+  :root {
+    --navy:#0f172a; --blue:#2563eb; --blue-dark:#1d4ed8; --blue-soft:#eff6ff;
+    --green:#16a34a; --green-soft:#f0fdf4; --red:#dc2626; --red-soft:#fef2f2;
+    --amber:#ea580c; --amber-soft:#fff7ed; --slate:#475569; --line:#cbd5e1;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; font-family:"Microsoft YaHei","微软雅黑",sans-serif; color:var(--navy);
+    background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);
+  }
+  .page { width:1800px; margin:0 auto; padding:36px 48px 44px; }
+
+  header {
+    background:linear-gradient(120deg,#0f172a 0%,#1e3a8a 100%);
+    color:#fff; border-radius:18px; padding:30px 40px;
+    box-shadow:0 14px 32px rgba(15,23,42,.16);
+  }
+  header h1 { margin:0 0 8px; font-size:38px; letter-spacing:1px; }
+  header p { margin:0; font-size:19px; color:#cbd5e1; }
+  .tags { margin-top:16px; display:flex; gap:12px; }
+  .tag { background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.28); border-radius:999px; padding:6px 16px; font-size:15px; }
+
+  .mainline {
+    margin-top:18px; background:#fff; border:1px solid var(--line);
+    border-radius:14px; padding:16px 22px;
+    box-shadow:0 6px 18px rgba(15,23,42,.05);
+  }
+  .mainline-head { display:flex; align-items:center; gap:12px; font-size:18px; font-weight:700; color:var(--blue-dark); margin-bottom:12px; }
+  .mainline-head .mark { background:var(--blue); color:#fff; border-radius:6px; padding:3px 10px; font-size:14px; }
+  .track { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .stage { flex:1; text-align:center; padding:9px 6px; border-radius:9px; font-size:15px; font-weight:600; }
+  .stage.b { background:var(--blue-soft); border:1px solid #93c5fd; color:#1d4ed8; }
+  .stage.p { background:#f5f3ff; border:1px solid #c4b5fd; color:#6d28d9; }
+  .stage.g { background:var(--green-soft); border:1px solid #86efac; color:#166534; }
+  .ta { flex:0 0 auto; color:#94a3b8; font-size:20px; font-weight:700; }
+
+  .layer {
+    margin-top:26px; background:#fff; border:1px solid var(--line);
+    border-radius:16px; padding:22px 24px 24px;
+    box-shadow:0 6px 18px rgba(15,23,42,.05);
+  }
+  .layer-title { display:flex; align-items:center; gap:12px; font-size:21px; font-weight:700; margin-bottom:18px; }
+  .num { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:8px; background:var(--blue); color:#fff; font-size:17px; }
+  .hint { font-size:14px; color:#64748b; font-weight:400; margin-left:4px; }
+
+  .row2 { display:grid; grid-template-columns:repeat(2,1fr); gap:20px; }
+  .row4 { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  .row4 .module { position:relative; }
+  .row4 .module:not(:last-child)::after {
+    content:"→"; position:absolute; right:-14px; top:50%; transform:translateY(-50%);
+    color:var(--blue); font-size:18px; font-weight:700; z-index:2;
+  }
+  .row6 { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; position:relative; padding-top:26px; }
+  .row6::before {
+    content:""; position:absolute; top:8px; left:3%; right:3%; height:3px;
+    background:linear-gradient(90deg,#2563eb 0%,#7c3aed 50%,#2563eb 100%); border-radius:2px;
+  }
+  .row6 .sys { position:relative; }
+  .row6 .sys::before {
+    content:"↓"; position:absolute; top:-24px; left:50%; transform:translateX(-50%);
+    color:var(--blue); font-size:19px; font-weight:700;
+  }
+
+  .module {
+    background:#f8fafc; border:1px solid var(--line); border-top:4px solid var(--blue);
+    border-radius:12px; padding:16px; min-width:0;
+  }
+  .module h3 { margin:0 0 14px; font-size:20px; text-align:center; padding-bottom:10px; border-bottom:1px solid var(--line); }
+  .module h3 small { display:block; font-size:13px; color:#64748b; font-weight:400; margin-top:3px; }
+
+  .cells { display:grid; gap:9px; }
+  .cells.c2 { grid-template-columns:repeat(2,1fr); }
+  .cells.c3 { grid-template-columns:repeat(3,1fr); }
+  .cells.c1 { grid-template-columns:1fr; }
+  .cell {
+    background:#fff; border:1px solid #cbd5e1; border-radius:8px;
+    min-height:44px; padding:8px 6px; font-size:15px; line-height:1.35;
+    display:flex; align-items:center; justify-content:center; text-align:center;
+    color:#334155;
+  }
+
+  .hub { background:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 100%); border:2px solid var(--blue); }
+  .hub .layer-title { color:var(--blue-dark); }
+  .hub .module { background:#fff; border-color:#93c5fd; border-top-color:var(--blue-dark); }
+  .hub .module h3 { color:var(--blue-dark); }
+  .hub .cell { border-color:#bfdbfe; background:#f8fbff; color:#1e3a8a; }
+
+  .ribbon {
+    margin-top:16px; padding:11px 18px;
+    background:var(--amber-soft); border:1px solid #fdba74; border-radius:10px;
+    display:flex; align-items:center; justify-content:center; gap:14px;
+    color:#9a3412; font-size:16px; font-weight:600;
+  }
+  .ribbon span { background:#fff; border:1px solid #fdba74; border-radius:7px; padding:6px 14px; }
+  .ribbon .ta { color:#ea580c; font-size:18px; }
+  .ribbon em { font-style:normal; font-weight:400; font-size:15px; margin-left:18px; color:#7c2d12; }
+
+  .sys { display:flex; align-items:center; justify-content:center; min-height:110px; }
+  .sys h3 { margin:0; padding-bottom:0; border-bottom:none; }
+
+  .integration { margin-bottom:16px; }
+  .int-title { font-size:15px; color:var(--blue-dark); font-weight:600; margin-bottom:8px; }
+  .int-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .int-cell {
+    background:var(--blue-soft); border:1px solid #93c5fd; border-radius:8px;
+    padding:9px 10px; text-align:center; font-size:14px; color:#1e3a8a;
+  }
+
+  .connector {
+    display:grid; grid-template-columns:1fr 1fr; gap:24px;
+    height:78px; align-items:center; padding:0 80px;
+  }
+  .flow {
+    display:flex; align-items:center; justify-content:center; gap:10px;
+    height:38px; border-radius:999px; font-size:16px; font-weight:600;
+  }
+  .flow.dn { background:var(--blue-soft); border:1px solid #93c5fd; color:var(--blue-dark); }
+  .flow.up { background:var(--green-soft); border:1px solid #86efac; color:#166534; }
+  .flow .arw { font-size:22px; line-height:1; }
+
+  .legend {
+    margin-top:24px; padding:16px 22px; background:rgba(255,255,255,.85);
+    border:1px solid var(--line); border-radius:12px;
+    font-size:15px; color:var(--slate); line-height:1.8;
+  }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin:0 5px 0 10px; }
+  .dot.b { background:var(--blue); } .dot.g { background:var(--green); } .dot.r { background:var(--red); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <h1>BPMA 业务编排平台 · 业务系统架构图</h1>
+    <p>把业务编排成一条线：流程推动业务执行 · 过程可追踪 · 审批由专门 BPM 系统承担</p>
+    <div class="tags">
+      <span class="tag">MVP 范围</span><span class="tag">PC 事务门户</span>
+      <span class="tag">标准接口对接</span><span class="tag">审批外置</span><span class="tag">59 条需求</span>
+    </div>
+  </header>
+
+  <div class="mainline">
+    <div class="mainline-head"><span class="mark">业务主线</span>一条流程贯穿始终：流程走到哪里，业务就推进到哪里</div>
+    <div class="track">
+      <span class="stage b">业务发起</span><span class="ta">→</span>
+      <span class="stage b">流程编排</span><span class="ta">→</span>
+      <span class="stage b">指令下发</span><span class="ta">→</span>
+      <span class="stage p">业务执行</span><span class="ta">→</span>
+      <span class="stage g">回执回传</span><span class="ta">→</span>
+      <span class="stage g">追踪督办</span>
+    </div>
+  </div>
+
+  <section class="layer">
+    <div class="layer-title"><span class="num">1</span>业务发起与办理入口<span class="hint">在门户发起，由 BPMA 流程引擎驱动</span></div>
+    <div class="module">
+      <h3>业务事务门户（PC）<small>Portal</small></h3>
+      <div class="cells c3">
+        <div class="cell">流程发起</div><div class="cell">流程资产目录</div><div class="cell">经办流程追踪</div>
+        <div class="cell">数据填报上传</div><div class="cell">待办办理</div><div class="cell">催办督办提醒</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="connector">
+    <div class="flow dn"><span class="arw">↓</span>流程发起 / 数据填报</div>
+    <div class="flow up">待办 / 进度 / 催办提醒<span class="arw">↑</span></div>
+  </div>
+
+  <section class="layer hub">
+    <div class="layer-title"><span class="num">2</span>BPMA 业务编排中枢（公司业务总线）<span class="hint">按资产 → 编排 → 运行观测 → 沉淀分析顺序衔接</span></div>
+    <div class="row4">
+      <div class="module">
+        <h3>流程资产管理</h3>
+        <div class="cells c2">
+          <div class="cell">资产台账</div><div class="cell">元数据维护</div>
+          <div class="cell">分类检索</div><div class="cell">清单导出</div>
+          <div class="cell">版本管理</div><div class="cell">生命周期</div>
+        </div>
+      </div>
+      <div class="module">
+        <h3>业务编排</h3>
+        <div class="cells c2">
+          <div class="cell">拖拽设计</div><div class="cell">串并行流转</div>
+          <div class="cell">条件分支</div><div class="cell">自动业务节点</div>
+          <div class="cell">基础子流程</div><div class="cell">流程引擎驱动</div>
+        </div>
+      </div>
+      <div class="module">
+        <h3>运行管控</h3>
+        <div class="cells c2">
+          <div class="cell">实例监控</div><div class="cell">节点轨迹</div>
+          <div class="cell">异常告警</div><div class="cell">超时预警</div>
+          <div class="cell">运行日志</div><div class="cell">人工干预</div>
+        </div>
+      </div>
+      <div class="module">
+        <h3>知识沉淀与流程分析</h3>
+        <div class="cells c2">
+          <div class="cell">过程文件归档</div><div class="cell">业务回执沉淀</div>
+          <div class="cell">节点操作记录</div><div class="cell">流程瓶颈识别</div>
+          <div class="cell">流程效能分析</div><div class="cell">节点耗时分析</div>
+        </div>
+      </div>
+    </div>
+    <div class="ribbon"><span>资产登记</span><span class="ta">→</span><span>编排设计</span><span class="ta">→</span><span>运行观测</span><span class="ta">→</span><span>沉淀分析</span><em>提醒—催办—督办闭环，异常与超时可见可追</em></div>
+  </section>
+
+  <div class="connector">
+    <div class="flow dn"><span class="arw">↓</span>流程引擎驱动 · 标准对外接口对接</div>
+    <div class="flow up">执行回执 / 业务单据号 / 审批结果回传<span class="arw">↑</span></div>
+  </div>
+
+  <section class="layer">
+    <div class="layer-title"><span class="num">3</span>业务执行系统群<span class="hint">BPMA 通过标准对外接口与下列系统交互，驱动业务动作</span></div>
+    <div class="integration">
+      <div class="int-title">标准对外接口（流程引擎 ↔ 业务执行系统群）</div>
+      <div class="int-grid">
+        <div class="int-cell">REST / JDBC / Web Service 连接器</div>
+        <div class="int-cell">API 定义与参数映射</div>
+        <div class="int-cell">接口发布与权限控制</div>
+        <div class="int-cell">调用日志与回执回传</div>
+      </div>
+    </div>
+    <div class="row6">
+      <div class="module sys"><h3>收费系统</h3></div>
+      <div class="module sys"><h3>大管家系统</h3></div>
+      <div class="module sys"><h3>财务系统</h3></div>
+      <div class="module sys"><h3>专门 BPM 系统</h3></div>
+      <div class="module sys"><h3>HR / 组织主数据</h3></div>
+      <div class="module sys"><h3>罗盘 / 看板</h3></div>
+    </div>
+  </section>
+
+  <div class="legend">
+    <b>图例：</b><span class="dot b"></span>流程驱动方向 / BPMA 编排能力<span class="dot g"></span>业务系统回执 / 进度回传<br>
+    <b>边界：</b>BPMA 只保留流程实例、填报数据、过程文件与调用日志，不复制业务主数据；审批与签批由专门 BPM 系统负责；候选接入系统需与实际情况确认。
+  </div>
+
+</div>
+</body>
+</html>
