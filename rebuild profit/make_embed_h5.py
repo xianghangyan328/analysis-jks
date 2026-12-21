@@ -49,6 +49,8 @@ api = {
     "projectAnalysis": {m: {mode: get(f"/api/project_analysis?month={m}&legal_mode={mode}")
                             for mode in ("exclude", "all")} for m in MONTHS},
     "acData": {m: get(f"/api/ac_data?month={m}") for m in MONTHS},
+    "orgTree": {m: get(f"/api/org_tree?month={m}") for m in MONTHS},
+    "waterfall": {m: get(f"/api/waterfall?month={m}") for m in MONTHS},
     "filesList": {m: get(f"/api/files_list?month={m}") for m in MONTHS},
 }
 rules = {t: get(f"/api/ac_rule_get?table={t}") for t in ("sector", "metric", "region", "legal")}
@@ -290,6 +292,9 @@ window.fetch = (url, init) => {
     return rsp(m && EMBED.api.tablesByMonth[m] ? EMBED.api.tablesByMonth[m] : EMBED.api.tables);
   }
   if (u.startsWith("/api/rep_dims")) return rsp(EMBED.api.dims[mon] || EMBED.api.dims[EMBED.month]);
+  if (u.startsWith("/api/org_tree")) return rsp(EMBED.api.orgTree[mon] || EMBED.api.orgTree[EMBED.month]);
+  // 离线版仅内嵌「全部」范围；在线版支持区域/片区/项目切换
+  if (u.startsWith("/api/waterfall")) return rsp(EMBED.api.waterfall[mon] || EMBED.api.waterfall[EMBED.month]);
   if (u.startsWith("/api/rep_data")) {
     const mode = q.legal_mode === "all" ? "all" : "exclude";
     return rsp((EMBED.api.rep[mon] || EMBED.api.rep[EMBED.month])[mode]);

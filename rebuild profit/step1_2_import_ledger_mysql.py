@@ -55,6 +55,10 @@ COL_MAP = {
     "法人公司": "legal_company",
     "法人公司名称": "legal_company_name",
     "业权属性": "ownership_attr",   # 2026-11-26 纳入（目标月欠费表回填用）
+    # 2026-12-17 用户确定：组织架构字段（片区→区域公司），随立项台账入库
+    "项目接管所属区域公司名称": "org_region_company",
+    "管理归属片区/所属部门": "org_area_code",
+    "管理归属片区/所属部门名称": "org_area",
 }
 
 DDL = """
@@ -70,13 +74,33 @@ CREATE TABLE IF NOT EXISTS `{db}`.`{tbl}` (
   legal_company VARCHAR(1000) NULL COMMENT '法人公司（2026-11-26 扩容：202609 起源数据含多法人 JSON 文本）',
   legal_company_name VARCHAR(1000) NULL COMMENT '法人公司名称',
   ownership_attr VARCHAR(64) NULL COMMENT '业权属性',
+  org_region_company VARCHAR(255) NULL COMMENT '项目接管所属区域公司名称（组织架构）',
+  org_area_code VARCHAR(16) NULL COMMENT '管理归属片区/所属部门8位编码（组织架构唯一键）',
+  org_area VARCHAR(255) NULL COMMENT '管理归属片区/所属部门名称（组织架构）',
   load_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '入库时间',
   PRIMARY KEY (id),
   UNIQUE KEY uk_month_code (period_month, lixiang_code),
   KEY idx_status (project_status),
-  KEY idx_month (period_month)
+  KEY idx_month (period_month),
+  KEY idx_org_area (org_area),
+  KEY idx_org_area_code (org_area_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='项目台账标准表（数据来源：立项台账标准化输出）'
+"""
+
+# 2026-12-17 用户确定：组织架构配置表（片区→区域公司），由立项台账两列自动同步，
+# 系统设置「组织架构」页直接复用 ac_rule_get/ac_rule_save 的 display 列机制。
+ORG_RULE_DDL = """CREATE TABLE IF NOT EXISTS `{db}`.`ac_rule_org` (
+  id INT AUTO_INCREMENT PRIMARY KEY COMMENT '技术主键',
+  lookup_name VARCHAR(255) NOT NULL COMMENT '管理归属片区/所属部门名称',
+  std_name VARCHAR(255) NULL COMMENT '标准名（空=同查找名）',
+  display_name VARCHAR(255) NULL COMMENT '项目接管所属区域公司名称',
+  sort INT NOT NULL DEFAULT 0 COMMENT '排序',
+  enabled TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=停用',
+  UNIQUE KEY uk_lookup (lookup_name),
+  load_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '维护时间'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+  COMMENT='组织架构配置（立项台账片区→区域公司）'
 """
 
 DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
@@ -151,16 +175,24 @@ def main():
         with conn.cursor() as cur:
             cur.execute(DDL.format(db=DB_NAME, tbl=TABLE_NAME))
             print(f"[建表] OK（已存在则跳过）")
-            # 旧版本表无业权属性列：幂等补列（已存在则跳过）
-            try:
-                cur.execute(f"ALTER TABLE `{DB_NAME}`.`{TABLE_NAME}` "
-                            f"ADD COLUMN ownership_attr VARCHAR(64) NULL COMMENT '业权属性' AFTER legal_company_name")
-                print("[升级] 已补列 ownership_attr（业权属性）")
-            except pymysql.err.OperationalError as e:
-                if e.args and e.args[0] == 1060:  # Duplicate column
-                    pass
-                else:
-                    raise
+            cur.execute(ORG_RULE_DDL.format(db=DB_NAME))
+            print("[建表] OK（组织架构配置表 ac_rule_org，已存在则跳过）")
+            # 旧版本表缺列：幂等补齐（2026-11-26 业权属性；2026-12-17 组织架构两列）
+            upgrade_cols = [
+                ("ownership_attr", "ADD COLUMN ownership_attr VARCHAR(64) NULL COMMENT '业权属性' AFTER legal_company_name"),
+                ("org_region_company", "ADD COLUMN org_region_company VARCHAR(255) NULL COMMENT '项目接管所属区域公司名称（组织架构）' AFTER ownership_attr"),
+                ("org_area_code", "ADD COLUMN org_area_code VARCHAR(16) NULL COMMENT '管理归属片区/所属部门8位编码（组织架构唯一键）' AFTER org_region_company"),
+                ("org_area", "ADD COLUMN org_area VARCHAR(255) NULL COMMENT '管理归属片区/所属部门名称（组织架构）' AFTER org_area_code"),
+            ]
+            for col_name, alter_sql in upgrade_cols:
+                try:
+                    cur.execute(f"ALTER TABLE `{DB_NAME}`.`{TABLE_NAME}` {alter_sql}")
+                    print(f"[升级] 已补列 {col_name}")
+                except pymysql.err.OperationalError as e:
+                    if e.args and e.args[0] == 1060:  # Duplicate column
+                        pass
+                    else:
+                        raise
             # 旧版本表法人列宽 255：202609 起多法人 JSON 文本超长，幂等扩容到 1000
             # （2026-11-26 用户确定：法人公司/法人公司名称扩到 1000）
             cur.execute(f"SHOW FULL COLUMNS FROM `{DB_NAME}`.`{TABLE_NAME}` "
@@ -198,6 +230,22 @@ def main():
             cur.executemany(sql, [tuple(r[k] for k in COL_MAP.values()) for r in clean_rows])
         conn.commit()
         print(f"[导入] {month} 批次 {len(clean_rows)} 行已提交（旧批次已清除），耗时 {time.time() - t0:.1f} 秒")
+
+        # 2026-12-17 用户确定：从台账两列同步「片区→区域公司」到组织架构配置表
+        with conn.cursor() as cur:
+            cur.execute(f"SELECT DISTINCT org_area, org_region_company FROM `{DB_NAME}`.`{TABLE_NAME}` "
+                        f"WHERE period_month=%s AND org_area IS NOT NULL AND org_area<>'' "
+                        f"ORDER BY org_area", (month,))
+            org_pairs = cur.fetchall()
+            if org_pairs:
+                cur.executemany(
+                    f"INSERT INTO `{DB_NAME}`.`ac_rule_org` "
+                    f"(lookup_name, std_name, display_name, sort, enabled) VALUES (%s, %s, %s, %s, 1) "
+                    f"ON DUPLICATE KEY UPDATE display_name=VALUES(display_name), sort=VALUES(sort)",
+                    [(r["org_area"], r["org_area"], r["org_region_company"] or "", i + 1)
+                     for i, r in enumerate(org_pairs)])
+        conn.commit()
+        print(f"[组织架构] 已同步 {len(org_pairs)} 个片区→区域公司关系到 ac_rule_org（保留页面启停状态）")
 
         # 导入校验
         with conn.cursor() as cur:

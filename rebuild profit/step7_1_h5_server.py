@@ -634,8 +634,22 @@ def api_ac_data(cur, qs):
 AC_RULE_TABLES = {"sector": ("ac_rule_sector", "lookup_name"),
                   "metric": ("ac_rule_metric", "lookup_spec"),
                   "region": ("profit_region_config", "region_name"),
-                  "legal": ("profit_filter_config", "keyword")}
-AC_DISPLAY_TABLES = ("sector", "metric")   # 2026-12-11 用户确定：仅 AC 表 X/Y 定位配置有展示名列
+                  "legal": ("profit_filter_config", "keyword"),
+                  # 2026-12-17 用户确定：组织架构（片区→区域公司），复用 display 列机制
+                  "org": ("ac_rule_org", "lookup_name")}
+AC_DISPLAY_TABLES = ("sector", "metric", "org")   # sector/metric=报表轴标题；org=片区对应区域公司
+ORG_RULE_DDL = """CREATE TABLE IF NOT EXISTS `{db}`.`ac_rule_org` (
+  id INT AUTO_INCREMENT PRIMARY KEY COMMENT '技术主键',
+  lookup_name VARCHAR(255) NOT NULL COMMENT '管理归属片区/所属部门名称',
+  std_name VARCHAR(255) NULL COMMENT '标准名（空=同查找名）',
+  display_name VARCHAR(255) NULL COMMENT '项目接管所属区域公司名称',
+  sort INT NOT NULL DEFAULT 0 COMMENT '排序',
+  enabled TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=停用',
+  UNIQUE KEY uk_lookup (lookup_name),
+  load_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '维护时间'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+  COMMENT='组织架构配置（立项台账片区→区域公司）'
+"""
 
 
 def ensure_ac_display_cols(cur):
@@ -643,6 +657,8 @@ def ensure_ac_display_cols(cur):
     展示名只用于报表 X/Y 轴标题，不参与 step8_1 定位、不改变 profit_ac_metrics 的入库键。"""
     for t in AC_DISPLAY_TABLES:
         tbl = AC_RULE_TABLES[t][0]
+        if t == "org":
+            cur.execute(ORG_RULE_DDL.format(db=DB_NAME))   # 首次访问自动建表，避免未跑 step1_2 时报错
         cur.execute("SELECT COUNT(*) AS n FROM information_schema.COLUMNS "
                     "WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s AND COLUMN_NAME='display_name'",
                     (DB_NAME, tbl))
@@ -676,6 +692,192 @@ def api_ac_rule_get(cur, qs):
          "std": r["std_name"] or "", "display": r["display_name"] or "",
          "sort": r["sort"], "enabled": bool(r["enabled"])}
         for r in cur.fetchall()]}
+
+
+def org_region_key(name):
+    """台账「XX区域公司」→ 系统配置「XX」；配置里已有全名则直接用。"""
+    s = str(name or "").strip()
+    return s[:-4] if s.endswith("区域公司") else s
+
+
+def api_org_tree(cur, qs):
+    """组织架构树：区域公司(配置ID+名称) → 片区(8位编码唯一) → 项目(立项编码唯一)。"""
+    try:
+        cur.execute(f"SELECT DISTINCT period_month m FROM `{DB_NAME}`.`profit_project_baseinfo` ORDER BY m")
+        months = [str(r["m"]) for r in cur.fetchall() if r["m"]]
+    except pymysql.err.MySQLError:
+        months = []
+    month = (qs.get("month", [""])[0] or "").strip()
+    if month not in months:
+        month = months[-1] if months else ""
+    cur.execute(f"SELECT id, region_name FROM `{DB_NAME}`.`profit_region_config` "
+                f"WHERE enabled=1 ORDER BY sort, id")
+    cfg_rows = cur.fetchall()
+    roots = []
+    idx = {}
+    for r in cfg_rows:
+        node = {"id": r["id"], "name": r["region_name"], "areas": [], "_areaMap": {},
+                "areaCount": 0, "projectCount": 0}
+        roots.append(node)
+        idx[org_region_key(r["region_name"])] = node
+    unmatched = {"id": 0, "name": "未配置区域公司", "areas": [], "_areaMap": {},
+                 "areaCount": 0, "projectCount": 0}
+    if month:
+        cur.execute(f"SELECT lixiang_code, project_name, org_area_code, org_area, "
+                    f"org_region_company, project_status FROM `{DB_NAME}`.`profit_project_baseinfo` "
+                    f"WHERE period_month=%s ORDER BY org_region_company, org_area_code, lixiang_code", (month,))
+        rows = cur.fetchall()
+    else:
+        rows = []
+    for r in rows:
+        root = idx.get(org_region_key(r["org_region_company"]), unmatched)
+        code = str(r["org_area_code"] or "").strip()
+        area_name = str(r["org_area"] or "").strip() or "未命名片区"
+        area_key = code or ("NAME:" + area_name)
+        area = root["_areaMap"].get(area_key)
+        if area is None:
+            area = {"code": code, "name": area_name, "projects": [], "projectCount": 0,
+                    "sourceRegion": r["org_region_company"] or ""}
+            root["_areaMap"][area_key] = area
+            root["areas"].append(area)
+        pcode = str(r["lixiang_code"] or "").strip()
+        if not pcode or any(p["code"] == pcode for p in area["projects"]):
+            continue
+        area["projects"].append({"code": pcode, "name": r["project_name"] or "",
+                                 "status": r["project_status"] or ""})
+    out_regions = []
+    for root in roots + ([unmatched] if unmatched["areas"] else []):
+        for area in root["areas"]:
+            area["projectCount"] = len(area["projects"])
+            area.pop("_areaMap", None)
+        root["areaCount"] = len(root["areas"])
+        root["projectCount"] = sum(a["projectCount"] for a in root["areas"])
+        root.pop("_areaMap", None)
+        out_regions.append(root)
+    return {"month": month, "months": months, "regions": out_regions}
+
+
+def api_waterfall(cur, qs):
+    """半收付瀑布图：按区域公司/片区/项目给出本期与去年同口径指标及同比。"""
+    TB = {"qc": "profit_pure_quanze_pnl_cur", "qp": "profit_pure_quanze_pnl_prev",
+          "bc": "profit_pure_banshoufu_pnl_cur", "bp": "profit_pure_banshoufu_pnl_prev",
+          "dc": "profit_debt_cur", "dp": "profit_debt_prev",
+          "dt": "profit_debt_target", "db": "profit_debt_before_prev"}
+    tb = {k: f"`{DB_NAME}`.`{v}`" for k, v in TB.items()}
+    try:
+        cur.execute(f"SELECT DISTINCT period_month m FROM {tb['qc']} ORDER BY m")
+        months = [str(r["m"]) for r in cur.fetchall() if r["m"]]
+    except pymysql.err.MySQLError:
+        return {"error": "权责收支表不存在，请先运行 step2_3 入库"}
+    month = (qs.get("month", [""])[0] or "").strip()
+    if month not in months:
+        month = months[-1] if months else ""
+
+    cur.execute(f"SELECT id, region_name FROM `{DB_NAME}`.`profit_region_config` "
+                f"WHERE enabled=1 ORDER BY sort, id")
+    region_opts = [{"id": r["id"], "name": r["region_name"]} for r in cur.fetchall()]
+    cur.execute(f"SELECT DISTINCT org_area_code, org_area FROM `{DB_NAME}`.`profit_project_baseinfo` "
+                f"WHERE period_month=%s AND org_area_code IS NOT NULL AND org_area_code<>'' "
+                f"ORDER BY org_area", (month,))
+    area_opts = [{"code": r["org_area_code"], "name": r["org_area"] or ""} for r in cur.fetchall()]
+    cur.execute(f"SELECT DISTINCT lixiang_code, project_name FROM `{DB_NAME}`.`profit_project_baseinfo` "
+                f"WHERE period_month=%s AND lixiang_code IS NOT NULL AND lixiang_code<>'' "
+                f"ORDER BY project_name", (month,))
+    project_opts = [{"code": r["lixiang_code"], "name": r["project_name"] or ""} for r in cur.fetchall()]
+
+    scope = (qs.get("scope", ["all"])[0] or "all").strip()
+    cond, args, label = "", [], "全部"
+    if scope == "region" and region_opts:
+        try:
+            rid = int((qs.get("region_id", ["0"])[0] or "0").strip())
+        except (TypeError, ValueError):
+            rid = 0
+        hit = next((r for r in region_opts if r["id"] == rid), None)
+        if hit:
+            cond, args, label = "AND region=%s", [hit["name"]], hit["name"]
+    elif scope in ("area", "project"):
+        if scope == "area":
+            acode = (qs.get("area_code", [""])[0] or "").strip()
+            try:
+                rid = int((qs.get("region_id", ["0"])[0] or "0").strip())
+            except (TypeError, ValueError):
+                rid = 0
+            hit_region = next((r for r in region_opts if r["id"] == rid), None)
+            reg_sql, reg_args = "", []
+            if hit_region:
+                reg_sql, reg_args = "AND org_region_company LIKE %s", [hit_region["name"] + "%"]
+            cur.execute(f"SELECT DISTINCT lixiang_code, org_area FROM `{DB_NAME}`.`profit_project_baseinfo` "
+                        f"WHERE period_month=%s AND org_area_code=%s {reg_sql}",
+                        (month, acode, *reg_args))
+            rows_for_codes = cur.fetchall()
+            area_name = next((r["org_area"] for r in rows_for_codes if r["org_area"]), acode)
+            label = f"{hit_region['name']}·{area_name}" if hit_region else area_name
+        else:
+            pcode = (qs.get("project_code", [""])[0] or "").strip()
+            cur.execute(f"SELECT DISTINCT lixiang_code FROM `{DB_NAME}`.`profit_project_baseinfo` "
+                        f"WHERE period_month=%s AND lixiang_code=%s", (month, pcode))
+            rows_for_codes = cur.fetchall()
+            label = next((p["name"] for p in project_opts if p["code"] == pcode), pcode)
+        codes = [str(r["lixiang_code"]) for r in rows_for_codes if r["lixiang_code"]]
+        if codes:
+            cond = "AND lixiang_code IN (" + ",".join(["%s"] * len(codes)) + ")"
+            args = codes
+        else:
+            cond, args = "AND 1=0", []
+
+    def agg_q(key):
+        cur.execute(f"SELECT SUM(COALESCE(revenue,0)) revenue, "
+                    f"SUM(COALESCE(outsourcing_cost,0)) outsrc, "
+                    f"SUM(COALESCE(own_labor_cost,0)) labor, "
+                    f"SUM(COALESCE(engineering_cost,0)) eng, "
+                    f"SUM(COALESCE(energy_cost,0)) energy, "
+                    f"SUM(COALESCE(energy_service_income,0)) energy_in "
+                    f"FROM {tb[key]} WHERE period_month=%s {cond}", (month, *args))
+        r = cur.fetchone()
+        return {k: float(r[k] or 0) for k in ("revenue", "outsrc", "labor", "eng", "energy", "energy_in")}
+
+    def agg_b(key):
+        cur.execute(f"SELECT SUM(COALESCE(cash_income_incl_tax,0)) cash_incl, "
+                    f"SUM(COALESCE(assess_net_profit,0)) profit "
+                    f"FROM {tb[key]} WHERE period_month=%s {cond}", (month, *args))
+        r = cur.fetchone()
+        return {"cash_incl": float(r["cash_incl"] or 0), "profit": float(r["profit"] or 0)}
+
+    def agg_debt(key, extra):
+        cur.execute(f"SELECT SUM(COALESCE(unreached_amount,0)) v FROM {tb[key]} "
+                    f"WHERE period_month=%s AND TRIM(ownership_attr)='单一业权' {extra} {cond}",
+                    (month, *args))
+        return float(cur.fetchone()["v"] or 0)
+
+    qc, qp = agg_q("qc"), agg_q("qp")
+    bc, bp = agg_b("bc"), agg_b("bp")
+    ucc = agg_debt("dc", "AND TRIM(assess_attr)='政企服务'")
+    ucy = agg_debt("dp", "")
+    ut = agg_debt("dt", "AND TRIM(assess_attr)='政企服务'")
+    ub = agg_debt("db", "")
+
+    def pack(q, b, adj):
+        cost_outsrc, cost_labor = q["outsrc"], q["labor"]
+        cost_eng, cost_energy = q["eng"], q["energy"] - q["energy_in"]
+        return {"revenue": q["revenue"],
+                "cost_outsrc": cost_outsrc, "cost_labor": cost_labor,
+                "cost_eng": cost_eng, "cost_energy": cost_energy,
+                "energy_cost": q["energy"], "energy_service_income": q["energy_in"],
+                "cost_total": cost_outsrc + cost_labor + cost_eng + cost_energy,
+                "cash_incl": b["cash_incl"], "bsf_profit": b["profit"],
+                "adj_amount": adj, "bsf_adj": b["profit"] + adj}
+
+    cur_v = pack(qc, bc, ucc - ucy)
+    prev_v = pack(qp, bp, ut - ub)
+    keys = ("revenue", "cost_total", "cash_incl", "bsf_profit", "adj_amount", "bsf_adj")
+    yoy = {k: round(cur_v[k] - prev_v[k], 2) for k in keys}
+    yoy_rate = {k: (None if not prev_v[k] else round((cur_v[k] - prev_v[k]) / abs(prev_v[k]) * 100, 2))
+                for k in keys}
+    return {"month": month, "months": months, "scope": scope, "label": label,
+            "options": {"regions": region_opts, "areas": area_opts, "projects": project_opts},
+            "cur": {k: round(v, 2) for k, v in cur_v.items()},
+            "prev": {k: round(v, 2) for k, v in prev_v.items()},
+            "yoy": yoy, "yoyRate": yoy_rate}
 
 
 def save_ac_rule(cur, payload):
@@ -1446,6 +1648,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, api_ac_data(cur, parse_qs(urlparse(self.path).query)))
                 if path == "/api/ac_rule_get":
                     return self._send(200, api_ac_rule_get(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/org_tree":
+                    return self._send(200, api_org_tree(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/waterfall":
+                    return self._send(200, api_waterfall(cur, parse_qs(urlparse(self.path).query)))
                 return self._send(404, {"error": "not found"})
             finally:
                 conn.close()

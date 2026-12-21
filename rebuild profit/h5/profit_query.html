@@ -349,6 +349,14 @@
   #anaLinkPop .acts .ana-link-confirm { background: #b8860b; color: #fff; border: 1px solid #d4a017; font-weight: 600; }
   #anaLinkPop .acts .ana-link-confirm:hover { background: #d4a017; color: #1a1a1a; }
   #anaLinkPop .row select.need-pick { color: #ffd98a; border-color: #b8860b; }
+  #anaLinkPop .row.multi-row { align-items: flex-start; }
+  #anaLinkPop .multi-box { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px;
+    max-height: 104px; overflow: auto; padding: 6px 8px; background: #0c1826;
+    border: 1px solid #2c4a69; border-radius: 8px; }
+  #anaLinkPop .multi-box.need-pick { border-color: #b8860b; }
+  #anaLinkPop .row label.multi-item { width: auto; flex: 0 0 auto; display: inline-flex; align-items: center;
+    gap: 4px; color: #dbe8f8; font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+  #anaLinkPop .multi-box input[type="checkbox"] { accent-color: #b8860b; cursor: pointer; }
   #drillPop .scroll::-webkit-scrollbar { width: 8px; }
   #drillPop .scroll::-webkit-scrollbar-thumb { background: #3a4454; border-radius: 4px; }
   #drillHead { padding-right: 8px; }  /* 抵消滚动区 8px 滚动条宽度，保证两表列对齐 */
@@ -505,32 +513,7 @@
                background: linear-gradient(180deg, #4ea1ff, #ffb020); }
   .dash-sec .t { white-space: nowrap; }
   .dash-sec .unit { font-size: 11.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }
-  /* 首页跑马灯灯带：区域指标轮播（纯 CSS GPU 动画，不触发地图重绘） */
-  .dash-ticker { position: relative; display: flex; align-items: center; height: 46px; margin: 2px 2px 14px;
-    overflow: hidden; border: 1px solid #22344a; border-radius: 12px;
-    background: linear-gradient(90deg, #0c1826, #102338 50%, #0c1826); }
-  .dash-ticker::before { content: ""; position: absolute; inset: -40% -20%; pointer-events: none;
-    background: linear-gradient(100deg, transparent 35%, rgba(78,161,255,.22) 48%, rgba(255,176,32,.16) 52%, transparent 66%);
-    transform: translateX(-30%); animation: dashTickerLight 6s linear infinite; }
-  .dash-ticker-badge { position: relative; z-index: 2; flex: 0 0 auto; height: 100%; display: flex; align-items: center;
-    padding: 0 14px; color: #eaf2ff; font-size: 12px; font-weight: 700; letter-spacing: 1px;
-    background: linear-gradient(180deg, #17314d, #0e1e30); border-right: 1px solid #2c4a69; }
-  .dash-ticker-viewport { position: relative; z-index: 1; flex: 1 1 auto; overflow: hidden; height: 100%; }
-  .dash-ticker-track { display: flex; align-items: center; height: 100%; width: max-content;
-    animation: dashTickerMove 42s linear infinite; }
-  .dash-ticker:hover .dash-ticker-track { animation-play-state: paused; }
-  .dash-ticker-item { display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 20px;
-    white-space: nowrap; color: #9fb4cc; font-size: 12px; border-right: 1px dashed #24384f; }
-  .dash-ticker-item i { width: 7px; height: 7px; border-radius: 50%; background: var(--tc, #4ea1ff);
-    box-shadow: 0 0 10px var(--tc, #4ea1ff); }
-  .dash-ticker-item b { color: #f0f6ff; font-size: 12.5px; }
-  .dash-ticker-item em { color: #fff; font-style: normal; font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .dash-ticker-item small { font-size: 11px; font-variant-numeric: tabular-nums; }
-  .dash-ticker-item small.up { color: #ff8a8a; }
-  .dash-ticker-item small.down { color: #58d68d; }
-  @keyframes dashTickerMove { to { transform: translateX(-50%); } }
-  @keyframes dashTickerLight { to { transform: translateX(30%); } }
-  @media (prefers-reduced-motion: reduce) { .dash-ticker-track, .dash-ticker::before { animation-duration: 0s; } }
+  /* 2026-12-17 用户确定：取消首页区域快讯跑马灯，相关样式与渲染入口已移除 */
   .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; }
   @media (max-width: 1200px) { .dash-grid { grid-template-columns: 1fr; } }
   /* 2026-12-10 布局调整（用户确定）：删顶部四卡，地图整体缩小、右侧数据区加大 */
@@ -658,6 +641,186 @@
   .dash-more b { display: block; color: #eaf2ff; font-size: 12px; margin-bottom: 3px; }
   .dash-more span { color: #8fa4bd; font-size: 10.5px; }
   .dash-more em { display: inline-block; margin-top: 6px; color: #ffb020; font-size: 10.5px; font-style: normal; }
+  /* 2026-12-17：项目经营线索（状态 × 进场/撤场时间窗） */
+  .dash-insights { display: flex; flex-direction: column; gap: 8px; }
+  .dash-insights .ins { padding: 9px 10px 10px; border: 1px solid #2c3d52; border-left: 2px solid var(--accent, #4ea1ff);
+    border-radius: 10px; background: linear-gradient(150deg, rgba(78,161,255,.07), transparent 60%), #162437; }
+  .dash-insights .ins-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .dash-insights .ins-title { color: #eaf2ff; font-size: 12px; font-weight: 600; line-height: 1.45; }
+  .dash-insights .ins-tag { flex: 0 0 auto; color: #ffd27f; font-size: 10px; padding: 1px 6px; white-space: nowrap;
+    border: 1px solid rgba(245,158,11,.45); border-radius: 20px; background: rgba(245,158,11,.08); }
+  .dash-insights .ins-desc { color: #9fb3cc; font-size: 10.5px; line-height: 1.55; margin-top: 4px; }
+  .dash-insights .ins-go { margin-top: 6px; padding: 3px 8px; font-size: 10.5px; cursor: pointer;
+    color: var(--accent, #7fc0ff); background: rgba(78,161,255,.08); border: 1px solid rgba(78,161,255,.35); border-radius: 6px; }
+  .dash-insights .ins-go:hover { background: rgba(78,161,255,.16); color: #fff; }
+  /* 固定数据模型：项目状态 × 时间窗矩阵 + 区域排名（替代文字型线索） */
+  .dash-pmodel .pm-tabs { display: flex; gap: 5px; margin-bottom: 6px; }
+  .dash-pmodel .pm-tabs button { flex: 1; padding: 5px 0; font-size: 10.5px; cursor: pointer; color: #9fb3cc;
+    background: #162437; border: 1px solid #2c3d52; border-radius: 6px; }
+  .dash-pmodel .pm-tabs button.on { color: #fff; background: rgba(78,161,255,.18); border-color: rgba(78,161,255,.55); }
+  .dash-pmodel .pm-unit { color: #7f93ad; font-size: 10px; margin-bottom: 5px; }
+  .dash-pmodel .pm-table, .dash-pmodel .pm-rank { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .dash-pmodel .pm-table th, .dash-pmodel .pm-table td, .dash-pmodel .pm-rank th, .dash-pmodel .pm-rank td {
+    border: 1px solid #2c3d52; padding: 4px 2px; text-align: right; font-size: 9.5px; color: #dbe8f8; }
+  .dash-pmodel .pm-table th:first-child, .dash-pmodel .pm-rank th:first-child,
+  .dash-pmodel .pm-rank td:first-child { text-align: left; }
+  .dash-pmodel .pm-table thead th { color: #8fa4bd; font-size: 9px; font-weight: 500; }
+  .dash-pmodel .pm-table tbody th { color: #cfe0f5; font-size: 10px; font-weight: 600; }
+  .dash-pmodel .pm-cell b { display: block; font-size: 10px; font-weight: 600; color: #eaf2ff; font-variant-numeric: tabular-nums; }
+  .dash-pmodel .pm-cell small { color: #7f93ad; font-size: 8.5px; }
+  .dash-pmodel .pm-cell[onclick] { cursor: pointer; }
+  .dash-pmodel .pm-cell[onclick]:hover { background: rgba(78,161,255,.14); }
+  .dash-pmodel .pm-cell[onclick]:hover b { color: #fff; }
+  .dash-pmodel .pm-na { color: #4c5b6f; }
+  .dash-pmodel .pm-sum th, .dash-pmodel .pm-sum td { background: #1a2838; color: #ffd27f; }
+  .dash-pmodel .pm-sum b, .dash-pmodel .pm-sum small { color: #ffd27f; }
+  .dash-pmodel .pm-sub { margin: 10px 0 4px; color: #cfe0f5; font-size: 10.5px; font-weight: 600;
+    border-left: 2px solid var(--accent, #4ea1ff); padding-left: 6px; }
+  .dash-pmodel .pm-rank tbody tr { cursor: pointer; }
+  .dash-pmodel .pm-rank tbody tr:hover { background: rgba(78,161,255,.12); }
+  .dash-pmodel .pm-qa { display: flex; justify-content: space-between; gap: 6px; margin-top: 9px; padding: 6px 8px;
+    border: 1px solid rgba(245,158,11,.35); border-radius: 8px; background: rgba(245,158,11,.07);
+    color: #9fb3cc; font-size: 9.5px; }
+  .dash-pmodel .pm-qa b { color: #ffd27f; font-size: 10.5px; }
+  .dash-pmodel .pm-empty { color: #8fa4bd; font-size: 11px; padding: 12px; text-align: center; }
+  /* 2026-12-17：首页项目状态变更清单（当前月 vs 上月，按立项编码对比） */
+  .dash-change { margin-top: 16px; }
+  .dash-change .dash-sec { margin-bottom: 6px; }
+  .dash-change-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .dash-change-tabs button { padding: 5px 10px; font-size: 11px; cursor: pointer; color: #9fb3cc;
+    background: #162437; border: 1px solid #2c3d52; border-radius: 7px; }
+  .dash-change-tabs button.on { color: #fff; background: rgba(78,161,255,.18); border-color: rgba(78,161,255,.55); }
+  .dash-change-tabs b { color: #ffd27f; margin-left: 4px; font-weight: 600; }
+  .dash-change-list { max-height: 340px; overflow: auto; border: 1px solid #2c3d52; border-radius: 10px; background: #122033; }
+  .dash-change-list table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 10.5px; }
+  .dash-change-list th, .dash-change-list td { padding: 6px 8px; border-bottom: 1px solid #26384f; text-align: left; vertical-align: top; word-break: break-word; }
+  .dash-change-list th:nth-child(1), .dash-change-list td:nth-child(1) { width: 46%; }
+  .dash-change-list th:nth-child(2), .dash-change-list td:nth-child(2) { width: 10%; overflow: visible; text-overflow: clip; }
+  .dash-change-list th:nth-child(3), .dash-change-list td:nth-child(3) { width: 22%; }
+  .dash-change-list th:nth-child(4), .dash-change-list td:nth-child(4) { width: 22%; }
+  .dash-change-list thead th { position: sticky; top: 0; z-index: 1; background: #1a2b40; color: #9fb3cc; font-weight: 500; white-space: nowrap; }
+  .dash-change-list td:nth-child(1) { text-align: left; }
+  .dash-change-list td:nth-child(1) a { display: block; max-width: 100%; color: #e9f2fb; text-decoration: none;
+    line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .dash-change-list td:nth-child(1) a:hover { color: #ffd27f; text-decoration: underline; }
+  .dash-change-list td:nth-child(1) small { display: block; max-width: 100%; margin-top: 3px; color: #8fa4bd;
+    font-size: 9px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .dash-change-list td:nth-child(3) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-change-list td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dash-change-list tr:hover td { background: rgba(78,161,255,.07); }
+  .dash-change-list .chg-tag { display: inline-block; padding: 2px 7px; border-radius: 20px; font-size: 10px;
+    background: rgba(78,161,255,.12); border: 1px solid rgba(78,161,255,.35); color: #9fd0ff; }
+  .dash-change-list .chg-tag.warn { background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.45); color: #ffd27f; }
+  .dash-change-list .chg-tag.bad { background: rgba(255,107,107,.12); border-color: rgba(255,107,107,.45); color: #ff9a9a; }
+  .dash-change-list .chg-arrow { color: #ffd27f; font-weight: 600; }
+  .dash-change-list .chg-empty { padding: 18px; color: #8fa4bd; text-align: center; }
+  .dash-change-list .chg-more { color: #7f93ad; font-size: 10.5px; padding: 7px 9px; }
+  /* 首页半收付瀑布图模型（2026-12-17 新增） */
+  .dash-waterfall { margin-bottom: 14px; overflow-x: auto; }
+  .wf-controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px; }
+  .wf-controls label { color:#8fa4bd; font-size:11px; display:flex; align-items:center; gap:6px; }
+  .wf-org-btn { background:linear-gradient(180deg,#1b3049,#16283e); color:#e9f2fb; border:1px solid #3a5878; border-radius:8px;
+    padding:6px 10px; font-size:11px; width:auto; min-width:0; max-width:180px; text-align:left;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+  .wf-org-btn:hover { border-color:#6fa8dc; }
+  .wf-yoys { display:flex; flex-wrap:wrap; gap:8px; margin-left:0; flex-basis:100%; }
+  .wf-modal { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; }
+  .wf-modal-mask { position:absolute; inset:0; background:rgba(5,12,20,.72); }
+  .wf-modal-box { position:relative; width:520px; max-width:calc(100vw - 40px); max-height:70vh; overflow:hidden;
+    background:#132238; border:1px solid #355071; border-radius:14px; box-shadow:0 24px 70px rgba(0,0,0,.5); padding:16px; }
+  .wf-modal-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;
+    color:#e9f2fb; font-size:14px; font-weight:600; }
+  .wf-modal-close { border:0; background:transparent; color:#8fa4bd; font-size:20px; cursor:pointer; line-height:1; }
+  .wf-modal input { width:100%; box-sizing:border-box; background:#0f1c2e; color:#e9f2fb; border:1px solid #355071;
+    border-radius:8px; padding:8px 10px; font-size:12px; outline:none; margin-bottom:10px; }
+  .wf-tree { max-height:48vh; overflow:auto; border:1px solid #29415c; border-radius:10px; background:#0f1c2e; padding:6px; }
+  .wf-tree-item { display:flex; align-items:center; gap:6px; padding:6px 9px; border-radius:7px; font-size:11.5px; color:#cfe1f4; cursor:pointer;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .wf-tree-item:hover { background:rgba(78,161,255,.12); color:#fff; }
+  .wf-tree-item.sel { background:rgba(69,194,174,.18); color:#a7f0e2; }
+  .wf-tree-caret { display:inline-block; width:12px; flex:0 0 12px; color:#7894b0; font-size:10px; }
+  .wf-tree-children { margin-left:14px; padding-left:8px; border-left:1px dashed #2c4a69; }
+  .wf-pill { display:inline-flex; align-items:center; gap:6px; padding:4px 9px; border-radius:18px;
+    background:linear-gradient(180deg,#1a3049,#15283e); border:1px solid #345575; font-size:10.5px; color:#a9c1d9; }
+  .wf-pill b { font-size:11px; font-variant-numeric:tabular-nums; }
+  .wf-pill.up b { color:#e79a8a; } .wf-pill.down b { color:#5fd0a0; }
+  .wf-charts { display:grid; grid-template-columns:1fr; gap:12px; min-width:760px; }
+  .wf-chart { height:320px; min-width:0; border:1px solid #3a5878; border-radius:14px;
+    background:radial-gradient(circle at 20% 0%,rgba(79,195,164,.06),transparent 45%),
+      linear-gradient(rgba(111,168,220,.025) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(111,168,220,.025) 1px,transparent 1px),#111f31;
+    background-size:auto,28px 28px,28px 28px,auto; padding:8px; }
+  /* 系统设置·组织架构树（2026-12-17 用户改版） */
+  .org-tree { border:1px solid #29415c; border-radius:14px; background:#111f31; padding:12px 14px; max-height:70vh; overflow:auto; }
+  .org-node { margin:2px 0; }
+  .org-row { display:flex; align-items:center; gap:8px; min-height:30px; padding:4px 8px; border-radius:8px; font-size:11.5px; color:#d8e9fb; }
+  .org-row.has-child { cursor:pointer; }
+  .org-row.has-child:hover { background:rgba(78,161,255,.08); }
+  .org-row.project { color:#a9c2dc; cursor:default; }
+  .org-caret { display:inline-block; width:12px; color:#6f8aa8; transition:transform .15s; }
+  .org-node.open > .org-row .org-caret { transform:rotate(90deg); }
+  .org-children { display:none; margin-left:18px; padding-left:10px; border-left:1px dashed #2c4a69; }
+  .org-node.open > .org-children { display:block; }
+  .org-tag { display:inline-block; padding:1px 7px; border-radius:12px; border:1px solid #2c4a69; color:#9fb6cf; font-size:9.5px; background:#16283e; }
+  .org-count { margin-left:auto; color:#7189a4; font-size:10px; }
+  .org-region { font-weight:600; color:#e9f2fb; }
+  .org-area { color:#bfe8e1; }
+  .org-code { color:#7894b0; font-variant-numeric:tabular-nums; }
+  /* 项目状态流向模型：切角能量池 + 青绿管道（2026-12-17 定稿） */
+  .dash-change-body { display: flex; gap: 14px; align-items: stretch;
+    padding: 12px; border: 1px solid #29415c; border-radius: 18px;
+    background: radial-gradient(circle at 18% 0%, rgba(92,159,216,.11), transparent 42%),
+      linear-gradient(rgba(92,159,216,.025) 1px, transparent 1px),
+      linear-gradient(90deg,rgba(92,159,216,.025) 1px, transparent 1px), #111f31;
+    background-size: auto, 28px 28px, 28px 28px, auto;
+    box-shadow: inset 0 1px rgba(255,255,255,.04), 0 22px 60px rgba(0,0,0,.24); }
+  .dash-change-body .dash-flow-stage { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+  .dash-change-body .dash-flow-detail { flex: 0 0 420px; width: 420px; max-width: 420px; margin-top: 0; display: flex; flex-direction: column; }
+  .dash-change-body .dash-flow-detail .dash-change-list { flex: 1 1 auto; height: 258px; max-height: 258px; overflow-y: auto; overflow-x: hidden; }
+  .dash-flow-stage { width: 100%; overflow-x: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .dash-flow-stage svg { display: block; width: 100%; min-width: 760px; height: auto; }
+  .dash-flow-stage .vessel-group, .dash-flow-stage .pipe-group { cursor: pointer; }
+  .dash-flow-stage .vessel { fill: rgba(24,38,54,.58); stroke: #8aa6c0; stroke-width: 1.5; stroke-linejoin: round; }
+  .dash-flow-stage .vessel-group:hover .vessel, .dash-flow-stage .vessel-group.sel .vessel { stroke: #d2efff; stroke-width: 2.2; }
+  .dash-flow-stage .inner { fill: none; stroke: rgba(190,210,230,.16); stroke-width: 1; stroke-linejoin: round; }
+  .dash-flow-stage .facet { fill: none; stroke: rgba(190,210,230,.3); stroke-width: .9; stroke-linecap: round; }
+  .dash-flow-stage .tick { stroke: rgba(190,210,230,.24); stroke-width: .8; }
+  .dash-flow-stage .surface { fill: rgba(126,196,255,.3); stroke: #d8f0ff; stroke-width: 1.2; filter: url(#flowGlow); animation: flowSurface 2.4s ease-in-out infinite; }
+  .dash-flow-stage .surface2 { fill: none; stroke: rgba(190,230,255,.5); stroke-width: .8; filter: url(#flowGlow); animation: flowSurface 2.4s ease-in-out infinite reverse; }
+  .dash-flow-stage .bubble { fill: #cde9ff; opacity: .5; animation: flowBubble 2.7s ease-in infinite; }
+  .dash-flow-stage .base-ring { fill: none; stroke: #7894b0; stroke-width: 1.4; }
+  .dash-flow-stage .base-pedestal { fill: url(#flowBase); stroke: rgba(190,210,230,.2); stroke-width: .8; }
+  .dash-flow-stage .idx { fill: #7894b0; font-size: 9px; letter-spacing: 1px; text-anchor: middle; }
+  .dash-flow-stage .pool-label { fill: #d8e9fb; font-size: 11.5px; font-weight: 600; text-anchor: middle; letter-spacing: .5px; }
+  .dash-flow-stage .pool-num { fill: #fff; font-size: 24px; font-weight: 300; text-anchor: middle; letter-spacing: .5px; text-shadow: 0 3px 10px rgba(0,0,0,.6); }
+  .dash-flow-stage .pool-unit { fill: #9fb6cf; font-size: 10px; }
+  .dash-flow-stage .pool-meta { fill: #9fb6cf; font-size: 9.5px; text-anchor: middle; }
+  .dash-flow-stage .flow-hit { cursor: pointer; stroke: transparent; stroke-width: 18; fill: none; }
+  .dash-flow-stage .pipe-case { fill: none; stroke: #114b47; stroke-width: 12; stroke-linecap: round; opacity: .95; }
+  .dash-flow-stage .pipe-core { fill: none; stroke: #45c2ae; stroke-width: 3.6; stroke-linecap: round; stroke-dasharray: 10 8; animation: dashFlowMove 1.4s linear infinite; }
+  .dash-flow-stage .pipe-static { fill: none; stroke: #3a5670; stroke-width: 2.4; stroke-linecap: round; opacity: .55; }
+  .dash-flow-stage .pipe-group.sel .pipe-core { stroke-width: 5.2; filter: url(#flowGlow); }
+  .dash-flow-stage .pipe-dash-halo { fill: none; stroke: rgba(130,160,190,.28); stroke-width: 10; stroke-linecap: round; filter: url(#flowGlow); }
+  .dash-flow-stage .pipe-dash { fill: none; stroke: #9fb6cf; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 7 8; animation: dashFlowMove 2.2s linear infinite; filter: url(#flowGlow); }
+  .dash-flow-stage .pipe-label rect { fill: rgba(17,31,49,.92); stroke: rgba(69,194,174,.45); stroke-width: .8; }
+  .dash-flow-stage .pipe-label text { fill: #bff3e9; font-size: 10px; text-anchor: middle; font-weight: 500; }
+  .dash-flow-stage .pipe-label.soft rect { stroke: rgba(159,182,207,.6); filter: url(#flowGlow); }
+  .dash-flow-stage .pipe-label.soft text { fill: #c1d2e4; }
+  .dash-flow-stage .port { fill: #0b1420; stroke: #45c2ae; stroke-width: 2.2; filter: url(#flowGlow); }
+  .dash-flow-stage .port-inner { fill: #a7f0e2; opacity: .95; }
+  .dash-flow-stage .port.soft { stroke: #9fb6cf; filter: url(#flowGlow); }
+  .dash-flow-stage .port-inner.soft { fill: #d8e9fb; }
+  @keyframes dashFlowMove { to { stroke-dashoffset: -36; } }
+  @keyframes flowSurface { 0%,100% { opacity: .62; } 50% { opacity: 1; } }
+  @keyframes flowBubble { 0% { opacity: 0; transform: translateY(9px); } 30% { opacity: .45; } 100% { opacity: 0; transform: translateY(-22px); } }
+  .dash-flow-detail { margin-top: 10px; }
+  .dash-flow-detail .detail-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .dash-flow-detail .detail-title { color: #eaf2ff; font-size: 12.5px; font-weight: 600; }
+  .dash-flow-detail .detail-title span { color: #ffd27f; }
+  .dash-flow-detail .detail-back { background: transparent; border: 1px solid #2c4a69; color: #9fb3cc;
+    border-radius: 6px; padding: 4px 9px; font-size: 10.5px; cursor: pointer; }
+  .dash-flow-detail .detail-empty { color: #8fa4bd; font-size: 11px; padding: 14px; text-align: center;
+    border: 1px dashed #2c3d52; border-radius: 10px; background: rgba(22,36,55,.45); }
   @media (max-width: 700px) { .dash-map-panel .dash-cards, .dash-map-panel .dp-mini,
     .dash-below-grid, .dash-more { grid-template-columns: 1fr; } }
   /* 映射指标胶囊下拉：与集团/区域标签同一行右侧，深色玻璃质感 + 聚焦高亮 */
@@ -721,6 +884,7 @@
       <div class="nav-item" id="navAcMetric" onclick="showAcRule('metric')"><span>AC表指标定位</span></div>
       <div class="nav-item" id="navRegionCfg" onclick="showAcRule('region')"><span>区域公司配置</span></div>
       <div class="nav-item" id="navLegalCfg" onclick="showAcRule('legal')"><span>法人过滤配置</span></div>
+      <div class="nav-item" id="navOrgCfg" onclick="showOrgTree()"><span>组织架构</span></div>
     </div>
   </div>
 </aside>
@@ -742,16 +906,12 @@
     <span class="t">区域公司分布</span>
     <span class="unit">点击上方标签或地图切换区域 · 滚轮缩放 · 拖拽旋转 · 数据月份 <span id="dashMapMonth"></span></span>
   </div>
-  <div class="dash-ticker" id="dashTicker">
-    <span class="dash-ticker-badge">区域快讯</span>
-    <div class="dash-ticker-viewport"><div class="dash-ticker-track" id="dashTickerTrack"></div></div>
-  </div>
   <div class="dash-map-wrap">
     <div class="dash-map-left">
       <div class="dash-tabbar">
         <div class="dash-tabs" id="dashTabs"></div>
         <label class="dash-map-metric">映射指标
-          <select id="dashMapMetric" onchange="renderDashMap(); renderDashTicker(); renderDashBelow();">
+          <select id="dashMapMetric" onchange="renderDashMap(); renderDashBelow();">
             <option value="revenue">营业收入</option>
             <option value="profit">净利润</option>
             <option value="cash_excl">回款（不含税）</option>
@@ -768,6 +928,27 @@
     <div class="dash-map-panel" id="dashMapPanel">
       <h4>集团汇总</h4>
       <div class="hint">正在加载集团汇总数据…</div>
+    </div>
+  </div>
+  <div class="dash-waterfall" id="dashWaterfallBox">
+    <div class="dash-sec"><span class="t">半收付瀑布图模型</span><span class="unit" id="wfUnit"></span></div>
+    <div class="wf-controls">
+      <label>组织
+        <button type="button" class="wf-org-btn" id="wfOrgBtn" onclick="openWfOrgDialog()">全部 ▾</button>
+        <input type="hidden" id="wfOrgSelect" value="all">
+      </label>
+      <div class="wf-yoys" id="wfYoys"></div>
+    </div>
+    <div class="wf-charts" id="wfCharts">
+      <div class="wf-chart" id="wfChartPrev"></div>
+      <div class="wf-chart" id="wfChartCur"></div>
+    </div>
+  </div>
+  <div class="dash-change" id="dashChangeBox">
+    <div class="dash-sec"><span class="t">项目状态流向模型</span><span class="unit" id="dashChangeUnit"></span></div>
+    <div class="dash-change-body">
+      <div class="dash-flow-stage" id="dashFlowStage"></div>
+      <div class="dash-flow-detail" id="dashFlowDetail"></div>
     </div>
   </div>
 </div>
@@ -886,6 +1067,15 @@
   </div>
 </div>
 
+<div class="wrap" id="orgTreeView" style="display:none">
+  <div class="rep-note" id="orgTreeNote"></div>
+  <div class="rep-filterbar">
+    <button class="rep-export" onclick="expandOrgAll(true)">展开全部</button>
+    <button class="mini-btn" onclick="expandOrgAll(false)">收起全部</button>
+  </div>
+  <div class="org-tree" id="orgTree"></div>
+</div>
+
 <div class="wrap" id="qualityView" style="display:none">
   <div class="rep-note">
     异常项目数据核查 · 台账最新快照中「日期与项目状态不匹配」的异常项目（2026-11-26 规则）：<b>已撤场</b>缺撤场时间、<b>已进场/待撤场</b>缺进场时间。未进场无时间是正常状态。
@@ -899,6 +1089,14 @@
   </div>
 </div>
 </main>
+<div class="wf-modal" id="wfOrgModal" style="display:none">
+  <div class="wf-modal-mask" onclick="closeWfOrgDialog()"></div>
+  <div class="wf-modal-box">
+    <div class="wf-modal-head"><span>选择组织</span><button class="wf-modal-close" onclick="closeWfOrgDialog()" aria-label="关闭">×</button></div>
+    <input id="wfOrgSearch" placeholder="搜索组织名称 / 编码，如：重庆 / 10000104 / 立项编码" oninput="filterWfOrgOptions()">
+    <div class="wf-tree" id="wfOrgTree"></div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <div class="tip" id="tip"></div>
 
@@ -1852,11 +2050,11 @@ async function showAc(month) {
   if (month) state.month = month;
   month = month || state.month;
   document.getElementById("grpReport").classList.remove("collapsed");
-  ["baseView", "reportView", "qualityView", "analysisView", "paView", "settingsView", "dashView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "analysisView", "paView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("acView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navAc").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 专业公司利润分析`;
@@ -1946,13 +2144,67 @@ const SET_META = {
     note: "「过滤法人」开关命中的关键字清单：<b>法人公司名称包含任一关键字</b>即视为命中。" +
           "影响基础数据查询、据项目状态分析、住宅/政企利润分析中开启过滤时的取数" +
           "（开关=不过滤时不生效）；<b>启用</b>取消勾选=临时停用该关键字；<b>排序</b>按行序自动生成。" +
-          "保存后刷新页面即生效。注意：<b>不要再运行 step4_1_filter_config</b>，它会整表重置覆盖这里的配置。" }
+          "保存后刷新页面即生效。注意：<b>不要再运行 step4_1_filter_config</b>，它会整表重置覆盖这里的配置。" },
+  org: { api: "org", nav: "navOrgCfg", title: "组织架构",
+    head: "管理归属片区 / 所属部门名称", ph: "如：渝西片区",
+    savedMsg: n => `已保存 ${n} 个片区，刷新页面即生效`,
+    dispHead: "项目接管所属区域公司名称",
+    dispPh: "项目接管所属区域公司名称",
+    note: "组织架构用于维护<b>项目归属片区</b>与<b>片区所属区域公司</b>的对应关系：" +
+          "第一列是立项台账的「管理归属片区/所属部门名称」，第二列是「项目接管所属区域公司名称」。" +
+          "每次执行 step1_2 导入立项台账时会自动按台账补齐/更新片区与区域公司，页面里调整的启停状态会保留。" +
+          "保存后刷新页面即生效。" }
 };
 // 两态交互（2026-11-26 用户确定）：进入页面=查看态（全部只读），点「编辑」才解锁；
 // 删除行需 confirm 确认。取消=放弃修改回查看态，保存成功=回查看态。
 let ruleKind = null, ruleRows = null;
 // 展示列（2026-12-11 用户确定）：仅 AC 表公司定位/指标定位两张配置表有展示名，区域/法人配置保持 4 列
-const RULE_DISPLAY = new Set(["sector", "metric"]);
+const RULE_DISPLAY = new Set(["sector", "metric", "org"]);
+
+// ══ 系统设置·组织架构树（2026-12-17 用户改版）：区域公司 → 片区 → 项目 ══
+let orgTreeData = null;
+async function showOrgTree() {
+  document.getElementById("grpSettings").classList.remove("collapsed");
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+  document.getElementById("orgTreeView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric",
+   "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
+    document.getElementById(id).classList.remove("on"));
+  document.getElementById("navOrgCfg").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 系统设置 · 组织架构`;
+  document.getElementById("orgTreeNote").textContent = "加载中…";
+  document.getElementById("orgTree").innerHTML = "";
+  const d = await (await fetch(`/api/org_tree?month=${encodeURIComponent(state.month || "")}`)).json();
+  if (d.error) { toast(d.error); return; }
+  orgTreeData = d;
+  document.getElementById("orgTreeNote").innerHTML =
+    `组织架构树 · 数据月份 <b>${fmtMonth(d.month)}</b> · 区域公司取系统设置配置的 ID + 名称，` +
+    `片区按 8 位编码唯一识别，项目按立项编码唯一识别；点击父节点展开下级。`;
+  renderOrgTree(d);
+}
+function orgAreaHtml(a) {
+  const kids = a.projects.length ? a.projects.map(p =>
+    `<div class="org-row project"><span class="org-caret"></span><span class="org-code">${esc(p.code)}</span>` +
+    `<span>${esc(p.name)}</span><span class="org-tag">${esc(p.status || "—")}</span></div>`).join("")
+    : `<div class="org-row project" style="color:#7189a4"><span class="org-caret"></span>无项目</div>`;
+  return `<div class="org-node">` +
+    `<div class="org-row has-child org-area" onclick="toggleOrgNode(this)"><span class="org-caret">▸</span>` +
+    `<span class="org-tag">${esc(a.code || "无编码")}</span><span>${esc(a.name)}</span>` +
+    `<span class="org-count">${a.projectCount} 项目</span></div>` +
+    `<div class="org-children">${kids}</div></div>`;
+}
+function renderOrgTree(d) {
+  document.getElementById("orgTree").innerHTML = (d.regions || []).map(r =>
+    `<div class="org-node"><div class="org-row has-child org-region" onclick="toggleOrgNode(this)">` +
+    `<span class="org-caret">▸</span><span class="org-tag">ID ${r.id}</span><span>${esc(r.name)}</span>` +
+    `<span class="org-count">${r.areaCount} 片区 / ${r.projectCount} 项目</span></div>` +
+    `<div class="org-children">${(r.areas || []).map(orgAreaHtml).join("") || `<div class="org-row project" style="color:#7189a4"><span class="org-caret"></span>无片区</div>`}</div></div>`
+  ).join("") || `<div class="org-row project" style="color:#7189a4">暂无组织架构数据</div>`;
+}
+function toggleOrgNode(row) { row.parentElement.classList.toggle("open"); }
+function expandOrgAll(open) { document.querySelectorAll("#orgTree .org-node").forEach(n => n.classList.toggle("open", open)); }
 
 async function showAcRule(kind) {
   const m = SET_META[kind];
@@ -1961,7 +2213,7 @@ async function showAcRule(kind) {
     document.getElementById(id).style.display = "none");
   document.getElementById("settingsView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById(m.nav).classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 系统设置 · ${m.title}`;
@@ -1984,7 +2236,7 @@ function renderRuleTable(editing) {
   const showDisp = RULE_DISPLAY.has(ruleKind);
   document.getElementById("setBtnBar").innerHTML = ruleBarHtml(editing);
   document.getElementById("setThead").innerHTML =
-    `<tr><th>${m.head}</th>${showDisp ? "<th>展示名（报表标题）</th>" : ""}<th>排序（自动）</th><th>启用</th><th>操作</th></tr>`;
+    `<tr><th>${m.head}</th>${showDisp ? `<th>${m.dispHead || "展示名（报表标题）"}</th>` : ""}<th>排序（自动）</th><th>启用</th><th>操作</th></tr>`;
   // 标准名列不展示（2026-11-26 用户确定：自动=查找名）；展示名列仅 sector/metric 有；排序恒只读、保存时按行序自动生成
   document.getElementById("setTbody").innerHTML = (ruleRows.length ? ruleRows : [null]).map((r, i) => {
     r = r || { lookup: "", display: "", sort: i + 1, enabled: true };
@@ -2041,11 +2293,11 @@ async function saveRule() {
 
 async function showProfitAnalysis() {
   document.getElementById("grpReport").classList.remove("collapsed");
-  ["baseView", "reportView", "qualityView", "acView", "paView", "settingsView", "dashView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "acView", "paView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("analysisView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navProfit").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 区域公司利润分析（住宅 / 政企）`;
@@ -2080,43 +2332,46 @@ function bindAnaRegionJump() {
 function closeAnaLinkPop() { if (anaLinkPop) { anaLinkPop.remove(); anaLinkPop = null; } }
 function openAnaRegionJump(region, biz) {
   closeAnaLinkPop();
+  // 2026-12-17 用户确定：四个筛选项全部改为多选勾选（与据项目状态分析筛选栏同语义：多选并集）
   const wins = [...new Set(repGroups(repYear()).map(g => g.win))];
-  const regions = cfgRegions();
+  const statuses = ["已进场", "已撤场", "待撤场", "未进场"];
+  const cfgReg = cfgRegions();
+  const regions = cfgReg.includes(region) ? cfgReg : [region, ...cfgReg];
   const bizs = repBizs().map(([b]) => b);
   // 区域公司数据表本身没有业态维度（data-biz 为空），不预填住宅/政企，要求用户手选
   const needPick = !bizs.includes(biz);
-  const defBiz = needPick ? "" : biz;
   const legal = state.repLegal !== "all";
-  const opt = (v, label) => `<option value="${esc(v)}">${esc(label || v)}</option>`;
+  const multiRow = (key, label, opts, checked, required, need) => {
+    const set = new Set(checked || []);
+    return `<div class="row multi-row"><label>${label}${required ? "（必选）" : ""}</label>` +
+      `<div class="multi-box${need ? " need-pick" : ""}" data-key="${key}">` +
+        opts.map(v => `<label class="multi-item"><input type="checkbox" value="${esc(v)}"${set.has(v) ? " checked" : ""}>`
+          + `<span>${esc(v)}</span></label>`).join("") +
+      `</div></div>`;
+  };
   const el = document.createElement("div");
   el.id = "anaLinkPop";
   el.innerHTML = `<h4>跳转到据项目状态分析<span class="x" onclick="closeAnaLinkPop()">✕ 关闭</span></h4>` +
     `<div class="body">` +
-      `<div class="row"><label>区域公司</label><select name="region">${regions.map(r => opt(r)).join("")}</select></div>` +
-      `<div class="row"><label>住宅 / 政企${needPick ? "（必选）" : ""}</label><select name="biz"${needPick ? ' class="need-pick"' : ""}>${(needPick ? [opt("", "请选择住宅 / 政企")] : []).join("")}${bizs.map(b => opt(b)).join("")}</select></div>` +
-      `<div class="row"><label>项目类型（时间条件）</label><select name="cond">${opt("__all__", "全部时间条件")}${wins.map(w => opt(w)).join("")}</select></div>` +
-      `<div class="row"><label>项目状态</label><select name="status">${opt("__all__", "全部项目状态")}${["已进场", "已撤场", "待撤场", "未进场"].map(s => opt(s)).join("")}</select></div>` +
+      multiRow("region", "区域公司", regions, [region], true, false) +
+      multiRow("biz", "住宅 / 政企", bizs, needPick ? [] : [biz], true, needPick) +
+      multiRow("cond", "项目类型（时间条件）", wins, wins, false, false) +
+      multiRow("status", "项目状态", statuses, statuses, false, false) +
       `<div class="legal-note">过滤法人：当前 <b>${legal ? "已开启" : "未开启"}</b>（沿用「区域公司利润分析」的开关，确认后自动带入，无需手选）</div>` +
     `</div>` +
     `<div class="acts"><button class="ana-link-cancel" onclick="closeAnaLinkPop()">取消</button>` +
       `<button class="ana-link-confirm" onclick="confirmAnaRegionJump()">确认跳转</button></div>`;
   document.body.appendChild(el);
   anaLinkPop = el;
-  el.querySelector('[name="region"]').value = region;
-  el.querySelector('[name="biz"]').value = defBiz;
-  el.querySelector('[name="cond"]').value = "__all__";
-  el.querySelector('[name="status"]').value = "__all__";
 }
 function confirmAnaRegionJump() {
   if (!anaLinkPop) return;
-  const val = n => anaLinkPop.querySelector(`[name="${n}"]`).value;
-  const region = val("region"), biz = val("biz"), cond = val("cond"), status = val("status");
-  if (!biz) { toast("请先选择住宅或政企，再确认跳转"); return; }
-  const wins = [...new Set(repGroups(repYear()).map(g => g.win))];
-  const statuses = ["已进场", "已撤场", "待撤场", "未进场"];
-  // 法人过滤沿用 state.repLegal（三表与据项目状态分析共用），不在此重复设置
-  state.repSel = { biz: [biz], status: status === "__all__" ? statuses.slice() : [status],
-    cond: cond === "__all__" ? wins : [cond], region: [region] };
+  const vals = key => [...anaLinkPop.querySelectorAll(`.multi-box[data-key="${key}"] input:checked`)].map(i => i.value);
+  const region = vals("region"), biz = vals("biz"), cond = vals("cond"), status = vals("status");
+  if (!region.length) { toast("请至少选择一个区域公司，再确认跳转"); return; }
+  if (!biz.length) { toast("请至少选择住宅或政企，再确认跳转"); return; }
+  // 法人过滤沿用 state.repLegal（三表与据项目状态分析共用），不在此重复设置；时间条件/状态可全不选（=0 行）
+  state.repSel = { biz, status, cond, region };
   state.repSelInit = true;
   state.repOpen = "";
   closeAnaLinkPop();
@@ -2954,11 +3209,11 @@ const PA_EPS = 0.005;  // 高低方向判定阈值（万元），与同比 0 展
 
 async function showProjectAnalysis() {
   document.getElementById("grpReport").classList.remove("collapsed");
-  ["baseView", "reportView", "qualityView", "analysisView", "acView", "settingsView", "dashView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("paView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navProjectAnalysis").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 住宅/政企项目同比分析`;
@@ -3294,11 +3549,12 @@ function showReport() {
   document.getElementById("analysisView").style.display = "none";
   document.getElementById("acView").style.display = "none";
   document.getElementById("settingsView").style.display = "none";
+  document.getElementById("orgTreeView").style.display = "none";
   document.getElementById("dashView").style.display = "none";
   document.getElementById("paView").style.display = "none";
   document.getElementById("reportView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
+  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
   document.getElementById("navStatus").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 据项目状态分析 · 分析报表`;
   // 报表视图下账期下拉给出所有表月份并集，切年份即驱动时间窗滚动
@@ -3321,11 +3577,11 @@ const dashLegend = items => `<div class="legend">` +
 async function showDash() {
   document.getElementById("grpReport").classList.add("collapsed");
   document.getElementById("grpBase").classList.add("collapsed");
-  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView", "orgTreeView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("dashView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navDash").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 首页看板`;
@@ -3333,18 +3589,31 @@ async function showDash() {
 }
 
 async function loadDash(m) {
-  let d, rc;
-  try {
-    const mm = encodeURIComponent(m || state.month || "");
-    [d, rc] = await Promise.all([
-      fetch("/api/dash?month=" + mm).then(r => r.json()),
-      fetch("/api/region_company?month=" + mm).then(r => r.json())
-    ]);
-  } catch (e) { toast("看板数据加载失败: " + e.message); return; }
+  let d, rc, rd, paCur, paPrev;
+  const mm = encodeURIComponent(m || state.month || "");
+  // 先由 /api/dash 解析实际账期：首次刷新时 state.month 为空，而 /api/rep_data 不像 /api/dash 会自动回退最新月
+  try { d = await fetch("/api/dash?month=" + mm).then(r => r.json()); }
+  catch (e) { toast("看板数据加载失败: " + e.message); return; }
   if (d.error) { toast(d.error); return; }
   state.month = d.month;
+  const mm2 = encodeURIComponent(d.month || m || state.month || "");
+  const mi = (d.months || []).indexOf(d.month);
+  const prevMonth = mi > 0 ? d.months[mi - 1] : null;
+  try {
+    // 固定数据模型 + 状态变更清单：首页原口径不过滤法人，两个接口均固定 legal_mode=all
+    [rc, rd, paCur, paPrev] = await Promise.all([
+      fetch("/api/region_company?month=" + mm2).then(r => r.json()),
+      fetch("/api/rep_data?month=" + mm2 + "&legal_mode=all").then(r => r.json()),
+      fetch("/api/project_analysis?month=" + mm2 + "&legal_mode=all").then(r => r.json()),
+      prevMonth ? fetch("/api/project_analysis?month=" + encodeURIComponent(prevMonth) + "&legal_mode=all").then(r => r.json())
+                : Promise.resolve({ month: null, rows: [] })
+    ]);
+  } catch (e) { toast("项目数据模型/状态变更加载失败: " + e.message); return; }
   d.rc = rc && !rc.error ? rc : { rows: [], total: null };
   state.dashData = d;
+  state.dashRepData = rd && !rd.error ? rd : { month: d.month, year: repYear(), data: {}, unmatched_rows: 0 };
+  state.dashChangeData = { cur: paCur && !paCur.error ? paCur : { month: d.month, rows: [] },
+    prev: paPrev && !paPrev.error ? paPrev : { month: prevMonth, rows: [] } };
   state.dashRegion = null;
   // 看板月份下拉 = 权责收支·当年表可用数据月份（「基于有的数据月份」）
   document.getElementById("monthSel").innerHTML = d.months.map(x =>
@@ -3389,16 +3658,89 @@ function dashMiniCards(row) {
     return `<div><span>${label}</span><b class="${dashCls(v)}">${dashNum(v, isRate)}</b></div>`;
   }).join("");
 }
-// 右侧/地图下侧新增内容区：仅做页面丰富与占位，数据口径待用户后续确认
-function dashPanelMore() {
-  const items = [
-    ["回款趋势", "近 6 个月 · 区域对比", "口径待定"],
-    ["欠费结构", "账龄 / 业态分布", "口径待定"],
-    ["重点项目", "TOP 10 · 异常预警", "口径待定"],
-    ["经营提示", "连续下降 / 大额欠费", "口径待定"],
-  ];
-  return `<div class="grp">经营洞察（口径待定）</div><div class="dash-more">` +
-    items.map(([b, s, tag]) => `<div><b>${b}</b><span>${s}</span><em>${tag}</em></div>`).join("") + `</div>`;
+// 2026-12-17 用户确定：首页右侧改为固定数据模型（不再是文字解读）。
+// 模型 = 项目状态 × 进场/撤场时间窗矩阵 + 区域排名 + 未匹配数据；指标可切换，单元格可点进据项目状态分析。
+// 数据源 state.dashRepData = /api/rep_data?legal_mode=all（首页原口径不带法人过滤）。
+const DASH_PROJECT_METS = [
+  ["revenue", "revenue_cur", "营业收入"],
+  ["cash", "cash_income_incl_tax_cur", "回款含税"],
+  ["discount", "discount_cur", "折让"],
+  ["profit", "assess_net_profit_cur", "净利润"],
+];
+function dashSetProjectMetric(k) { state.dashProjectMetric = k; renderDashPanel(state.dashRegion); }
+function dashProjectModel(rg) {
+  const rd = state.dashRepData || {}, data = rd.data || {}, Y = rd.year || repYear();
+  const met = DASH_PROJECT_METS.find(x => x[0] === (state.dashProjectMetric || "revenue")) || DASH_PROJECT_METS[0];
+  const field = met[1];
+  const statuses = ["已进场", "已撤场", "待撤场", "未进场"];
+  const wins = ["past", "prev", "cur", "none"];
+  const winName = { past: `${Y - 2}及以前`, prev: `${Y - 1}全年`, cur: `${Y}年新进`, none: "无时间条件" };
+  const winShort = { past: "Y-2前", prev: "Y-1", cur: `${Y}新进`, none: "无时间" };
+  const allRows = [], rows = [];
+  Object.keys(data).forEach(k => {
+    if (k === "__unmatched__") return;
+    const p = k.split("|");
+    if (p.length !== 4) return;
+    const row = { biz: p[0], status: p[1], win: p[2], region: p[3], v: data[k] || {} };
+    allRows.push(row);
+    if (!rg || row.region === rg) rows.push(row);
+  });
+  if (!allRows.length) return `<div class="pm-empty">当前账期暂无项目维度聚合数据</div>`;
+  const num = r => { const v = Number(r.v[field]) || 0; return met[0] === "discount" ? Math.abs(v) : v; };
+  const val = (st, win, arr = rows) => arr.filter(r => r.status === st && r.win === win).reduce((s, r) => s + num(r), 0);
+  const total = rows.reduce((s, r) => s + num(r), 0);
+  const allTotal = allRows.reduce((s, r) => s + num(r), 0);
+  const pct = (v, base = total) => base ? Math.round(v / base * 100) + "%" : "—";
+  const tabHtml = DASH_PROJECT_METS.map(([k, , label]) =>
+    `<button type="button" class="${k === met[0] ? "on" : ""}" onclick="dashSetProjectMetric('${k}')">${label}</button>`).join("");
+  const cellHtml = (v, f) => f
+    ? `<td class="pm-cell" onclick="dashInsightGo(this.dataset.f)" data-f="${esc(JSON.stringify(f))}" title="点击查看该组合明细"><b>${wan0(v)}</b><small>${pct(v)}</small></td>`
+    : `<td class="pm-cell"><b>${wan0(v)}</b><small>${pct(v)}</small></td>`;
+  const na = `<td class="pm-na">—</td>`;
+  const filt = (st, win) => { const o = {}; if (st) o.status = [st]; if (win) o.cond = [winName[win]]; if (rg) o.region = [rg]; return o; };
+  const body = statuses.map(st => {
+    const cells = wins.map(w => {
+      if (st === "未进场" && w !== "none") return na;
+      if (st !== "未进场" && w === "none") return na;
+      return cellHtml(val(st, w), filt(st, w));
+    }).join("");
+    const rowTotal = wins.reduce((s, w) => s + val(st, w), 0);
+    return `<tr><th>${st}</th>${cells}${cellHtml(rowTotal, filt(st, null))}</tr>`;
+  }).join("");
+  const sumCells = wins.map(w => cellHtml(statuses.reduce((s, st) => s + val(st, w), 0), filt(null, w))).join("");
+  const regTotals = {};
+  allRows.forEach(r => { regTotals[r.region] = (regTotals[r.region] || 0) + num(r); });
+  const topRegs = Object.entries(regTotals).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const rankRows = rg
+    ? `<tr onclick="dashInsightGo(this.dataset.f)" data-f="${esc(JSON.stringify({ region: [rg] }))}"><td>${esc(rg)}</td><td>${wan0(regTotals[rg] || 0)}</td><td>${pct(regTotals[rg] || 0, allTotal)}</td></tr>`
+    : topRegs.map(([name, v]) => `<tr onclick="dashInsightGo(this.dataset.f)" data-f="${esc(JSON.stringify({ region: [name] }))}"><td>${esc(name)}</td><td>${wan0(v)}</td><td>${pct(v, allTotal)}</td></tr>`).join("");
+  const un = data.__unmatched__ || {};
+  const unVal = met[0] === "discount" ? Math.abs(Number(un[field]) || 0) : (Number(un[field]) || 0);
+  return `<div class="pm-tabs">${tabHtml}</div>`
+    + `<div class="pm-unit">单位：万元 · ${esc(met[2])} · ${rg ? esc(rg) : "集团汇总"}</div>`
+    + `<table class="pm-table"><thead><tr><th>状态</th>${wins.map(w => `<th title="${esc(winName[w])}">${esc(winShort[w])}</th>`).join("")}<th>合计</th></tr></thead>`
+    + `<tbody>${body}<tr class="pm-sum"><th>合计</th>${sumCells}${cellHtml(total, null)}</tr></tbody></table>`
+    + `<div class="pm-sub">区域排名（${rg ? "本区域占集团" : "TOP 3"}）</div>`
+    + `<table class="pm-rank"><thead><tr><th>区域</th><th>金额</th><th>占比</th></tr></thead><tbody>${rankRows || `<tr><td colspan="3">—</td></tr>`}</tbody></table>`
+    + `<div class="pm-qa"><span>状态/时间未匹配</span><b>${Number(rd.unmatched_rows) || 0} 行</b><span>${esc(met[2])} ${wan0(unVal)} 万</span></div>`;
+}
+function dashPanelMore(rg) {
+  return `<div class="grp">项目状态 × 时间窗数据模型</div><div class="dash-pmodel">${dashProjectModel(rg)}</div>`;
+}
+async function dashInsightGo(s) {
+  let f;
+  try { f = JSON.parse(s); } catch (e) { toast("线索参数错误"); return; }
+  if (!state.regionCfg) await loadRegionCfg();
+  if (!state.repDims) await loadRepDims();
+  state.repSel = Object.assign({
+    biz: repBizs().map(([b]) => b),
+    status: ["已进场", "已撤场", "待撤场", "未进场"],
+    cond: [...new Set(repGroups(repYear()).map(g => g.win))],
+    region: cfgRegions()
+  }, f);
+  state.repSelInit = true;
+  state.repOpen = "";
+  showReport();
 }
 function dashViewToggle() {
   const v = state.dashView === "mom" ? "mom" : "yoy";
@@ -3409,20 +3751,6 @@ function dashViewToggle() {
 }
 function dashMetricLabel(key) {
   return ({ revenue: "营业收入", profit: "净利润", cash_excl: "回款（不含税）" })[key] || "营业收入";
-}
-function renderDashTicker() {
-  const track = document.getElementById("dashTickerTrack");
-  if (!track) return;
-  const rows = (((state.dashData || {}).rc) || {}).rows || [];
-  const metric = (document.getElementById("dashMapMetric") || {}).value || "revenue";
-  const label = dashMetricLabel(metric);
-  const one = rows.map(r => {
-    const c = (r.cur || {})[metric] || 0, p = (r.prev || {})[metric] || 0, diff = c - p;
-    return `<span class="dash-ticker-item" style="--tc:${dashColorOf(r.region)}"><i></i>` +
-      `<b>${esc(r.region)}</b><span>${label}</span><em>${dashW(c)} 万</em>` +
-      `<small class="${diff >= 0 ? "up" : "down"}">${diff >= 0 ? "▲" : "▼"} ${dashW(Math.abs(diff))}</small></span>`;
-  }).join("");
-  track.innerHTML = one ? one + one : `<span class="dash-ticker-item">当前账期暂无区域数据</span>`;
 }
 function renderDashBelow() {
   const box = document.getElementById("dashMapBelow");
@@ -3440,12 +3768,447 @@ function renderDashBelow() {
     `<div class="dash-below-grid">${items || `<div class="hint">当前账期暂无区域数据</div>`}</div>`;
 }
 
+const DASH_FLOW_STATES = ["未进场", "已进场", "待撤场", "已撤场"];
+const dashStateIdx = s => DASH_FLOW_STATES.indexOf(s || "");
+function dashChangeCat(ps, cs, hasP, hasC) {
+  if (!ps && !cs) return "空状态";   // 空→空不进入任何状态池，底部绕行
+  if (!hasC) return "消失项目";
+  if (!hasP) return "新增项目";
+  if (ps === cs) return "不变";
+  if (!ps || !cs) return "状态缺失";
+  const k = ps + "→" + cs;
+  if (k === "未进场→已进场") return "进场推进";
+  if (k === "已进场→待撤场") return "转待撤场";
+  if (k === "待撤场→已撤场") return "撤场完成";
+  if (["未进场→待撤场", "未进场→已撤场", "已进场→已撤场"].includes(k)) return "跨级变更";
+  return "回退异常";
+}
+function dashChangeGo(name) {
+  state.paSel.q = String(name || "").trim();
+  state.paSel.status = ""; state.paSel.region = ""; state.paSel.attr = "";
+  state.paSel.key = ""; state.paSel.main = null; state.paSel.sort = null; state.paSel.dir = "all";
+  showProjectAnalysis();
+}
+function dashFlowPick(key) { state.dashFlowSel = (state.dashFlowSel === key ? null : key); renderDashChange(); }
+function renderDashChange() {
+  const stage = document.getElementById("dashFlowStage");
+  const detail = document.getElementById("dashFlowDetail");
+  const unit = document.getElementById("dashChangeUnit");
+  if (!stage || !detail || !unit) return;
+  const cd = state.dashChangeData || {};
+  const rg = state.dashRegion;
+  const byRegion = r => !rg || r.region === rg;
+  const cur = ((cd.cur || {}).rows || []).filter(byRegion);
+  const prev = ((cd.prev || {}).rows || []).filter(byRegion);
+  const pm = new Map(prev.map(r => [String(r.code || ""), r]));
+  const cm = new Map(cur.map(r => [String(r.code || ""), r]));
+  const money = r => Number(r?.v?.revenue?.[0]) || 0;
+  const bsf = r => Number(r?.bsf_adj_cur) || 0;
+  const pools = DASH_FLOW_STATES.map(st => {
+    const rows = cur.filter(r => (r.status || "") === st);
+    return { st, rows, count: rows.length, revenue: rows.reduce((s, r) => s + money(r), 0), bsf: rows.reduce((s, r) => s + bsf(r), 0) };
+  });
+  const changes = [];
+  new Set([...pm.keys(), ...cm.keys()]).forEach(code => {
+    if (!code) return;
+    const p = pm.get(code), c = cm.get(code);
+    const ps = p?.status || "", cs = c?.status || "";
+    const cat = dashChangeCat(ps, cs, !!p, !!c);
+    if (cat === "不变") return;
+    const base = c || p;
+    changes.push({ code, name: base.name || "", region: base.region || "", ps, cs, cat,
+      revenue: c ? money(c) : 0, bsf: c ? bsf(c) : 0 });
+  });
+  const flowMap = new Map(), items = {}, labels = {};
+  const addFlow = (key, label, from, to, x) => {
+    if (!flowMap.has(key)) flowMap.set(key, { key, label, from, to, count: 0, revenue: 0, bsf: 0 });
+    const f = flowMap.get(key);
+    f.count++; f.revenue += x.revenue; f.bsf += x.bsf;
+    (items[key] = items[key] || []).push(x); labels[key] = label;
+  };
+  changes.forEach(x => {
+    const fi = dashStateIdx(x.ps), ti = dashStateIdx(x.cs);
+    // 空→空的项目没有状态归属，从底部绕行，不进入任何状态池
+    if (x.cat === "空状态") addFlow("bypass", "空状态项目绕行", -2, -2, x);
+    // 上月没有、本月直接出现：落到未进场走左侧「新增」；落到其它状态算「空降」走顶部
+    else if (x.cat === "新增项目" || (x.cat === "状态缺失" && !x.ps)) {
+      const t = ti >= 0 ? ti : 0;
+      addFlow(`new:${t}`, t === 0 ? "新增项目流入" : "空降项目流入", -1, t, x);
+    }
+    else if (x.cat === "消失项目" || (x.cat === "状态缺失" && !x.cs)) addFlow(`out:${fi >= 0 ? fi : 0}`, "项目移出清单", fi >= 0 ? fi : 0, -1, x);
+    else if (fi >= 0 && ti >= 0) addFlow(`move:${fi}:${ti}`, `${DASH_FLOW_STATES[fi]} → ${DASH_FLOW_STATES[ti]}`, fi, ti, x);
+  });
+  state.dashFlowItems = items; state.dashFlowLabels = labels; state.dashFlowPools = pools;
+  unit.textContent = `${cd.prev?.month || "—"} → ${cd.cur?.month || "—"} · ${changes.length} 项流向` + (rg ? ` · ${rg}` : " · 全部区域");
+  // 固定几何：切角能量池 + 接口到接口的青绿管道（2026-12-17 用户定稿）
+  const cx = [180, 470, 760, 1050], leftPort = [96, 386, 676, 966], rightPort = [264, 554, 844, 1134];
+  const paths = [
+    "M122 104 H238 L264 126 V282 L242 310 H118 L96 282 V126 Z",
+    "M412 104 H528 L554 126 V282 L532 310 H408 L386 282 V126 Z",
+    "M702 104 H818 L844 126 V282 L822 310 H698 L676 282 V126 Z",
+    "M992 104 H1108 L1134 126 V282 L1112 310 H988 L966 282 V126 Z",
+  ];
+  const innerPaths = [
+    "M130 112 H230 L254 132 V276 L234 302 H126 L106 276 V132 Z",
+    "M420 112 H520 L544 132 V276 L524 302 H416 L396 276 V132 Z",
+    "M710 112 H810 L834 132 V276 L814 302 H706 L686 276 V132 Z",
+    "M1000 112 H1100 L1124 132 V276 L1104 302 H996 L976 276 V132 Z",
+  ];
+  const facets = [
+    "M122 104 L150 132 M238 104 L210 132 M118 310 L144 284 M242 310 L216 284",
+    "M412 104 L440 132 M528 104 L500 132 M408 310 L434 284 M532 310 L506 284",
+    "M702 104 L730 132 M818 104 L790 132 M698 310 L724 284 M822 310 L796 284",
+    "M992 104 L1020 132 M1108 104 L1080 132 M988 310 L1014 284 M1112 310 L1086 284",
+  ];
+  const maxRev = Math.max(1, ...pools.map(p => Math.max(0, p.revenue)));
+  const riskFlows = [...flowMap.values()].filter(f => f.from >= 0 && f.to >= 0 && f.to !== f.from + 1);
+  if (riskFlows.length) {
+    items["risk:all"] = riskFlows.flatMap(f => items[f.key] || []);
+    labels["risk:all"] = "跨级 / 回退";
+  }
+  const defs = `<defs>
+    <linearGradient id="flowWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd4ff" stop-opacity=".72"/><stop offset=".42" stop-color="#3f96de" stop-opacity=".42"/><stop offset="1" stop-color="#144d7f" stop-opacity=".12"/></linearGradient>
+    <linearGradient id="flowBase" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1c2c3e"/><stop offset=".5" stop-color="#6f859b"/><stop offset="1" stop-color="#1c2c3e"/></linearGradient>
+    <filter id="flowGlow" x="-70%" y="-70%" width="240%" height="240%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    ${paths.map((d, i) => `<clipPath id="flowV${i}"><path d="${d}"/></clipPath>`).join("")}
+  </defs>`;
+  const poolSvg = pools.map((p, i) => {
+    const fillH = 24 + (Math.max(0, p.revenue) / maxRev) * 176, y = 310 - fillH;
+    const sel = state.dashFlowSel === `pool:${i}` ? " sel" : "";
+    const bubbles = p.revenue > 0
+      ? `<circle class="bubble" cx="${cx[i] - 30}" cy="${Math.min(292, y + fillH * .55)}" r="2.6" style="animation-delay:.3s"/>`
+        + (fillH > 90 ? `<circle class="bubble" cx="${cx[i] + 30}" cy="${Math.min(292, y + fillH * .72)}" r="2.2" style="animation-delay:1.1s"/>` : "")
+      : "";
+    return `<g class="vessel-group${sel}" onclick="dashFlowPick('pool:${i}')">`
+      + `<text class="idx" x="${cx[i]}" y="92">0${i + 1}</text>`
+      + `<ellipse class="base-ring" cx="${cx[i]}" cy="318" rx="70" ry="7"/>`
+      + `<rect class="base-pedestal" x="${cx[i] - 68}" y="316" width="136" height="7" rx="3.5"/>`
+      + `<g clip-path="url(#flowV${i})"><rect x="${leftPort[i]}" y="${y}" width="${rightPort[i] - leftPort[i]}" height="${fillH}" fill="url(#flowWater)"/>`
+      + `<ellipse class="surface" cx="${cx[i]}" cy="${y}" rx="66" ry="8"/><ellipse class="surface2" cx="${cx[i]}" cy="${y + 6}" rx="60" ry="6"/>${bubbles}</g>`
+      + `<path class="vessel" d="${paths[i]}"/><path class="inner" d="${innerPaths[i]}"/><path class="facet" d="${facets[i]}"/>`
+      + `<path class="tick" d="M${leftPort[i] + 8} 170 H${leftPort[i] + 18} M${leftPort[i] + 8} 198 H${leftPort[i] + 18} M${leftPort[i] + 8} 226 H${leftPort[i] + 18} M${leftPort[i] + 8} 254 H${leftPort[i] + 18}"/>`
+      + `<text class="pool-label" x="${cx[i]}" y="140">${p.st}</text>`
+      + `<text class="pool-num" x="${cx[i]}" y="208">${wan0(p.revenue)}<tspan class="pool-unit" dx="3">万</tspan></text>`
+      + `<text class="pool-meta" x="${cx[i]}" y="234">${p.count} 个项目</text></g>`;
+  }).join("");
+  const labelHtml = (x, y, w, text, soft) => `<g class="pipe-label${soft ? " soft" : ""}"><rect x="${x}" y="${y}" width="${w}" height="27" rx="13.5"/>`
+    + `<text x="${x + w / 2}" y="${y + 18}">${text}</text></g>`;
+  const pipeHtml = (f, d, label, soft) => {
+    const sel = state.dashFlowSel === f.key ? " sel" : "";
+    return `<g class="pipe-group${sel}" onclick="dashFlowPick('${f.key}')">`
+      + `<path class="flow-hit" d="${d}"/>`
+      + (soft ? `<path class="pipe-dash-halo" d="${d}"/><path class="pipe-dash" d="${d}"/>`
+              : `<path class="pipe-case" d="${d}"/><path class="pipe-core" d="${d}"/>`)
+      + label + `</g>`;
+  };
+  // 相邻状态即使 0 流向也保留静态连接，只是不显示动画与标签
+  const mainPipeHtml = [0, 1, 2].map(i => {
+    const d = `M ${rightPort[i]} 206 C ${rightPort[i] + 38} 172 ${leftPort[i + 1] - 38} 172 ${leftPort[i + 1]} 206`;
+    const f = flowMap.get(`move:${i}:${i + 1}`);
+    if (!f) return `<g><path class="pipe-static" d="${d}"/></g>`;
+    const lx = (rightPort[i] + leftPort[i + 1]) / 2 - 58;
+    return pipeHtml(f, d, labelHtml(lx, 146, 116, `${f.count} 个 · ${wan0(f.revenue)} 万`, false), false);
+  }).join("");
+  const flowSvg = [...flowMap.values()].filter(f => f.key !== "bypass" && (f.from < 0 || f.to < 0)).map(f => {
+    if (f.from < 0 && f.to === 0) {
+      // 空 → 未进场属于普通新增，从左侧接入
+      return pipeHtml(f, `M 14 206 C 38 206 70 206 ${leftPort[0]} 206`, labelHtml(16, 62, 98, `新增 ${f.count} 个`, false), false);
+    }
+    if (f.from < 0) {
+      // 其它状态上月无、本月直接出现＝空降，统一从池顶接入
+      const x = cx[f.to];
+      return pipeHtml(f, `M ${x - 64} 18 C ${x - 26} 44, ${x} 72, ${x} 104`,
+        labelHtml(x - 118, 18, 104, `空降 ${f.count} 个`, false), false);
+    }
+    // 移出标签移到池体上方，避免被池体/状态文字遮挡
+    return pipeHtml(f, `M ${rightPort[f.from]} 206 C ${rightPort[f.from] + 26} 206 1180 206 1192 206`,
+      labelHtml(1070, 62, 104, `移出 ${f.count} 个`, false), false);
+  }).join("");
+  const riskHtml = riskFlows.length ? pipeHtml(
+    { key: "risk:all" }, "M1050 310 C940 380 580 380 470 310",
+    labelHtml(686, 357, 148, `跨级 / 回退 ${riskFlows.reduce((s, f) => s + f.count, 0)} 个`, true), true
+  ) : "";
+  const bypass = flowMap.get("bypass");
+  const bypassHtml = bypass ? pipeHtml(bypass, "M14 382 C320 420 880 420 1186 382",
+    labelHtml(500, 392, 200, `空状态 ${bypass.count} 个 · ${wan0(bypass.revenue)} 万`, true), true) : "";
+  const topPorts = [...flowMap.values()].filter(f => f.from === -1 && f.to > 0)
+    .map(f => `<circle class="port" cx="${cx[f.to]}" cy="104" r="6.5"/><circle class="port-inner" cx="${cx[f.to]}" cy="104" r="2"/>`).join("");
+  const ports = [...leftPort, ...rightPort].map((x, i) => `<circle class="port${i >= 4 ? " soft" : ""}" cx="${x}" cy="206" r="${i >= 4 ? 5.5 : 6.5}"/>`
+    + `<circle class="port-inner${i >= 4 ? " soft" : ""}" cx="${x}" cy="206" r="${i >= 4 ? 1.8 : 2}"/>`).join("")
+    + `<circle class="port soft" cx="470" cy="310" r="5.5"/><circle class="port-inner soft" cx="470" cy="310" r="1.8"/>`
+    + `<circle class="port soft" cx="1050" cy="310" r="5.5"/><circle class="port-inner soft" cx="1050" cy="310" r="1.8"/>`
+    + topPorts;
+  stage.innerHTML = `<svg viewBox="0 0 1200 430" preserveAspectRatio="xMidYMid meet">${defs}${bypassHtml}${riskHtml}${mainPipeHtml}${flowSvg}${poolSvg}${ports}</svg>`;
+  const sel = state.dashFlowSel;
+  let title, rows, showChange = false;
+  if (!sel || sel === "all") {
+    // 初始化即展示全部变更项目，不再空白等待点击
+    title = `全部变更 · ${changes.length} 个项目`;
+    rows = changes.slice().sort((a, b) => b.revenue - a.revenue);
+    showChange = true;
+  } else if (sel.startsWith("pool:")) {
+    const i = Number(sel.split(":")[1]);
+    title = `${DASH_FLOW_STATES[i]} · 营收 ${wan0(pools[i].revenue)} 万 · ${pools[i].count} 个项目`;
+    rows = pools[i].rows;
+  } else {
+    title = `${labels[sel] || "流向明细"} · ${items[sel]?.length || 0} 个项目`;
+    rows = items[sel] || []; showChange = true;
+  }
+  const tableRows = rows.map(x => `<tr>`
+    + `<td><a href="javascript:void(0)" onclick="dashChangeGo(this.dataset.name)" data-name="${esc(x.name)}" title="${esc(x.name)}">${esc(x.name)}</a><small title="${esc(x.code)}">${esc(x.code)}</small></td>`
+    + `<td>${esc(x.region || "—")}</td>`
+    + (showChange ? `<td><span class="chg-arrow">${esc(x.ps || "空")} → ${esc(x.cs || "空")}</span></td>` : `<td>${esc(x.status || "—")}</td>`)
+    + `<td class="num">${wan0(money(x))} / ${wan0(bsf(x))}</td></tr>`).join("");
+  detail.innerHTML = `<div class="detail-head"><div class="detail-title">明细：<span>${esc(title)}</span></div>`
+    + (sel && sel !== "all" ? `<button class="detail-back" onclick="dashFlowPick('all')">全部变更</button>` : "")
+    + `</div><div class="dash-change-list"><table><thead><tr><th>项目</th><th>区域</th><th>${showChange ? "状态变化" : "当前状态"}`
+    + `</th><th class="num">营收/净利(万)</th></tr></thead><tbody>${tableRows || `<tr><td colspan="4">无明细</td></tr>`}</tbody></table></div>`;
+}
+// ══ 首页半收付瀑布图（2026-12-17 新增）：范围=全部/区域公司/片区/项目，跟随全局数据月份 ══
+let wfChart = null, wfChartPrev = null, wfData = null;
+const wfCompact = v => {
+  const w = Math.abs(v) / 10000, sign = v < 0 ? "-" : "";
+  return sign + (w >= 10000 ? (w / 10000).toFixed(1) + "亿" : Math.round(w).toLocaleString("en-US"));
+};
+const wfGrad = (a, b) => ({ type: "linear", x: 0, y: 0, x2: 0, y2: 1,
+  colorStops: [{ offset: 0, color: a }, { offset: 1, color: b }] });
+let wfOrgMonth = null, wfOrgLoaded = false, wfOrgAllOptions = [], wfOrgTreeData = null, wfOrgExpanded = new Set(), wfOrgClickTimer = null;
+async function loadWfOrgOptions(month) {
+  const keep = document.getElementById("wfOrgSelect").value || "all";
+  const d = await (await fetch(`/api/org_tree?month=${encodeURIComponent(month || "")}`)).json();
+  if (d.error) { toast(d.error); return; }
+  wfOrgAllOptions = [{ value: "all", text: "全部" }];
+  const regionNodes = (d.regions || []).map(r => {
+    wfOrgAllOptions.push({ value: `region:${r.id}`, text: `${r.name}（区域公司）` });
+    const areaNodes = (r.areas || []).map(a => {
+      wfOrgAllOptions.push({ value: `area:${r.id}:${a.code}`, text: `${r.name} / ${a.name}（${a.code} · 片区）` });
+      const projectNodes = (a.projects || []).map(p => {
+        wfOrgAllOptions.push({ value: `project:${p.code}`, text: `${r.name} / ${p.name}（${p.code}）` });
+        return { value: `project:${p.code}`, text: `${p.name}（${p.code}）`, search: `${r.name} ${p.name} ${p.code}`, children: [] };
+      });
+      return { value: `area:${r.id}:${a.code}`, text: `${a.name}（${a.code} · 片区）`, search: `${r.name} ${a.name} ${a.code}`, children: projectNodes };
+    });
+    return { value: `region:${r.id}`, text: `${r.name}（区域公司）`, search: r.name, children: areaNodes };
+  });
+  wfOrgTreeData = { value: "all", text: "全部", search: "全部", children: regionNodes };
+  wfOrgMonth = month;
+  wfOrgLoaded = true;
+  updateWfOrgBtn(keep);
+  renderWfOrgOptions();
+}
+function updateWfOrgBtn(v) {
+  const hit = wfOrgAllOptions.find(o => o.value === (v || "all"));
+  document.getElementById("wfOrgBtn").textContent = (hit ? hit.text : "全部").replace(/^[　\s]+/, "").trim() + " ▾";
+}
+function wfNodeVisible(node, q) {
+  if (!q) return true;
+  return (node.search || node.text || "").toLowerCase().includes(q) || (node.value || "").toLowerCase().includes(q)
+    || (node.children || []).some(ch => wfNodeVisible(ch, q));
+}
+function wfHasVisibleChild(node, q) { return (node.children || []).some(ch => wfNodeVisible(ch, q)); }
+function findWfOrgNode(v, node = wfOrgTreeData) {
+  if (!node) return null;
+  if (node.value === v) return node;
+  for (const ch of node.children || []) { const hit = findWfOrgNode(v, ch); if (hit) return hit; }
+  return null;
+}
+function renderWfOrgNode(node, q, cur) {
+  if (!wfNodeVisible(node, q)) return "";
+  const hasKids = !!(node.children && node.children.length);
+  const open = q ? wfHasVisibleChild(node, q) : wfOrgExpanded.has(node.value);
+  const caret = hasKids ? (open ? "▾" : "▸") : "";
+  const kids = hasKids && open
+    ? `<div class="wf-tree-children">${node.children.map(ch => renderWfOrgNode(ch, q, cur)).join("")}</div>` : "";
+  return `<div class="wf-node"><div class="wf-tree-item${node.value === cur ? " sel" : ""}" data-v="${esc(node.value)}" onclick="toggleWfOrg(this,event)">`
+    + `<span class="wf-tree-caret">${caret}</span><span>${esc(node.text)}</span></div>${kids}</div>`;
+}
+function renderWfOrgOptions() {
+  const q = (document.getElementById("wfOrgSearch")?.value || "").trim().toLowerCase();
+  const cur = document.getElementById("wfOrgSelect").value || "all";
+  document.getElementById("wfOrgTree").innerHTML = wfOrgTreeData
+    ? renderWfOrgNode(wfOrgTreeData, q, cur)
+    : `<div class="wf-tree-item" style="color:#7189a4;cursor:default">无匹配组织</div>`;
+}
+function toggleWfOrg(el, ev) {
+  const v = el.dataset.v;
+  if (v === "all") { clearTimeout(wfOrgClickTimer); selectWfOrg(v); return; }  // 根节点单击即选中
+  if (ev && ev.detail >= 2) { clearTimeout(wfOrgClickTimer); selectWfOrg(v); return; }  // 双击直接选中
+  clearTimeout(wfOrgClickTimer);
+  const node = findWfOrgNode(v);
+  if (!node || !node.children || !node.children.length) return;
+  wfOrgClickTimer = setTimeout(() => {
+    wfOrgClickTimer = null;
+    if (wfOrgExpanded.has(v)) wfOrgExpanded.delete(v); else wfOrgExpanded.add(v);
+    renderWfOrgOptions();
+  }, 220);
+}
+function filterWfOrgOptions() { renderWfOrgOptions(); }
+async function openWfOrgDialog() {
+  const month = state.month || "";
+  if (!wfOrgLoaded || wfOrgMonth !== month) await loadWfOrgOptions(month);
+  document.getElementById("wfOrgSearch").value = "";
+  wfOrgExpanded = new Set(["all"]);   // 默认只展开根节点，所有组织节点收起
+  renderWfOrgOptions();
+  document.getElementById("wfOrgModal").style.display = "flex";
+}
+function closeWfOrgDialog() { document.getElementById("wfOrgModal").style.display = "none"; }
+function selectWfOrg(v) {
+  clearTimeout(wfOrgClickTimer); wfOrgClickTimer = null;
+  document.getElementById("wfOrgSelect").value = v;
+  updateWfOrgBtn(v);
+  closeWfOrgDialog();
+  loadWaterfall();
+}
+function wfScopeParams() {
+  const v = document.getElementById("wfOrgSelect").value;
+  const p = new URLSearchParams({ month: state.month || "" });
+  if (v && v !== "all") {
+    const parts = v.split(":");
+    const type = parts[0];
+    p.set("scope", type);
+    if (type === "area") {
+      p.set("region_id", parts[1]);
+      p.set("area_code", parts[2]);
+    } else {
+      p.set(type === "region" ? "region_id" : "project_code", parts[1]);
+    }
+  }
+  return p;
+}
+async function loadWaterfall() {
+  const month = state.month || "";
+  if (!wfOrgLoaded || wfOrgMonth !== month) await loadWfOrgOptions(month);
+  const p = wfScopeParams();
+  const d = await (await fetch(`/api/waterfall?${p.toString()}`)).json();
+  if (d.error) { toast(d.error); return; }
+  wfData = d;
+  const v = document.getElementById("wfOrgSelect").value;
+  const type = v === "all" ? "" : v.slice(0, v.indexOf(":"));
+  const suffix = type === "region" ? "区域公司" : type === "area" ? "片区" : type === "project" ? "项目" : "";
+  document.getElementById("wfUnit").textContent = `${fmtMonth(d.month)} · ${d.label}${suffix ? `（${suffix}）` : ""} · 半收付口径 · 单位万元（柱标签亿/万简写）`;
+  renderWfYoys(d);
+  renderWaterfallChart(d);
+}
+function renderWfYoys(d) {
+  const items = [
+    ["回款同比", "cash_incl"], ["成本同比", "cost_total"],
+    ["账期调整同比", "adj_amount"], ["半收付利润同比", "bsf_adj"]
+  ];
+  document.getElementById("wfYoys").innerHTML = items.map(([label, k]) => {
+    const v = d.yoy[k] || 0, r = d.yoyRate[k];
+    return `<span class="wf-pill ${v > 0 ? "up" : v < 0 ? "down" : ""}">${label} <b>${v > 0 ? "+" : ""}${wan0(v)}万</b>${r === null || r === undefined ? "" : `<small>${r > 0 ? "+" : ""}${r}%</small>`}</span>`;
+  }).join("");
+}
+function renderWfCompareChart(v, title, isPrev) {
+  v = v || {};
+  const el = isPrev ? "wfChartPrev" : "wfChartCur";
+  const chart = isPrev
+    ? (wfChartPrev || (wfChartPrev = echarts.init(document.getElementById(el))))
+    : (wfChart || (wfChart = echarts.init(document.getElementById(el))));
+  const cash = v.cash_incl || 0, revenue = v.revenue || 0;
+  const outsrc = v.cost_outsrc || 0, labor = v.cost_labor || 0, eng = v.cost_eng || 0;
+  const energyCost = v.energy_cost || 0, energyIn = v.energy_service_income || 0;
+  const energyNet = energyCost - energyIn;
+  const profitBefore = v.bsf_profit || 0, adj = v.adj_amount || 0, profitAfter = v.bsf_adj || 0;
+  const cats = ["回款", "营业收入", "人力成本", "工程成本", "能耗净额", "半收付利润\n调整前", "账期调整", "半收付利润\n调整后"];
+  const human = outsrc + labor;
+  const C_BLUE = wfGrad("#6fa8dc", "#3d78b5"), C_GRAY1 = wfGrad("#9fb0c4", "#71899f"), C_GRAY2 = wfGrad("#7f93ad", "#5d748f");
+  const C_TEAL = wfGrad("#4fc3a4", "#2b947f"), C_GOLD = wfGrad("#d7b46a", "#b38a3c"), C_RED = wfGrad("#c9756f", "#a85e5a");
+  // ── 左轴：收入与成本桥（营业收入 → 人力 → 工程 → 能耗）──
+  const lvRevenue = revenue, lvAfterHuman = lvRevenue - human, lvAfterEng = lvAfterHuman - eng, lvAfterEnergy = lvAfterEng - energyNet;
+  const chainA = [
+    { segs: [{ name: "回款(含税)", val: cash, color: C_BLUE, sign: 1 }] },
+    { segs: [{ name: "营业收入", val: revenue, color: C_BLUE, sign: 1 }] },
+    { segs: [{ name: "业务外包成本", val: outsrc, color: C_GRAY1, sign: -1 }, { name: "项目自有人力", val: labor, color: C_GRAY2, sign: -1 }] },
+    { segs: [{ name: "工程成本", val: eng, color: C_GRAY1, sign: -1 }] },
+    { segs: [{ name: "能耗净额", val: energyNet, color: C_GRAY2, sign: -1 }] }
+  ];
+  const baseA = [0, 0, lvAfterHuman, lvAfterEng, lvAfterEnergy];
+  // ── 右轴：利润桥（调整前 → 账期调整 → 调整后）──
+  const chainB = [
+    { segs: [{ name: "半收付利润(调整前)", val: profitBefore, color: C_TEAL, sign: 1 }] },
+    { segs: [{ name: "账期调整", val: Math.abs(adj), color: adj >= 0 ? C_GOLD : C_RED, sign: adj >= 0 ? 1 : -1 }] },
+    { segs: adj >= 0
+      ? [{ name: "调整前利润", val: profitBefore, color: C_TEAL, sign: 1 }, { name: "账期调整", val: adj, color: C_GOLD, sign: 1 }]
+      : [{ name: "半收付利润(调整后)", val: profitAfter, color: C_TEAL, sign: 1 }] }
+  ];
+  const baseB = [0, adj >= 0 ? profitBefore : profitAfter, 0];
+
+  const labelCfg = {
+    show: true, position: "top", align: "center", color: "#e6f0fb", fontSize: 9, fontWeight: 600,
+    rich: { t: { color: "#e6f0fb", fontSize: 9, fontWeight: 600, lineHeight: 13 },
+      s: { color: "#9fb6cf", fontSize: 8, lineHeight: 11 } }
+  };
+  const segFormatter = (chain, k, offset) => p => {
+    const cell = chain[p.dataIndex - offset] && chain[p.dataIndex - offset].segs[k];
+    if (!cell || !cell.val) return "";
+    if (cell.name === "能耗净额")
+      return `{t|${wfCompact(cell.sign * cell.val)}}\n{s|能耗成本 ${wfCompact(energyCost)} / −能源服务收入 ${wfCompact(energyIn)}}`;
+    return wfCompact(cell.sign * cell.val);
+  };
+  const buildChain = (chain, base, axisIdx, stack, offset) => {
+    const n = chain.length, maxSeg = Math.max(...chain.map(c => c.segs.length));
+    const pad = arr => new Array(offset).fill(0).concat(arr).concat(new Array(8 - offset - n).fill(0));
+    const out = [{ name: "底座", type: "bar", stack, barWidth: "46%", silent: true, yAxisIndex: axisIdx, z: 1,
+      itemStyle: { color: "transparent" }, emphasis: { itemStyle: { color: "transparent" } },
+      data: pad(base) }];
+    for (let k = 0; k < maxSeg; k++) {
+      out.push({ name: "明细", type: "bar", stack, barWidth: "46%", yAxisIndex: axisIdx, z: 2,
+        data: pad(chain.map((c, ci) => c.segs[k]
+          ? { value: c.segs[k].val, itemStyle: { color: c.segs[k].color } } : 0)),
+        label: { ...labelCfg, formatter: segFormatter(chain, k, offset) } });
+    }
+    return out;
+  };
+  const connOf = (pairs, axisIdx) => {
+    const arr = [];
+    pairs.forEach(([i, lv]) => { arr.push([i, lv]); arr.push([i + 1, lv]); arr.push(null); });
+    return { name: "连接线", type: "line", data: arr, symbol: "none", silent: true, z: 0, yAxisIndex: axisIdx,
+      lineStyle: { color: "rgba(159,182,207,.45)", width: 1, type: "dashed" }, tooltip: { show: false } };
+  };
+  const series = [
+    ...buildChain(chainA, baseA, 0, "wfA", 0),
+    ...buildChain(chainB, baseB, 1, "wfB", 5),
+    connOf([[1, lvRevenue], [2, lvAfterHuman], [3, lvAfterEng]], 0),
+    connOf([[5, profitBefore], [6, profitAfter]], 1)
+  ];
+  chart.setOption({
+    backgroundColor: "transparent",
+    title: { text: title, left: 12, top: 6, textStyle: { color: "#d9e9fb", fontSize: 12, fontWeight: 600 } },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
+      formatter: () => [`回款(含税)：${wan0(cash)} 万元`, `营业收入：${wan0(revenue)} 万元`,
+        `人力成本：${wan0(human)} 万元（外包 ${wan0(outsrc)} / 自有 ${wan0(labor)}）`,
+        `工程成本：${wan0(eng)} 万元`, `能耗净额：${wan0(energyNet)} 万元（能耗成本 ${wan0(energyCost)} − 能源服务收入 ${wan0(energyIn)}）`,
+        `半收付利润(调整前)：${wan0(profitBefore)} 万元`, `账期调整：${wan0(adj)} 万元`,
+        `半收付利润(调整后)：${wan0(profitAfter)} 万元`].join("<br/>") },
+    grid: { left: 62, right: 62, top: 42, bottom: 68 },
+    xAxis: { type: "category", data: cats, axisLabel: { color: "#b9cade", fontSize: 9.5, interval: 0, rotate: 0, lineHeight: 13 },
+      axisLine: { lineStyle: { color: "#3a5878" } }, axisTick: { show: false } },
+    yAxis: [
+      { type: "value", position: "left", name: "收入/成本", nameTextStyle: { color: "#6f8aa8", fontSize: 9 },
+        axisLabel: { color: "#8fa4bd", fontSize: 10, formatter: x => wan0(x) },
+        splitLine: { lineStyle: { color: "rgba(111,168,220,.10)" } }, axisLine: { show: false }, axisTick: { show: false } },
+      { type: "value", position: "right", name: "利润", nameTextStyle: { color: "#6f8aa8", fontSize: 9 },
+        axisLabel: { color: "#8fa4bd", fontSize: 10, formatter: x => wan0(x) },
+        splitLine: { show: false }, axisLine: { show: false }, axisTick: { show: false } }
+    ],
+    series
+  }, true);
+}
+function renderWaterfallChart(d) {
+  const prevMonth = d.month ? String(Number(d.month) - 100) : "";
+  renderWfCompareChart(d.prev, `去年 ${fmtMonth(prevMonth)}`, true);
+  renderWfCompareChart(d.cur, `今年 ${fmtMonth(d.month)}`, false);
+}
+window.addEventListener("resize", () => { if (wfChart) wfChart.resize(); if (wfChartPrev) wfChartPrev.resize(); });
+
 function renderDash(d) {
   document.getElementById("dashMapMonth").textContent = fmtMonth(d.month);
   renderDashMap();
   renderDashPanel(state.dashRegion);   // 未选区域=集团汇总卡片，选中=该区域卡片
-  renderDashTicker();                  // 区域指标跑马灯（只读 rc.rows，不改地图）
   renderDashBelow();                   // 地图下侧区域速览
+  loadWaterfall();                     // 半收付瀑布图模型（2026-12-17 新增）
+  renderDashChange();                  // 项目状态变更清单（当前月 vs 上月）
 }
 
 // 集团汇总与区域详情统一为同一套 5 金额卡 + 4 同比小卡，见 renderDashPanel()。
@@ -3846,8 +4609,10 @@ function renderDashMap() {
 }
 function dashSelectRegion(rg) {
   state.dashRegion = rg;
+  state.dashFlowSel = null;
   renderDashMap();
   renderDashPanel(rg);
+  renderDashChange();
 }
 
 // 区域详情面板：复用区域公司数据表指标（5 金额指标 4 子列 + 首页保留的 4 个同比单列）
@@ -3867,8 +4632,8 @@ function renderDashPanel(rg) {
       `<div class="p-sub">集团 7 区域合计 ｜ 数据月份 ${month}</div>` +
       `<div class="dash-cards">${dashMoneyCards(rt.cur, rt.prev, "#4ea1ff", rt.mom, state.dashView)}</div>` +
       `<div class="grp">同比单列</div><div class="dp-mini">${dashMiniCards(rt)}</div>` +
-      dashPanelMore() +
-      `<div class="dp-note">口径与「区域公司数据表」一致：金额万元（2 位小数）；同比值＝今年−去年，同比率＝(今年−去年)÷|去年|×100；涨红跌绿。集团汇总＝7 个区域公司合计。下方经营洞察区口径待定，仅占位展示。</div>`;
+      dashPanelMore(rg) +
+      `<div class="dp-note">上方金额卡口径与「区域公司数据表」一致；下方项目经营线索取自 /api/rep_data 的「业态 × 项目状态 × 时间窗 × 区域」聚合（首页口径不过滤法人），金额万元，点击矩阵单元格或区域排名行跳转据项目状态分析并自动套用维度。</div>`;
     return;
   }
   const row = rows.find(r => r.region === rg);
@@ -3881,8 +4646,8 @@ function renderDashPanel(rg) {
     `<div class="p-sub">${((rcfg && rcfg.cities) || []).join(" · ") || "区域公司"} ｜ 数据月份 ${month}</div>` +
     `<div class="dash-cards">${dashMoneyCards(cur, prev, accent, row.mom, state.dashView)}</div>` +
     `<div class="grp">同比单列</div><div class="dp-mini">${dashMiniCards(row)}</div>` +
-    dashPanelMore() +
-    `<div class="dp-note">口径与「区域公司数据表」一致：金额万元（2 位小数）；同比值＝今年−去年，同比率＝(今年−去年)÷|去年|×100；涨红跌绿。下方经营洞察区口径待定，仅占位展示。</div>`;
+    dashPanelMore(rg) +
+    `<div class="dp-note">上方金额卡口径与「区域公司数据表」一致；下方项目经营线索按当前区域过滤，取自 /api/rep_data 的「业态 × 项目状态 × 时间窗」聚合（首页口径不过滤法人），金额万元，点击矩阵单元格或区域排名行跳转据项目状态分析并自动套用维度。</div>`;
 }
 
 // ── 旧 BI 图表函数（已取消，保留占位避免旧调用报错）──
@@ -4150,11 +4915,12 @@ function showQuality() {
   document.getElementById("analysisView").style.display = "none";
   document.getElementById("acView").style.display = "none";
   document.getElementById("settingsView").style.display = "none";
+  document.getElementById("orgTreeView").style.display = "none";
   document.getElementById("dashView").style.display = "none";
   document.getElementById("paView").style.display = "none";
   document.getElementById("qualityView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
+  ["navDash", "navStatus", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
   document.getElementById("navStatus").classList.remove("on");
   document.getElementById("navQuality").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 异常项目数据核查`;
@@ -4184,13 +4950,14 @@ function selectTable(id, el) {
   document.getElementById("analysisView").style.display = "none";
   document.getElementById("acView").style.display = "none";
   document.getElementById("settingsView").style.display = "none";
+  document.getElementById("orgTreeView").style.display = "none";
   document.getElementById("dashView").style.display = "none";
   document.getElementById("paView").style.display = "none";
   document.getElementById("baseView").style.display = "";
   document.getElementById("navStatus").classList.remove("on");
   state.table = id; state.page = 1; state.filterSel = {};  // 切表清空筛选
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg"].forEach(x => document.getElementById(x).classList.remove("on"));
+  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(x => document.getElementById(x).classList.remove("on"));
   document.getElementById("navQuality").classList.remove("on");
   el.classList.add("on");
   const label = el.querySelector("span").textContent;
