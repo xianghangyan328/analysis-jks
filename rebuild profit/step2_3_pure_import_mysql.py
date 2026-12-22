@@ -26,9 +26,12 @@ DB_NAME = "ai database search"
 STD_DIR = r"D:\sandbox\analysis\profit\std"
 
 
-def find_std_file(name):
-    """标准表定位（2026-11-30 分年月改造）：std\\{YYYYMM}\\{name} 优先（月号大的优先），
-    无月份文件夹命中则回退 std 根目录扁平文件（兼容旧产物）。"""
+def find_std_file(name, month=None):
+    """标准表定位：指定处理月时只读 std\\{YYYYMM}\\{name}；
+    未指定则 std\\{YYYYMM}\\{name} 优先（月号大的优先），再回退 std 根目录扁平文件。"""
+    if month:
+        p = os.path.join(STD_DIR, month, name)
+        return p if os.path.isfile(p) else os.path.join(STD_DIR, name)
     try:
         subs = sorted((d for d in os.listdir(STD_DIR)
                        if re.match(r"^\d{6}$", d) and os.path.isdir(os.path.join(STD_DIR, d))),
@@ -80,6 +83,12 @@ BSF_COLS = {
     "考核属性": "assess_attr",
     "累计回收现金收入不含税": "cash_income_excl_tax",
     "累计回收现金收入含税": "cash_income_incl_tax",
+    "非经常性收入": "nonrecurring_income",
+    "支出小计": "expense_subtotal",
+    "销售费用": "sales_expense",
+    "管理费用": "management_expense",
+    "财务费用": "finance_expense",
+    "所得税": "income_tax",
     "考核净利润未含管理费": "assess_net_profit",
 }
 
@@ -145,6 +154,12 @@ COL_TYPES = {
     "energy_minus_service": "energy_minus_service DECIMAL(18,2) NULL COMMENT '能耗成本-能源服务收入'",
     "cash_income_excl_tax": "cash_income_excl_tax DECIMAL(18,2) NULL COMMENT '累计回收现金收入(不含税)'",
     "cash_income_incl_tax": "cash_income_incl_tax DECIMAL(18,2) NULL COMMENT '累计回收现金收入(含税)'",
+    "nonrecurring_income": "nonrecurring_income DECIMAL(18,2) NULL COMMENT '非经常性损益-收入'",
+    "expense_subtotal": "expense_subtotal DECIMAL(18,2) NULL COMMENT '支出小计(半收付表)'",
+    "sales_expense": "sales_expense DECIMAL(18,2) NULL COMMENT '销售费用(半收付表)'",
+    "management_expense": "management_expense DECIMAL(18,2) NULL COMMENT '管理费用(半收付表)'",
+    "finance_expense": "finance_expense DECIMAL(18,2) NULL COMMENT '财务费用(半收付表)'",
+    "income_tax": "income_tax DECIMAL(18,2) NULL COMMENT '所得税(半收付表,不含管理费口径)'",
 }
 
 
@@ -208,10 +223,24 @@ def import_table(cur, table, rows, all_cols):
     return results
 
 
+def resolve_month():
+    """处理月参数 YYYYMM；缺省上一自然月。仅用于选择 std\\{YYYYMM} 标准表。"""
+    args = [a.strip() for a in sys.argv[1:2] if a.strip()]
+    if args:
+        if not re.match(r"^\d{6}$", args[0]):
+            raise SystemExit(f"[ERROR] 处理月格式应为 YYYYMM: {args[0]}")
+        return args[0]
+    today = datetime.date.today()
+    y, m = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+    return f"{y}{m:02d}"
+
+
 def main():
     print("=" * 70)
     print(f"第2步-3 纯净表入库 MySQL: {DB_NAME}")
     print(f"时间: {datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
+    month = resolve_month()
+    print(f"处理月: {month}（只导入该批次，不触碰其他月份）")
 
     conn = pymysql.connect(host=MYSQL_HOST, port=MYSQL_PORT, user=MYSQL_USER,
                            password=MYSQL_PASSWORD, charset="utf8mb4",
@@ -220,7 +249,7 @@ def main():
     try:
         with conn.cursor() as cur:
             for std_name, cfg in TABLES.items():
-                std_path = find_std_file(std_name)
+                std_path = find_std_file(std_name, month)
                 if not os.path.exists(std_path):
                     print(f"[ERROR] 标准表不存在: {std_path}，请先运行 step2_2_pure_std.py")
                     return 1

@@ -838,10 +838,17 @@ def api_waterfall(cur, qs):
 
     def agg_b(key):
         cur.execute(f"SELECT SUM(COALESCE(cash_income_incl_tax,0)) cash_incl, "
+                    f"SUM(COALESCE(cash_income_excl_tax,0)) cash_excl, "
+                    f"SUM(COALESCE(nonrecurring_income,0)) nonrec, "
+                    f"SUM(COALESCE(expense_subtotal,0)) subtotal, "
+                    f"SUM(COALESCE(sales_expense,0)) sales, "
+                    f"SUM(COALESCE(management_expense,0)) mgmt, "
+                    f"SUM(COALESCE(finance_expense,0)) finance, "
+                    f"SUM(COALESCE(income_tax,0)) tax, "
                     f"SUM(COALESCE(assess_net_profit,0)) profit "
                     f"FROM {tb[key]} WHERE period_month=%s {cond}", (month, *args))
         r = cur.fetchone()
-        return {"cash_incl": float(r["cash_incl"] or 0), "profit": float(r["profit"] or 0)}
+        return {k: float(r[k] or 0) for k in ("cash_incl", "cash_excl", "nonrec", "subtotal", "sales", "mgmt", "finance", "tax", "profit")}
 
     def agg_debt(key, extra):
         cur.execute(f"SELECT SUM(COALESCE(unreached_amount,0)) v FROM {tb[key]} "
@@ -859,12 +866,21 @@ def api_waterfall(cur, qs):
     def pack(q, b, adj):
         cost_outsrc, cost_labor = q["outsrc"], q["labor"]
         cost_eng, cost_energy = q["eng"], q["energy"] - q["energy_in"]
+        vat = b["cash_incl"] - b["cash_excl"]       # 增值税 = 含税 - 不含税
+        # 严格按用户公式：其他支出 = 支出小计 - 自有人力 - 外包人力 - 能耗成本 - 工程费用
+        other_expense = b["subtotal"] - cost_labor - cost_outsrc - q["energy"] - cost_eng
         return {"revenue": q["revenue"],
                 "cost_outsrc": cost_outsrc, "cost_labor": cost_labor,
                 "cost_eng": cost_eng, "cost_energy": cost_energy,
                 "energy_cost": q["energy"], "energy_service_income": q["energy_in"],
                 "cost_total": cost_outsrc + cost_labor + cost_eng + cost_energy,
-                "cash_incl": b["cash_incl"], "bsf_profit": b["profit"],
+                "cash_incl": b["cash_incl"], "cash_excl": b["cash_excl"],
+                "vat": vat, "nonrecurring_income": b["nonrec"],
+                "expense_subtotal": b["subtotal"], "other_expense": other_expense,
+                "sales_expense": b["sales"], "management_expense": b["mgmt"],
+                "finance_expense": b["finance"],
+                "income_tax": b["tax"],
+                "bsf_profit": b["profit"],
                 "adj_amount": adj, "bsf_adj": b["profit"] + adj}
 
     cur_v = pack(qc, bc, ucc - ucy)
