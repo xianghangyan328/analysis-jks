@@ -324,6 +324,20 @@
   #nestPop td.num, #nestPop th.num { text-align: right; font-variant-numeric: tabular-nums; }
   #nestPop tr.sum td { color: var(--gold); font-weight: 600; background: #1a222d; }
   #nestPop .proj-line { color: #e8f1ff; font-weight: 600; margin-bottom: 4px; }
+  #drillPop .drill-proj-link { color: #7dd3fc; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  #drillPop .drill-proj-link:hover { color: #bfe4ff; }
+  #wfProjModal { position: fixed; inset: 0; z-index: 10002; display: flex; align-items: center; justify-content: center; }
+  #wfProjModal .wfp-mask { position: absolute; inset: 0; background: rgba(5,12,20,.74); }
+  #wfProjModal .wfp-box { position: relative; width: min(1280px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+    background: #0f1b2b; border: 1px solid #355071; border-radius: 14px; box-shadow: 0 24px 70px rgba(0,0,0,.5);
+    display: flex; flex-direction: column; overflow: hidden; }
+  #wfProjModal .wfp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 12px 16px; color: #e9f2fb; font-size: 14px; font-weight: 600; border-bottom: 1px solid #263f5b; flex-shrink: 0; }
+  #wfProjModal .wfp-close { cursor: pointer; color: #8fa4bd; font-weight: 400; font-size: 12px; white-space: nowrap; }
+  #wfProjModal .wfp-close:hover { color: #e9f2fb; }
+  #wfProjModal .wfp-body { overflow: auto; padding: 12px; }
+  #wfProjModal .wf-embed { border: 0; padding: 0; background: transparent; }
+  #wfProjModal .wfp-loading { color: #8fa4bd; font-size: 12px; padding: 18px; text-align: center; }
   #nestPop td.fml-cell { color: var(--gold); font-weight: 600; white-space: normal; word-break: break-all; }
   /* 区域公司利润分析 → 据项目状态分析 联动弹窗 */
   .ana-table tbody td.ana-region-link { color: var(--gold) !important; cursor: pointer;
@@ -760,7 +774,7 @@
   .wf-pill b { font-size:11px; font-variant-numeric:tabular-nums; }
   .wf-pill.up b { color:#e79a8a; } .wf-pill.down b { color:#5fd0a0; }
   .wf-charts { display:grid; grid-template-columns:1fr; gap:12px; min-width:840px; }
-  .wf-chart { height:300px; min-width:0; border:1px solid #3a5878; border-radius:14px;
+  .wf-chart { height:300px; min-width:0; overflow:hidden; border:1px solid #3a5878; border-radius:14px;
     background:radial-gradient(circle at 20% 0%,rgba(79,195,164,.06),transparent 45%),
       linear-gradient(rgba(111,168,220,.025) 1px,transparent 1px),
       linear-gradient(90deg,rgba(111,168,220,.025) 1px,transparent 1px),#111f31;
@@ -947,7 +961,7 @@
     </div>
   </div>
   <div class="dash-waterfall" id="dashWaterfallBox">
-    <div class="dash-sec"><span class="t">半收付瀑布图模型</span><span class="unit" id="wfUnit"></span></div>
+    <div class="dash-sec"><span class="t">区域半收付瀑布模型</span><span class="unit" id="wfUnit"></span></div>
     <div class="wf-controls">
       <label>组织
         <button type="button" class="wf-org-btn" id="wfOrgBtn" onclick="openWfOrgDialog()">全部区域 ▾</button>
@@ -962,7 +976,7 @@
     </div>
   </div>
   <div class="dash-change" id="dashChangeBox">
-    <div class="dash-sec"><span class="t">项目状态流向模型</span><span class="unit" id="dashChangeUnit"></span></div>
+    <div class="dash-sec"><span class="t">项目流动模型</span><span class="unit" id="dashChangeUnit"></span></div>
     <div class="dash-change-body">
       <div class="dash-flow-stage" id="dashFlowStage"></div>
       <div class="dash-flow-detail" id="dashFlowDetail"></div>
@@ -3006,7 +3020,11 @@ async function drillDerived(key, m, s) {
         const c = t === "up" ? "#ff6b6b" : t === "down" ? "#4ade80" : "#e6edf3";
         return `<td class="num"><span class="${t}" style="color:${c};font-weight:600">${fmt(v)}</span></td>`;
       }).join("");
-      return `<tr${neg ? ' class="neg"' : ""}><td>${esc(r.code || "")}</td><td>${esc(r.name || "")}</td>`
+      const projName = r.name || r.code || "—";
+      const projCell = r.code
+        ? `<a href="javascript:void(0)" class="drill-proj-link" data-wf-code="${esc(r.code)}" data-wf-name="${esc(projName)}" title="点击查看该项目瀑布图">${esc(projName)}</a>`
+        : esc(projName);
+      return `<tr${neg ? ' class="neg"' : ""}><td>${esc(r.code || "")}</td><td>${projCell}</td>`
         + (showLegal ? `<td title="${esc(lg)}">${esc(lg.length > 12 ? lg.slice(0, 12) + "…" : lg)}</td>` : "")
         + `<td class="dimCell">${esc(r.status || "—")}</td>`
         + valCells + yoyCells
@@ -3041,6 +3059,45 @@ function exportDrill() {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+// 项目瀑布图弹窗：复用通用 WaterfallChart 能力，供据项目状态下钻列表点击项目名称调用
+let wfProjModalCtrl = null;
+function closeProjectWaterfall() {
+  if (wfProjModalCtrl) { try { wfProjModalCtrl.destroy(); } catch (e) {} wfProjModalCtrl = null; }
+  const el = document.getElementById("wfProjModal");
+  if (el) el.remove();
+}
+async function openProjectWaterfall(code, name) {
+  if (!code) return;
+  closeProjectWaterfall();
+  const wrap = document.createElement("div");
+  wrap.id = "wfProjModal";
+  const title = name || code;
+  wrap.innerHTML = `<div class="wfp-mask"></div>`
+    + `<div class="wfp-box"><div class="wfp-head"><span>${esc(title)} · 项目瀑布图</span><span class="wfp-close">✕ 关闭</span></div>`
+    + `<div class="wfp-body"><div id="wfProjModalHost"></div><div class="wfp-loading">加载项目瀑布图…</div></div></div>`;
+  document.body.appendChild(wrap);
+  wrap.querySelector(".wfp-mask").addEventListener("click", closeProjectWaterfall);
+  wrap.querySelector(".wfp-close").addEventListener("click", closeProjectWaterfall);
+  const host = wrap.querySelector("#wfProjModalHost");
+  const loading = wrap.querySelector(".wfp-loading");
+  try {
+    const ctrl = await WaterfallChart.mount(host, {
+      month: state.month || "",
+      scope: "project",
+      project_code: code,
+      title: `${title} · 项目瀑布图`,
+      showCards: true
+    });
+    if (!document.body.contains(wrap)) { ctrl.destroy(); return; }
+    if (loading) loading.remove();
+    wfProjModalCtrl = ctrl;
+  } catch (e) {
+    if (loading) loading.textContent = "项目瀑布图加载失败：" + String((e && e.message) || e);
+  }
+}
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && document.getElementById("wfProjModal")) closeProjectWaterfall();
+});
 // 事件委托：点击带 data-m 的数字格弹悬浮窗；点击空白处关闭
 document.getElementById("repTable").addEventListener("click", e => {
   if (e.target.closest("tr.rep-unmatched")) return;  // 异常数据行由行内 onclick=repUnDrill 处理，避免同一事件冒泡到此处把刚打开的弹窗立即关闭
@@ -3053,6 +3110,13 @@ document.getElementById("repTable").addEventListener("click", e => {
 // 二级下钻小弹窗（2026-12-03 用户确定，适用于所有派生列）：基于点击行的单个项目，公式与指标一一对应展示该项目数值；
 // 构成项为派生指标时展示其完整公式步骤，为原始指标时展示单步取值；点击小弹窗外自动关闭
 document.addEventListener("click", e => {
+  const wpl = e.target.closest("#drillPop .drill-proj-link[data-wf-code]");
+  if (wpl) {
+    e.preventDefault();
+    closeNestPop();
+    openProjectWaterfall(wpl.dataset.wfCode, wpl.dataset.wfName);
+    return;
+  }
   const t = e.target.closest("#drillPop .nest[data-nest-k]");
   if (t && drillEl) {
     const tr = t.closest("tr"), isHeader = t.tagName === "TH";
@@ -4126,7 +4190,7 @@ async function loadWaterfall() {
   renderWfYoys(d);
   renderWaterfallChart(d);
 }
-function renderWfYoys(d) {
+function renderWfYoys(d, target) {
   const scope = d.scope || "";
   let names = (scope === "region" || scope === "all_regions") ? WF_REGION_NAMES : WF_PROJECT_NAMES;
   let curArr, prevArr;
@@ -4146,7 +4210,8 @@ function renderWfYoys(d) {
     const rateTxt = rate === null ? "—" : (rate > 0 ? "+" : "") + rate.toFixed(2) + "%";
     return `<div class="wf-yoy-card ${cls}"><div class="n">${esc(name)}</div><div class="v"><b>${diffTxt}</b><em>${rateTxt}</em></div><div class="s">今年 ${wfWan2(cv)}万 / 去年 ${wfWan2(pv)}万</div></div>`;
   }).join("");
-  document.getElementById("wfYoys").innerHTML =
+  const box = target || document.getElementById("wfYoys");
+  if (box) box.innerHTML =
     `<div class="wf-yoy-head"><b>指标同比增长</b><span>增长额＝今年−去年；增长率＝增长额÷|去年|</span></div>` + cards;
 }
 function renderWfCompareChart(v, title, isPrev) {
@@ -4225,7 +4290,8 @@ function renderWfCompareChart(v, title, isPrev) {
   chart.setOption({
     backgroundColor: "transparent",
     title: { text: title, left: 12, top: 6, textStyle: { color: "#d9e9fb", fontSize: 12, fontWeight: 600 } },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
+    tooltip: { trigger: "axis", confine: true, transitionDuration: 0, axisPointer: { type: "shadow" },
+      extraCssText: "max-width:min(620px,calc(100vw - 32px));white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.48;font-size:11px;padding:8px 10px;box-sizing:border-box;",
       formatter: () => [`回款(含税)：${wan0(cash)} 万元`, `营业收入：${wan0(revenue)} 万元`,
         `人力成本：${wan0(human)} 万元（外包 ${wan0(outsrc)} / 自有 ${wan0(labor)}）`,
         `工程成本：${wan0(eng)} 万元`, `能耗净额：${wan0(energyNet)} 万元（能耗成本 ${wan0(energyCost)} − 能源服务收入 ${wan0(energyIn)}）`,
@@ -4286,13 +4352,13 @@ function wfRegionContrib(x) {
   return [cash, -vat, nonrec, -own, -out, -energy, -eng, -sales, -mgmt, -finance, -other, -tax, -adj, result];
 }
 // 双图联动差异提示：悬停任一柱显示该柱今年、去年和差异
-function wfDiffTip(cats, curArr, prevArr, ps) {
+function wfDiffTip(cats, curArr, prevArr, ps, data) {
   const i = ps && ps.length ? ps[0].dataIndex : 0;
   const nm = String(cats[i] || "").replace(/\n/g, "");
   const cv = curArr[i] || 0, pv = prevArr[i] || 0, dv = cv - pv;
   const dcol = dv > 0 ? "#ff8b80" : dv < 0 ? "#5fd0a0" : "#ffd479";
   if (nm === "账期调整项") {
-    const dd = wfData || {}, c = dd.cur || {}, p = dd.prev || {};
+    const dd = data || wfData || {}, c = dd.cur || {}, p = dd.prev || {};
     const cNow = c.adj_cur_now || 0, cLast = c.adj_cur_last1231 || 0;
     const pTarget = p.adj_prev_target || 0, pBefore = p.adj_prev_before1231 || 0;
     const curAdj = c.adj_amount || 0, prevAdj = p.adj_amount || 0;
@@ -4320,9 +4386,8 @@ function wfDiffTip(cats, curArr, prevArr, ps) {
   return `<b>${nm}</b><br/>今年（柱贡献）：${wfYoyAmt(cv)}<br/>去年（柱贡献）：${wfYoyAmt(pv)}<br/><span style="color:${dcol}">差异（今年−去年）：${wfYoyAmt(dv)}</span>${rawLine}${note ? `<br/><span style="color:#9fb6cf">说明：${note}</span>` : ""}`;
 }
 // 中间差异带：持续显示各指标今年−去年差异，与上下两张瀑布同 X 轴对齐
-function renderWfDiffChart(d) {
-  const el = document.getElementById("wfChartDiff");
-  if (!wfChartDiff) wfChartDiff = echarts.init(el);
+function renderWfDiffChart(d, chartOverride) {
+  const target = chartOverride || (wfChartDiff || (wfChartDiff = echarts.init(document.getElementById("wfChartDiff"))));
   const isRegion = d.scope === "region" || d.scope === "all_regions";
   const names = isRegion ? WF_REGION_NAMES : WF_PROJECT_NAMES;
   const curArr = isRegion ? wfRegionContrib(d.cur) : wfProjectContrib(d.cur);
@@ -4332,14 +4397,15 @@ function renderWfDiffChart(d) {
   const yMax = maxPos > 0 ? maxPos * 1.35 : 1;
   const yMin = minNeg < 0 ? minNeg * 1.35 : -1;
   const red = wfGrad("#e07970", "#b9564f"), green = wfGrad("#54c7a5", "#2b947f");
-  wfChartDiff.setOption({
+  target.setOption({
     backgroundColor: "transparent",
     title: { text: "差异（今年−去年）", left: 12, top: 4,
       subtext: "红＝增长 / 绿＝减少；成本项按负贡献计算，自动呈现“成本增绿、成本减红”",
       textStyle: { color: "#cfe1f4", fontSize: 11, fontWeight: 600 },
       subtextStyle: { color: "#6f8aa8", fontSize: 9 } },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
-      formatter: ps => wfDiffTip(names, curArr, prevArr, ps) },
+    tooltip: { trigger: "axis", confine: true, transitionDuration: 0, axisPointer: { type: "shadow" },
+      extraCssText: "max-width:min(620px,calc(100vw - 32px));white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.48;font-size:11px;padding:8px 10px;box-sizing:border-box;",
+      formatter: ps => wfDiffTip(names, curArr, prevArr, ps, d) },
     grid: { left: 72, right: 18, top: 38, bottom: 14 },
     xAxis: { type: "category", data: names, show: false },
     yAxis: { type: "value", show: false, min: yMin, max: yMax },
@@ -4360,13 +4426,12 @@ function renderWfDiffChart(d) {
   }, true);
 }
 // 项目层级专属瀑布：含税收款 → −增值税 → +非经常性收入 → −自有人力/外包/能耗/工程/其他/所得税 → 减账期调整项 → 结果
-function renderWfProjectChart(v, title, isPrev, all) {
+function renderWfProjectChart(v, title, isPrev, all, chartOverride) {
   v = v || {};
   const curArr = wfProjectContrib(all && all.cur), prevArr = wfProjectContrib(all && all.prev);
-  const el = isPrev ? "wfChartPrev" : "wfChartCur";
-  const chart = isPrev
-    ? (wfChartPrev || (wfChartPrev = echarts.init(document.getElementById(el))))
-    : (wfChart || (wfChart = echarts.init(document.getElementById(el))));
+  const chart = chartOverride || (isPrev
+    ? (wfChartPrev || (wfChartPrev = echarts.init(document.getElementById("wfChartPrev"))))
+    : (wfChart || (wfChart = echarts.init(document.getElementById("wfChartCur")))));
   const cash = v.cash_incl || 0, vat = v.vat || 0, nonrec = v.nonrecurring_income || 0;
   const own = v.cost_labor || 0, out = v.cost_outsrc || 0, energy = v.energy_cost || 0;
   const eng = v.cost_eng || 0, other = v.other_expense || 0, tax = v.income_tax || 0;
@@ -4439,8 +4504,9 @@ function renderWfProjectChart(v, title, isPrev, all) {
       subtext: "前9项：回款→所得税　｜　第10项：减账期调整项　｜　末项：结果　｜　悬停联动看差异",
       textStyle: { color: "#d9e9fb", fontSize: 12, fontWeight: 600 },
       subtextStyle: { color: "#6f8aa8", fontSize: 9 } },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
-      formatter: ps => wfDiffTip(cats, curArr, prevArr, ps) },
+    tooltip: { trigger: "axis", confine: true, transitionDuration: 0, axisPointer: { type: "shadow" },
+      extraCssText: "max-width:min(620px,calc(100vw - 32px));white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.48;font-size:11px;padding:8px 10px;box-sizing:border-box;",
+      formatter: ps => wfDiffTip(cats, curArr, prevArr, ps, all) },
     grid: { left: 72, right: 18, top: 58, bottom: 50 },
     xAxis: { type: "category", data: cats, axisLabel: { color: "#b9cade", fontSize: 9, interval: 0, rotate: 18, margin: 8, lineHeight: 12 },
       axisLine: { lineStyle: { color: "#3a5878" } }, axisTick: { show: false } },
@@ -4450,13 +4516,12 @@ function renderWfProjectChart(v, title, isPrev, all) {
   }, true);
 }
 // 区域公司层级专属瀑布：回款→增值税→非经常性收入→自有人力/外包/能耗/工程/销售/管理/财务/其他/所得税→减账期调整项→结果
-function renderWfRegionChart(v, title, isPrev, all) {
+function renderWfRegionChart(v, title, isPrev, all, chartOverride) {
   v = v || {};
   const curArr = wfRegionContrib(all && all.cur), prevArr = wfRegionContrib(all && all.prev);
-  const el = isPrev ? "wfChartPrev" : "wfChartCur";
-  const chart = isPrev
-    ? (wfChartPrev || (wfChartPrev = echarts.init(document.getElementById(el))))
-    : (wfChart || (wfChart = echarts.init(document.getElementById(el))));
+  const chart = chartOverride || (isPrev
+    ? (wfChartPrev || (wfChartPrev = echarts.init(document.getElementById("wfChartPrev"))))
+    : (wfChart || (wfChart = echarts.init(document.getElementById("wfChartCur")))));
   const cash = v.cash_incl || 0, vat = v.vat || 0, nonrec = v.nonrecurring_income || 0;
   const own = v.cost_labor || 0, out = v.cost_outsrc || 0, energy = v.energy_cost || 0;
   const eng = v.cost_eng || 0, sales = v.sales_expense || 0, mgmt = v.management_expense || 0;
@@ -4529,8 +4594,9 @@ function renderWfRegionChart(v, title, isPrev, all) {
       subtext: "前12项：回款→所得税　｜　第13项：减账期调整项　｜　末项：结果　｜　悬停联动看差异",
       textStyle: { color: "#d9e9fb", fontSize: 12, fontWeight: 600 },
       subtextStyle: { color: "#6f8aa8", fontSize: 9 } },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" },
-      formatter: ps => wfDiffTip(cats, curArr, prevArr, ps) },
+    tooltip: { trigger: "axis", confine: true, transitionDuration: 0, axisPointer: { type: "shadow" },
+      extraCssText: "max-width:min(620px,calc(100vw - 32px));white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.48;font-size:11px;padding:8px 10px;box-sizing:border-box;",
+      formatter: ps => wfDiffTip(cats, curArr, prevArr, ps, all) },
     grid: { left: 72, right: 18, top: 58, bottom: 54 },
     xAxis: { type: "category", data: cats, axisLabel: { color: "#b9cade", fontSize: 8.5, interval: 0, rotate: 24, margin: 8, lineHeight: 12 },
       axisLine: { lineStyle: { color: "#3a5878" } }, axisTick: { show: false } },
@@ -4581,6 +4647,148 @@ function renderWaterfallChart(d) {
   if (chainMode) renderWfDiffChart(d);
   connectWfPair();
 }
+// ══ 通用瀑布图组件：任意页面/容器可按所选组织渲染（项目/片区/区域/全部区域） ══
+function wfComponentStyle() {
+  if (document.getElementById("wf-component-style")) return;
+  const style = document.createElement("style");
+  style.id = "wf-component-style";
+  style.textContent = `
+.wf-embed{padding:16px;background:#0f1b2b;border:1px solid #29415c;border-radius:14px;color:#d9e9fb;overflow-x:auto;}
+.wf-embed-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin-bottom:10px;}
+.wf-embed-title{font-size:16px;font-weight:700;color:#e9f2fb;}
+.wf-embed-unit{font-size:11px;color:#8fa4bd;}
+.wf-embed .wf-yoys{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:0 0 10px;}
+.wf-embed .wf-yoy-head{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;padding:0 2px 2px;}
+.wf-embed .wf-yoy-head b{color:#cfe1f4;font-size:11px;font-weight:600;}
+.wf-embed .wf-yoy-head span{color:#6f8aa8;font-size:9.5px;}
+.wf-embed .wf-yoy-card{min-width:0;padding:7px 9px;border-radius:10px;background:linear-gradient(180deg,#182d44,#122238);border:1px solid #2e4b69;display:flex;flex-direction:column;gap:3px;}
+.wf-embed .wf-yoy-card .n{color:#9fb6cf;font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.wf-embed .wf-yoy-card .v{display:flex;align-items:baseline;justify-content:space-between;gap:6px;line-height:1.1;}
+.wf-embed .wf-yoy-card .v b{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.wf-embed .wf-yoy-card .v em{font-style:normal;font-size:10px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.wf-embed .wf-yoy-card .s{color:#7189a4;font-size:9px;white-space:normal;line-height:1.25;}
+.wf-embed .wf-yoy-card.up{border-color:rgba(201,117,111,.55);}
+.wf-embed .wf-yoy-card.up .v b,.wf-embed .wf-yoy-card.up .v em{color:#e79a8a;}
+.wf-embed .wf-yoy-card.down{border-color:rgba(79,195,164,.45);}
+.wf-embed .wf-yoy-card.down .v b,.wf-embed .wf-yoy-card.down .v em{color:#5fd0a0;}
+.wf-embed .wf-yoy-card.flat .v b,.wf-embed .wf-yoy-card.flat .v em{color:#9fb6cf;}
+.wf-embed .wf-charts{display:grid;grid-template-columns:1fr;gap:12px;min-width:840px;}
+.wf-embed .wf-chart{height:300px;min-width:0;overflow:hidden;border:1px solid #3a5878;border-radius:14px;background:radial-gradient(circle at 20% 0%,rgba(79,195,164,.06),transparent 45%),linear-gradient(rgba(111,168,220,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(111,168,220,.025) 1px,transparent 1px),#111f31;background-size:auto,28px 28px,28px 28px,auto;padding:8px;}
+.wf-embed .wf-diff{height:100px;border-color:#345575;background:linear-gradient(180deg,#102033,#0d1928);}
+`;
+  document.head.appendChild(style);
+}
+function wfComponentParams(options) {
+  const o = options || {};
+  const p = new URLSearchParams({ month: o.month || (typeof state !== "undefined" && state.month) || "" });
+  let scope = o.scope || "";
+  if (!scope) {
+    if (o.project_code || o.projectCode) scope = "project";
+    else if (o.area_code || o.areaCode) scope = "area";
+    else if (o.region_id !== undefined || o.regionId !== undefined) scope = "region";
+    else scope = "all_regions";
+  }
+  p.set("scope", scope);
+  if (scope === "project") p.set("project_code", o.project_code || o.projectCode || o.code || "");
+  else if (scope === "region") p.set("region_id", o.region_id !== undefined ? o.region_id : (o.regionId !== undefined ? o.regionId : o.code));
+  else if (scope === "area") {
+    p.set("region_id", o.region_id !== undefined ? o.region_id : (o.regionId !== undefined ? o.regionId : ""));
+    p.set("area_code", o.area_code || o.areaCode || o.code || "");
+  }
+  return p;
+}
+function wfComponentSetup(root, options) {
+  const wantCards = !(options && options.showCards === false);
+  if (root.__wfComp && root.__wfComp.wantCards === wantCards) return root.__wfComp;
+  if (root.__wfComp) {
+    const old = root.__wfComp;
+    window.removeEventListener("resize", old.onResize);
+    [old.prevChart, old.diffChart, old.curChart].forEach(c => { try { c.dispose(); } catch (e) {} });
+    delete root.__wfComp;
+  }
+  wfComponentStyle();
+  root.classList.add("wf-embed");
+  root.innerHTML = `<div class="wf-embed-head"><span class="wf-embed-title"></span><span class="wf-embed-unit"></span></div>`
+    + (wantCards ? `<div class="wf-yoys" data-wf-yoys></div>` : "")
+    + `<div class="wf-charts" data-wf-charts>`
+    + `<div class="wf-chart" data-wf-chart="prev"></div>`
+    + `<div class="wf-chart wf-diff" data-wf-chart="diff"></div>`
+    + `<div class="wf-chart" data-wf-chart="cur"></div>`
+    + `</div>`;
+  const comp = {
+    wantCards,
+    titleEl: root.querySelector(".wf-embed-title"),
+    unitEl: root.querySelector(".wf-embed-unit"),
+    yoysEl: root.querySelector("[data-wf-yoys]"),
+    prevChart: echarts.init(root.querySelector('[data-wf-chart="prev"]')),
+    diffChart: echarts.init(root.querySelector('[data-wf-chart="diff"]')),
+    curChart: echarts.init(root.querySelector('[data-wf-chart="cur"]'))
+  };
+  comp.onResize = () => { comp.prevChart.resize(); comp.diffChart.resize(); comp.curChart.resize(); };
+  window.addEventListener("resize", comp.onResize);
+  root.__wfComp = comp;
+  return comp;
+}
+function wfComponentRender(root, d, options) {
+  const comp = wfComponentSetup(root, options);
+  const prevMonth = d.month ? String(Number(d.month) - 100) : "";
+  comp.titleEl.textContent = (options && options.title) || "区域半收付瀑布模型";
+  comp.unitEl.textContent = `${fmtMonth(d.month)} · ${d.label || ""} · 半收付口径 · 单位万元（柱标签统一万元、保留两位小数）`;
+  const isRegion = d.scope === "region" || d.scope === "all_regions";
+  if (isRegion) {
+    renderWfRegionChart(d.prev, `去年 ${fmtMonth(prevMonth)}`, true, d, comp.prevChart);
+    renderWfRegionChart(d.cur, `今年 ${fmtMonth(d.month)}`, false, d, comp.curChart);
+  } else if (d.scope === "project" || d.scope === "area") {
+    renderWfProjectChart(d.prev, `去年 ${fmtMonth(prevMonth)}`, true, d, comp.prevChart);
+    renderWfProjectChart(d.cur, `今年 ${fmtMonth(d.month)}`, false, d, comp.curChart);
+  } else {
+    throw new Error("WaterfallChart: unsupported scope " + d.scope);
+  }
+  renderWfDiffChart(d, comp.diffChart);
+  if (comp.yoysEl) renderWfYoys(d, comp.yoysEl);
+  comp.data = d;
+  return comp;
+}
+window.WaterfallChart = {
+  buildQuery: wfComponentParams,
+  async fetchData(options) {
+    const p = wfComponentParams(options);
+    const res = await fetch(`/api/waterfall?${p.toString()}`);
+    const d = await res.json();
+    if (!res.ok || d.error) throw new Error(d.error || `瀑布图接口失败: HTTP ${res.status}`);
+    return d;
+  },
+  render(container, data, options) {
+    const root = typeof container === "string" ? document.querySelector(container) : container;
+    if (!root) throw new Error("WaterfallChart.render: container not found");
+    const comp = wfComponentRender(root, data, options || {});
+    return {
+      root, data,
+      charts: { prev: comp.prevChart, diff: comp.diffChart, cur: comp.curChart },
+      resize() { comp.onResize(); },
+      async load(next) {
+        const opts = Object.assign({}, options || {}, next || {});
+        const nd = opts.data || await WaterfallChart.fetchData(opts);
+        const nc = wfComponentRender(root, nd, opts);
+        return { data: nd, charts: { prev: nc.prevChart, diff: nc.diffChart, cur: nc.curChart } };
+      },
+      destroy() {
+        window.removeEventListener("resize", comp.onResize);
+        [comp.prevChart, comp.diffChart, comp.curChart].forEach(c => { try { c.dispose(); } catch (e) {} });
+        delete root.__wfComp;
+        root.innerHTML = "";
+        root.classList.remove("wf-embed");
+      }
+    };
+  },
+  async mount(container, options) {
+    const root = typeof container === "string" ? document.querySelector(container) : container;
+    if (!root) throw new Error("WaterfallChart.mount: container not found");
+    const opts = options || {};
+    const data = opts.data || await this.fetchData(opts);
+    return this.render(root, data, opts);
+  }
+};
 window.addEventListener("resize", () => {
   if (wfChart) wfChart.resize();
   if (wfChartPrev) wfChartPrev.resize();
