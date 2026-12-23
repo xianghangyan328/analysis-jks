@@ -1049,11 +1049,21 @@ def api_region_company(cur, qs):
         lsql = legal_sql_of(cur, bare, legal_kws)
         cur.execute(f"SELECT region, SUM(COALESCE(revenue,0)) revenue, "
                     f"SUM(COALESCE(assess_net_profit,0)) profit, "
-                    f"SUM(COALESCE(discount_amount,0)) discount FROM {t} "
+                    f"SUM(COALESCE(discount_amount,0)) discount, "
+                    f"SUM(COALESCE(outsourcing_cost,0)) outsrc, "
+                    f"SUM(COALESCE(own_labor_cost,0)) labor, "
+                    f"SUM(COALESCE(engineering_cost,0)) eng, "
+                    f"SUM(COALESCE(energy_cost,0)) energy, "
+                    f"SUM(COALESCE(energy_service_income,0)) energy_in, "
+                    f"SUM(COALESCE(management_expense,0)) mgmt FROM {t} "
                     f"WHERE period_month=%s {lsql[0] if lsql else ''} GROUP BY region",
                     (mm, *(lsql[1] if lsql else [])))
-        return {r["region"] or "（未填区域）": {"revenue": float(r["revenue"] or 0),
-                "profit": float(r["profit"] or 0), "discount": float(r["discount"] or 0)}
+        return {r["region"] or "（未填区域）": {
+                "revenue": float(r["revenue"] or 0), "profit": float(r["profit"] or 0),
+                "discount": float(r["discount"] or 0), "outsrc": float(r["outsrc"] or 0),
+                "labor": float(r["labor"] or 0), "eng": float(r["eng"] or 0),
+                "energy": float(r["energy"] or 0), "energy_in": float(r["energy_in"] or 0),
+                "mgmt": float(r["mgmt"] or 0)}
                 for r in cur.fetchall()}
 
     def agg_bsf(t, bare, mm=None):
@@ -1079,7 +1089,8 @@ def api_region_company(cur, qs):
     bcs_m1 = agg_bsf(tb["bc"], TB["bc"], prev_month) if prev_month else None
     qcs_m2 = agg_quanze(tb["qc"], TB["qc"], prev2_month) if prev2_month else None
     bcs_m2 = agg_bsf(tb["bc"], TB["bc"], prev2_month) if prev2_month else None
-    zero_q = {"revenue": 0.0, "profit": 0.0, "discount": 0.0}
+    zero_q = {"revenue": 0.0, "profit": 0.0, "discount": 0.0, "outsrc": 0.0,
+              "labor": 0.0, "eng": 0.0, "energy": 0.0, "energy_in": 0.0, "mgmt": 0.0}
     zero_b = {"cash_excl": 0.0, "cash_incl": 0.0, "profit": 0.0}
 
     # 欠费分量（2026-12-11 用户确定新增「半收付净利润同比额（调整账期后）」）：按区域汇总未达账期，
@@ -1107,11 +1118,21 @@ def api_region_company(cur, qs):
     zero_d = {"ucc": 0.0, "ucy": 0.0, "ut": 0.0, "ub": 0.0}
 
     def mk(q1, b1, q0, b0, d, mq1=None, mb1=None, mq2=None, mb2=None):
+        def cost_of(q):
+            if not q:
+                return None
+            return {"cost_fee": q["revenue"] - q["profit"],
+                    "labor_cost": q["outsrc"] + q["labor"],
+                    "eng_cost": q["eng"],
+                    "energy_net": q["energy"] - q["energy_in"],
+                    "mgmt_expense": q["mgmt"]}
+        c1, c0 = cost_of(q1), cost_of(q0)
+        m1c, m2c = cost_of(mq1), cost_of(mq2)
         cd = {"revenue": q1["revenue"], "profit": q1["profit"], "discount": q1["discount"],
-              "cost_fee": q1["revenue"] - q1["profit"],
+              **c1,
               "cash_excl": b1["cash_excl"], "cash_incl": b1["cash_incl"], "bsf_profit": b1["profit"]}
         pd = {"revenue": q0["revenue"], "profit": q0["profit"], "discount": q0["discount"],
-              "cost_fee": q0["revenue"] - q0["profit"],
+              **c0,
               "cash_excl": b0["cash_excl"], "cash_incl": b0["cash_incl"], "bsf_profit": b0["profit"]}
 
         def yoy(c, p):
@@ -1132,6 +1153,11 @@ def api_region_company(cur, qs):
             "profit": mom_of(cd["profit"], mq1, "profit", mq2, "profit"),
             "cash_excl": mom_of(cd["cash_excl"], mb1, "cash_excl", mb2, "cash_excl"),
             "bsf_profit": mom_of(cd["bsf_profit"], mb1, "profit", mb2, "profit"),
+            "cost_fee": mom_of(cd["cost_fee"], m1c, "cost_fee", m2c, "cost_fee"),
+            "labor_cost": mom_of(cd["labor_cost"], m1c, "labor_cost", m2c, "labor_cost"),
+            "eng_cost": mom_of(cd["eng_cost"], m1c, "eng_cost", m2c, "eng_cost"),
+            "energy_net": mom_of(cd["energy_net"], m1c, "energy_net", m2c, "energy_net"),
+            "mgmt_expense": mom_of(cd["mgmt_expense"], m1c, "mgmt_expense", m2c, "mgmt_expense"),
         }
 
         # 调整账期后 = 半收付净利润 + 未达账期调整（欠费单位元，与半收付表同单位）
@@ -1185,8 +1211,8 @@ def api_region_company(cur, qs):
         rows.sort(key=lambda r: -r["cur"]["revenue"])
 
     def sum_q(d):
-        return {"revenue": sum(x["revenue"] for x in d), "profit": sum(x["profit"] for x in d),
-                "discount": sum(x["discount"] for x in d)}
+        return {k: sum(x[k] for x in d) for k in
+                ("revenue", "profit", "discount", "outsrc", "labor", "eng", "energy", "energy_in", "mgmt")}
 
     def sum_b(d):
         return {"cash_excl": sum(x["cash_excl"] for x in d), "cash_incl": sum(x["cash_incl"] for x in d),

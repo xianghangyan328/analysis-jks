@@ -531,14 +531,14 @@
   .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; }
   @media (max-width: 1200px) { .dash-grid { grid-template-columns: 1fr; } }
   /* 2026-12-10 布局调整（用户确定）：删顶部四卡，地图整体缩小、右侧数据区加大 */
-  .dash-map-wrap { display: grid; grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr); gap: 16px; align-items: stretch; }
+  .dash-map-wrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 16px; align-items: stretch; }
   @media (max-width: 960px) { .dash-map-wrap { grid-template-columns: 1fr; } }
   /* 2026-12-11 版面优化（用户确定「地图框也取消、切换尺寸不动」）：地图盒去外框/底色/网格，
      透明背景浮在页面上；420px 画布顶部对齐。2026-12-11 后续按用户要求固定地图盒高度，
      「区域指标速览」始终紧跟地图下方，不再因集团/区域面板内容高度不同而上下漂移。 */
   .dash-map-box { position: relative; flex: 0 0 auto; display: flex; flex-direction: column;
-    justify-content: flex-start; min-height: 448px;
-    padding: 14px; overflow: hidden;
+    justify-content: flex-start; min-height: 350px;
+    padding: 14px 10px 14px 70px; overflow: hidden;
     background: transparent; border: 0; border-radius: 0; box-shadow: none; }
   /* 柱底贴地旋转光圈：路径按相机投影实时生成，随缩放/旋转同步，始终贴着光柱最下侧 */
   .dash-map-fx { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
@@ -601,6 +601,7 @@
   /* 2026-12-11 版面优化（用户确定）：右侧不再用整块外框包住「集团汇总 / 区域详情」，卡片本身即视觉单元；
      动态色改由标题左侧细线 + 小标题/口径文案表达。高度仍交给 grid stretch，取数口径不变。 */
   .dash-map-panel { position: relative; padding: 2px 2px 0; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column;
     background: transparent; border: 0; border-radius: 0; box-shadow: none; }
   .dash-map-panel h4 { margin: 2px 0 4px; padding-left: 10px; font-size: 18px; font-weight: 700;
     color: #f0f6ff; letter-spacing: .5px; border-left: 3px solid var(--accent, #4ea1ff); }
@@ -616,11 +617,26 @@
   .dash-map-panel .hint { color: #8fa4bd; font-size: 12px; line-height: 1.8; }
   .dash-map-panel .p-sub { color: var(--accent, #7fc0ff); font-size: 11.5px; margin-bottom: 12px; }
   /* 右侧数据区：卡片化（复用 .dash-card 质感，2 列）；未选区域=集团汇总，选中=该区域指标 */
-  .dash-map-panel .dash-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0 10px; }
-  .dash-map-panel .dash-card { padding: 13px 14px 11px; }
-  .dash-map-panel .dash-card .k { font-size: 11.5px; }
-  .dash-map-panel .dash-card .v { font-size: 21px; margin-top: 8px; }
-  .dash-map-panel .dash-card .d { font-size: 11px; line-height: 1.7; }
+  .dash-map-panel .dash-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; align-items: stretch; }
+  .dash-map-panel .dash-card { padding: 9px 10px 8px; display: flex; flex-direction: column; min-height: 112px; }
+  .dash-map-panel .dash-card .k { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px;
+    min-height: 2.6em; font-size: 10px; line-height: 1.3; flex-wrap: nowrap; letter-spacing: 0; }
+  .dash-map-panel .dash-card .k .name { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; }
+  .dash-map-panel .dash-card .k .sub { flex: 0 0 auto; white-space: nowrap; font-size: 8.5px; padding-top: 1px; }
+  .dash-map-panel .dash-card .v { font-size: 17px; line-height: 1.15; margin-top: 2px; white-space: nowrap; }
+  .dash-map-panel .dash-card .v small { font-size: 9.5px; margin-left: 2px; }
+  .dash-map-panel .dash-card .d { margin-top: auto; padding-top: 5px; font-size: 9px; line-height: 1.4; min-height: 2.8em; }
+  .dash-map-panel .dash-card.cost .k .name { color: #f3d7a4; }
+  .dash-map-panel .dash-card.cost .k .sub { color: #b99b64; }
+  .dash-map-panel .dash-card-toggle { min-height: 112px; padding: 10px 8px; border: 1px dashed #3a5878; border-radius: 12px;
+    background: linear-gradient(150deg, rgba(78,161,255,.07), transparent 60%), rgba(15,27,43,.6);
+    color: #cfe0f5; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 4px; font-family: inherit; }
+  .dash-map-panel .dash-card-toggle:hover { border-color: #6fa8dc; background: linear-gradient(150deg, rgba(78,161,255,.16), transparent 60%), rgba(18,32,50,.82); color: #fff; }
+  .dash-map-panel .dash-card-toggle .ico { font-size: 16px; color: #7fc0ff; line-height: 1; }
+  .dash-map-panel .dash-card-toggle b { font-size: 10.5px; font-weight: 600; }
+  .dash-map-panel .dash-card-toggle small { font-size: 8.5px; color: #7f93ad; text-align: center; line-height: 1.35; }
   .dash-map-panel .dash-card .d .pos, .dash-map-panel .dp-mini b.pos { color: #ff8a8a; }
   .dash-map-panel .dash-card .d .neg, .dash-map-panel .dp-mini b.neg { color: #58d68d; }
   .dash-map-panel .grp { margin: 14px 0 7px; color: #cfe0f5; font-size: 12px; font-weight: 600;
@@ -630,24 +646,48 @@
     background: #1a2838; border: 1px solid #2c3d52; border-radius: 9px; padding: 8px 10px; }
   .dash-map-panel .dp-mini span { color: #8fa4bd; font-size: 11px; }
   .dash-map-panel .dp-mini b { color: #eaf2ff; font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .dash-map-panel .dp-note { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #2c3d52;
+  .dash-map-panel .dp-note { margin-top: auto; padding-top: 10px; border-top: 1px dashed #2c3d52;
     color: #7f93ad; font-size: 11px; line-height: 1.8; }
-  /* 地图下侧：区域指标速览（地图画布/CSS 不动，仅追加展示区） */
-  .dash-below { flex: 1 1 auto; min-height: 0; margin-top: 14px; padding: 12px; border: 1px solid #22344a; border-radius: 12px;
-    background: linear-gradient(150deg, rgba(78,161,255,.08), transparent 60%), var(--panel2); }
-  .dash-below-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
-    margin-bottom: 10px; color: #cfe0f5; font-size: 12px; font-weight: 600; }
-  .dash-below-head span { color: #7f93ad; font-size: 11px; font-weight: 400; }
-  .dash-below-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
-  .dash-below-item { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
-    padding: 8px 10px; border: 1px solid #2c3d52; border-radius: 9px; background: #122033; }
-  .dash-below-item .nm { color: #dce9fa; font-size: 11.5px; white-space: nowrap; }
-  .dash-below-item .nm i { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
+  /* 地图左上角：区域公司排行榜表格（叠加在地图画布上） */
+  .dash-below { position: absolute; top: 12px; left: 12px; z-index: 5; width: min(238px, calc(100% - 24px));
+    margin: 0; padding: 8px 10px; border: 1px solid rgba(53,80,113,.92); border-radius: 10px;
+    background: linear-gradient(150deg, rgba(18,38,61,.94), rgba(12,24,39,.92));
+    box-shadow: 0 10px 26px rgba(0,0,0,.34); backdrop-filter: blur(6px); }
+  .dash-below-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+    margin-bottom: 4px; color: #cfe0f5; font-size: 10.5px; font-weight: 600; }
+  .dash-below-head span { color: #7f93ad; font-size: 9px; font-weight: 400; }
+  .dash-below-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: start; }
+  .dash-below-item { display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+    padding: 5px 8px; border: 1px solid #2c3d52; border-radius: 8px; background: #122033; }
+  .dash-below-item .nm { color: #dce9fa; font-size: 10.5px; white-space: nowrap; }
+  .dash-below-item .nm i { display: inline-block; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%;
     background: var(--tc, #4ea1ff); box-shadow: 0 0 8px var(--tc, #4ea1ff); }
-  .dash-below-item .vl { color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dash-below-item .vl { color: #fff; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* 地图区域正下方：项目状态 × 时间窗数据模型整行横排占满 */
+  .dash-model-full { margin-top: 16px; }
+  .dash-model-full .grp { margin: 0 0 8px; color: #cfe0f5; font-size: 12px; font-weight: 600;
+    border-left: 3px solid var(--accent, #4ea1ff); padding-left: 8px; }
+  .dash-model-full .pm-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 32%); gap: 16px; align-items: start; }
+  .dash-model-full .pm-sub { margin-top: 0; }
+  .dash-model-full .pm-qa { margin-top: 10px; }
+  @media (max-width: 1100px) { .dash-model-full .pm-grid { grid-template-columns: 1fr; } }
   .dash-below-item .vl small { color: #8fa4bd; font-size: 10px; font-weight: 400; }
   .dash-below-item .vl small.pos { color: #ff8a8a; }
   .dash-below-item .vl small.neg { color: #58d68d; }
+  .dash-below .dash-rank { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .dash-below .dash-rank th, .dash-below .dash-rank td { padding: 2px 3px; border-bottom: 1px solid rgba(44,61,82,.55);
+    font-size: 9.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-align: center; }
+  .dash-below .dash-rank th { color: #7f93ad; font-weight: 500; text-align: center; }
+  .dash-below .dash-rank th.rk, .dash-below .dash-rank td.rk { width: 26px; text-align: center; color: #7f93ad; }
+  .dash-below .dash-rank th.num, .dash-below .dash-rank td.num { text-align: center; font-variant-numeric: tabular-nums; }
+  .dash-below .dash-rank td { color: #dce9fa; }
+  .dash-below .dash-rank tr:last-child td { border-bottom: 0; }
+  .dash-below .dash-rank td.nm i { display: inline-block; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%;
+    background: var(--tc, #4ea1ff); box-shadow: 0 0 6px var(--tc, #4ea1ff); }
+  .dash-below .dash-rank td.val { color: #fff; font-weight: 700; }
+  .dash-below .dash-rank td.pos { color: #ff8a8a; font-weight: 600; }
+  .dash-below .dash-rank td.neg { color: #58d68d; font-weight: 600; }
   /* 右侧面板下侧：经营洞察占位区（口径后续再定） */
   .dash-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .dash-more > div { padding: 10px 11px; border: 1px solid #2c3d52; border-radius: 10px;
@@ -852,7 +892,7 @@
   .dash-flow-detail .detail-empty { color: #8fa4bd; font-size: 11px; padding: 14px; text-align: center;
     border: 1px dashed #2c3d52; border-radius: 10px; background: rgba(22,36,55,.45); }
   @media (max-width: 700px) { .dash-map-panel .dash-cards, .dash-map-panel .dp-mini,
-    .dash-below-grid, .dash-more { grid-template-columns: 1fr; } }
+    .dash-more { grid-template-columns: 1fr; } .dash-below-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   /* 映射指标胶囊下拉：与集团/区域标签同一行右侧，深色玻璃质感 + 聚焦高亮 */
   .dash-map-metric { flex: 0 0 auto; height: 34px; display: inline-flex; align-items: center; gap: 6px;
     padding: 0 9px 0 11px; border: 1px solid #2c4a69; border-radius: 9px; white-space: nowrap;
@@ -949,17 +989,18 @@
         </label>
       </div>
       <div class="dash-map-box" id="dashMapBox">
-        <div id="dashMap3D" style="width:100%;flex:0 0 420px;height:420px"></div>
+        <div id="dashMap3D" style="width:100%;flex:0 0 350px;height:350px"></div>
         <div class="dash-map-fx" id="dashMapFx"></div>
         <div class="dash-map-tip" id="dashMapTip"></div>
+        <div class="dash-below" id="dashMapBelow"></div>
       </div>
-      <div class="dash-below" id="dashMapBelow"></div>
     </div>
     <div class="dash-map-panel" id="dashMapPanel">
       <h4>集团汇总</h4>
       <div class="hint">正在加载集团汇总数据…</div>
     </div>
   </div>
+  <div class="dash-model-full" id="dashModelLeft"></div>
   <div class="dash-waterfall" id="dashWaterfallBox">
     <div class="dash-sec"><span class="t">区域半收付瀑布模型</span><span class="unit" id="wfUnit"></span></div>
     <div class="wf-controls">
@@ -1149,7 +1190,8 @@ const state = { table: "ledger", page: 1, size: 15, month: null, filterSel: {},
                 regionCfg: null,  // 系统设置·区域公司配置（区域公司利润分析行名单/行序来源，2026-11-27）
                 paData: null,  // 项目分析数据（/api/project_analysis）
                 paSel: { dims: null, main: null, dir: "all", sort: null, region: null, attr: "", status: "", key: "", keyConds: ["cost_rev", "bsf_yoy"], q: "", legal: true, open: "" },
-                dashView: "yoy" };  // 首页金额卡对比视图：yoy=同比 / mom=单月新增环比（2026-12-14 用户确定）
+                dashView: "yoy",  // 首页金额卡对比视图：yoy=同比 / mom=单月新增环比（2026-12-14 用户确定）
+                dashCardMode: "money" };  // 首页汇总卡片模式：money=经营指标 / cost=主要成本项
                 // main=主维度（同比上涨/下降判定与默认排序依据，null=跟随第一个勾选维度）；
                 // sort={dim,col:"cur"|"prev"|"diff"|"yoy",asc} 表头点击排序（null=按 dir 默认排序）；
                 // key=重点项目筛选：""全部 / "key"仅重点 / "other"排除重点；
@@ -3710,29 +3752,47 @@ const DASH_MONEY = [
   ["profit", "净利润不含计提总部管理费"], ["cash_excl", "累计回收现金收入（不含税）"],
   ["bsf_profit", "半收付净利润不含计提总部管理费"],
 ];
+const DASH_COST = [
+  ["cost_fee", "成本费用"], ["labor_cost", "人力成本"], ["eng_cost", "工程成本"],
+  ["energy_net", "能耗成本净额"], ["mgmt_expense", "管理费用"],
+];
 const DASH_YOYS = [
   ["yoy_cost", "成本费用同比（额）"], ["yoy_bsf_amt", "考核净利润未含管理费同比"],
   ["yoy_bsf_rate", "半收付净利润率同比"], ["yoy_cashback", "含税回款额同比"],
 ];
 const dashNum = (v, pct) => (v == null || !isFinite(v)) ? "—" : (pct ? Number(v).toFixed(2) + "%" : wan(v));
 const dashCls = v => (v == null || !isFinite(v)) ? "" : (v > 0 ? "pos" : (v < 0 ? "neg" : ""));
+function dashToggleCardMode() {
+  state.dashCardMode = state.dashCardMode === "cost" ? "money" : "cost";
+  renderDashPanel(state.dashRegion);
+}
 function dashMoneyCards(cur, prev, accent, mom, view) {
   const momView = view === "mom";
-  return DASH_MONEY.map(([k, label]) => {
+  const costMode = state.dashCardMode === "cost";
+  const list = costMode ? DASH_COST : DASH_MONEY;
+  const tone = costMode
+    ? (v => (v == null || !isFinite(v)) ? "" : (v > 0 ? "neg" : (v < 0 ? "pos" : "")))
+    : dashCls;
+  const cards = list.map(([k, label]) => {
     const c = (cur || {})[k] || 0, p = (prev || {})[k] || 0;
     const diff = c - p, rate = p === 0 ? null : diff / Math.abs(p) * 100;
     const mm = ((mom || {})[k]) || {};
     const mdiff = mm.diff, mrate = mm.rate;
     const main = momView ? (mm.inc == null ? 0 : mm.inc) : c;
     const detail = momView
-      ? `上月新增 ${wan(mm.prev_inc || 0)} ｜ 环比 <span class="${dashCls(mdiff)}">${dashNum(mdiff)}</span> <span class="${dashCls(mrate)}">(${dashNum(mrate, true)})</span>`
-      : `去年 ${wan(p)} ｜ 同比 <span class="${dashCls(diff)}">${dashNum(diff)}</span> <span class="${dashCls(rate)}">(${dashNum(rate, true)})</span>`;
-    return `<div class="dash-card" style="--ac:${accent}; background:linear-gradient(150deg, ${accent}18, transparent 55%), var(--panel)">
-       <div class="k">${label}<span class="sub">万元 · ${momView ? "本月新增" : "今年"}</span></div>
+      ? `上月新增 ${wan(mm.prev_inc || 0)} ｜ 环比 <span class="${tone(mdiff)}">${dashNum(mdiff)}</span> <span class="${tone(mrate)}">(${dashNum(mrate, true)})</span>`
+      : `去年 ${wan(p)} ｜ 同比 <span class="${tone(diff)}">${dashNum(diff)}</span> <span class="${tone(rate)}">(${dashNum(rate, true)})</span>`;
+    const ac = costMode ? "#e6b45c" : accent;
+    return `<div class="dash-card${costMode ? " cost" : ""}" style="--ac:${ac}; background:linear-gradient(150deg, ${ac}18, transparent 55%), var(--panel)">
+       <div class="k"><span class="name">${label}</span><span class="sub">万元 · ${momView ? "本月新增" : "今年"}</span></div>
        <div class="v">${wan(main)}<small>万元</small></div>
        <div class="d">${detail}</div>
      </div>`;
   }).join("");
+  const toggle = `<button type="button" class="dash-card-toggle" onclick="dashToggleCardMode()" title="${costMode ? "切回经营指标卡片" : "切换到主要成本项"}">`
+    + `<span class="ico">⇄</span><b>${costMode ? "返回经营指标" : "切换成本项"}</b>`
+    + `<small>${costMode ? "营收 / 回款 / 利润" : "成本 / 人力 / 工程 / 能耗 / 管理"}</small></button>`;
+  return cards + toggle;
 }
 function dashMiniCards(row) {
   return DASH_YOYS.map(([k, label]) => {
@@ -3800,14 +3860,20 @@ function dashProjectModel(rg) {
   const unVal = met[0] === "discount" ? Math.abs(Number(un[field]) || 0) : (Number(un[field]) || 0);
   return `<div class="pm-tabs">${tabHtml}</div>`
     + `<div class="pm-unit">单位：万元 · ${esc(met[2])} · ${rg ? esc(rg) : "集团汇总"}</div>`
-    + `<table class="pm-table"><thead><tr><th>状态</th>${wins.map(w => `<th title="${esc(winName[w])}">${esc(winShort[w])}</th>`).join("")}<th>合计</th></tr></thead>`
-    + `<tbody>${body}<tr class="pm-sum"><th>合计</th>${sumCells}${cellHtml(total, null)}</tr></tbody></table>`
-    + `<div class="pm-sub">区域排名（${rg ? "本区域占集团" : "TOP 3"}）</div>`
+    + `<div class="pm-grid">`
+    + `<div class="pm-left"><table class="pm-table"><thead><tr><th>状态</th>${wins.map(w => `<th title="${esc(winName[w])}">${esc(winShort[w])}</th>`).join("")}<th>合计</th></tr></thead>`
+    + `<tbody>${body}<tr class="pm-sum"><th>合计</th>${sumCells}${cellHtml(total, null)}</tr></tbody></table></div>`
+    + `<div class="pm-right"><div class="pm-sub">区域排名（${rg ? "本区域占集团" : "TOP 3"}）</div>`
     + `<table class="pm-rank"><thead><tr><th>区域</th><th>金额</th><th>占比</th></tr></thead><tbody>${rankRows || `<tr><td colspan="3">—</td></tr>`}</tbody></table>`
-    + `<div class="pm-qa"><span>状态/时间未匹配</span><b>${Number(rd.unmatched_rows) || 0} 行</b><span>${esc(met[2])} ${wan0(unVal)} 万</span></div>`;
+    + `<div class="pm-qa"><span>状态/时间未匹配</span><b>${Number(rd.unmatched_rows) || 0} 行</b><span>${esc(met[2])} ${wan0(unVal)} 万</span></div></div>`
+    + `</div>`;
 }
 function dashPanelMore(rg) {
   return `<div class="grp">项目状态 × 时间窗数据模型</div><div class="dash-pmodel">${dashProjectModel(rg)}</div>`;
+}
+function renderDashModel(rg) {
+  const box = document.getElementById("dashModelLeft");
+  if (box) box.innerHTML = dashPanelMore(rg);
 }
 async function dashInsightGo(s) {
   let f;
@@ -3837,17 +3903,21 @@ function dashMetricLabel(key) {
 function renderDashBelow() {
   const box = document.getElementById("dashMapBelow");
   if (!box) return;
-  const rows = (((state.dashData || {}).rc) || {}).rows || [];
   const metric = (document.getElementById("dashMapMetric") || {}).value || "revenue";
   const label = dashMetricLabel(metric);
-  const items = rows.map(r => {
+  const rows = [...((((state.dashData || {}).rc) || {}).rows || [])]
+    .sort((a, b) => (((b.cur || {})[metric] || 0) - ((a.cur || {})[metric] || 0)));
+  const body = rows.map((r, i) => {
     const c = (r.cur || {})[metric] || 0, p = (r.prev || {})[metric] || 0, diff = c - p;
-    return `<div class="dash-below-item" style="--tc:${dashColorOf(r.region)}">` +
-      `<span class="nm"><i></i>${esc(r.region)}</span>` +
-      `<span class="vl">${dashW(c)} <small>万</small> <small class="${dashCls(diff)}">${dashNum(diff)}</small></span></div>`;
+    return `<tr style="--tc:${dashColorOf(r.region)}">` +
+      `<td class="rk">${i + 1}</td>` +
+      `<td class="nm"><i></i>${esc(r.region)}</td>` +
+      `<td class="num val">${dashW(c)}</td>` +
+      `<td class="num ${dashCls(diff)}">${dashNum(diff)}</td></tr>`;
   }).join("");
-  box.innerHTML = `<div class="dash-below-head">区域指标速览<span>${label} · 万元 · 同比差额</span></div>` +
-    `<div class="dash-below-grid">${items || `<div class="hint">当前账期暂无区域数据</div>`}</div>`;
+  box.innerHTML = `<div class="dash-below-head">区域公司排行榜<span>${label} · 万元 · 同比差额</span></div>` +
+    `<table class="dash-rank"><thead><tr><th class="rk">#</th><th>区域公司</th><th class="num">金额(万元)</th><th class="num">同比</th></tr></thead>` +
+    `<tbody>${body || `<tr><td colspan="4" class="hint">当前账期暂无区域数据</td></tr>`}</tbody></table>`;
 }
 
 const DASH_FLOW_STATES = ["未进场", "已进场", "待撤场", "已撤场"];
@@ -5225,23 +5295,22 @@ function renderDashPanel(rg) {
     panel.innerHTML = `<div class="dash-headrow"><h4>集团汇总</h4>${dashViewToggle()}</div>` +
       `<div class="p-sub">集团 7 区域合计 ｜ 数据月份 ${month}</div>` +
       `<div class="dash-cards">${dashMoneyCards(rt.cur, rt.prev, "#4ea1ff", rt.mom, state.dashView)}</div>` +
-      `<div class="grp">同比单列</div><div class="dp-mini">${dashMiniCards(rt)}</div>` +
-      dashPanelMore(rg) +
-      `<div class="dp-note">上方金额卡口径与「区域公司数据表」一致；下方项目经营线索取自 /api/rep_data 的「业态 × 项目状态 × 时间窗 × 区域」聚合（首页口径不过滤法人），金额万元，点击矩阵单元格或区域排名行跳转据项目状态分析并自动套用维度。</div>`;
+      `<div class="dp-note">上方金额卡口径与「区域公司数据表」一致；区域公司排行榜见地图左上角；项目状态 × 时间窗数据模型见地图区域正下方（整行横排），取自 /api/rep_data 的「业态 × 项目状态 × 时间窗 × 区域」聚合（首页口径不过滤法人），金额万元，点击矩阵单元格或区域排名行跳转据项目状态分析并自动套用维度。</div>`;
+    renderDashModel(rg);
     return;
   }
   const row = rows.find(r => r.region === rg);
   if (!row) {
     panel.innerHTML = `<h4>${esc(rg)} · 区域详情</h4><div class="hint">该区域在当前账期无数据。</div>`;
+    renderDashModel(rg);
     return;
   }
   const cur = row.cur || {}, prev = row.prev || {};
   panel.innerHTML = `<div class="dash-headrow"><h4>${esc(rg)} · 区域详情</h4>${dashViewToggle()}</div>` +
     `<div class="p-sub">${((rcfg && rcfg.cities) || []).join(" · ") || "区域公司"} ｜ 数据月份 ${month}</div>` +
     `<div class="dash-cards">${dashMoneyCards(cur, prev, accent, row.mom, state.dashView)}</div>` +
-    `<div class="grp">同比单列</div><div class="dp-mini">${dashMiniCards(row)}</div>` +
-    dashPanelMore(rg) +
-    `<div class="dp-note">上方金额卡口径与「区域公司数据表」一致；下方项目经营线索按当前区域过滤，取自 /api/rep_data 的「业态 × 项目状态 × 时间窗」聚合（首页口径不过滤法人），金额万元，点击矩阵单元格或区域排名行跳转据项目状态分析并自动套用维度。</div>`;
+    `<div class="dp-note">上方金额卡口径与「区域公司数据表」一致；区域公司排行榜见地图左上角；项目状态 × 时间窗数据模型见地图区域正下方（整行横排，按当前区域过滤），取自 /api/rep_data 的「业态 × 项目状态 × 时间窗」聚合（首页口径不过滤法人），金额万元，点击矩阵单元格或区域排名行跳转据项目状态分析并自动套用维度。</div>`;
+  renderDashModel(rg);
 }
 
 // ── 旧 BI 图表函数（已取消，保留占位避免旧调用报错）──
