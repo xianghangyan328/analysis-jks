@@ -795,6 +795,11 @@ def api_waterfall(cur, qs):
         hit = next((r for r in region_opts if r["id"] == rid), None)
         if hit:
             cond, args, label = "AND region=%s", [hit["name"]], hit["name"]
+    elif scope == "all_regions":
+        names = [r["name"] for r in region_opts]
+        cond = "AND region IN (" + ",".join(["%s"] * len(names)) + ")" if names else "AND 1=0"
+        args = names
+        label = "全部区域"
     elif scope in ("area", "project"):
         if scope == "area":
             acode = (qs.get("area_code", [""])[0] or "").strip()
@@ -885,6 +890,10 @@ def api_waterfall(cur, qs):
 
     cur_v = pack(qc, bc, ucc - ucy)
     prev_v = pack(qp, bp, ut - ub)
+    cur_v["adj_cur_now"] = ucc
+    cur_v["adj_cur_last1231"] = ucy
+    prev_v["adj_prev_target"] = ut
+    prev_v["adj_prev_before1231"] = ub
     keys = ("revenue", "cost_total", "cash_incl", "bsf_profit", "adj_amount", "bsf_adj")
     yoy = {k: round(cur_v[k] - prev_v[k], 2) for k in keys}
     yoy_rate = {k: (None if not prev_v[k] else round((cur_v[k] - prev_v[k]) / abs(prev_v[k]) * 100, 2))

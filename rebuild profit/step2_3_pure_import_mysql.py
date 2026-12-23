@@ -159,7 +159,7 @@ COL_TYPES = {
     "sales_expense": "sales_expense DECIMAL(18,2) NULL COMMENT '销售费用(半收付表)'",
     "management_expense": "management_expense DECIMAL(18,2) NULL COMMENT '管理费用(半收付表)'",
     "finance_expense": "finance_expense DECIMAL(18,2) NULL COMMENT '财务费用(半收付表)'",
-    "income_tax": "income_tax DECIMAL(18,2) NULL COMMENT '所得税(半收付表,不含管理费口径)'",
+    "income_tax": "income_tax DECIMAL(18,2) NULL COMMENT '所得税(半收付表原列)'",
 }
 
 
