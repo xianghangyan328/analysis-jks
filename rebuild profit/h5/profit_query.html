@@ -2323,6 +2323,7 @@ async function saveRule() {
 }
 
 async function showProfitAnalysis() {
+  state.repLegal = "all";  // 进入区域公司利润分析默认不勾选“过滤法人”
   document.getElementById("grpReport").classList.remove("collapsed");
   ["baseView", "reportView", "qualityView", "acView", "paView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
