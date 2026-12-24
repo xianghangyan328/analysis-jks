@@ -219,6 +219,12 @@
   #repTable thead tr:nth-child(2) th.th-cost,
   #repTable thead tr.doc-row th.th-cost,
   #drillPop table.drill-t th.th-cost { background: #c2410c; color: #fff; }
+  /* 钻取弹窗表头美化（2026-12-24 用户确定）：表头居中；半收付调整账期后三列深红底白字；含税回款同比紫色底白字 */
+  #drillPop table.drill-t thead th { text-align: center; }
+  #drillPop table.drill-t th.th-dr-hl { background: #7a1f24; color: #fff; }
+  #drillPop table.drill-t th.th-dr-hl span { color: #fff; }
+  #drillPop table.drill-t th.th-purple { background: #6d28d9; color: #fff; }
+  #drillPop table.drill-t th.th-purple span { color: #f3e8ff; }
   #repTable thead th.th-cost .doc-inline,
   #repTable thead tr.doc-row th.th-cost .doc-body,
   #repTable thead tr.doc-row th.th-cost .doc-chip,
@@ -226,7 +232,10 @@
   #repTable thead tr.doc-row th.th-cost .doc-chip { background: rgba(255,255,255,.16);
     box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }
   /* 表格外筛选条（业态 / 项目状态 / 时间条件） */
-  .rep-filterbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .rep-filterbar { display: flex; gap: 8px 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  /* 拆分规则筛选项单起一行（规则项多选 + 显示规则外数据），避免筛选项挤变形（2026-12-24 用户确定） */
+  .rep-filterbar .rep-rule-items { flex-basis: 100%; margin-left: 0 !important; row-gap: 6px; }
+  .rep-filterbar .rep-rule-items label { display: inline-flex; align-items: center; gap: 4px; }
   .rep-filterbar label { font-size: 12px; color: var(--muted); }
   .rep-filterbar select { background: var(--panel); border: 1px solid var(--border); color: #cde2ff;
                           border-radius: 6px; font-size: 12px; padding: 6px 9px; cursor: pointer; outline: none; }
@@ -301,7 +310,7 @@
   #drillPop .scroll table.drill-t { margin-top: 0; }
   /* 派生弹窗：同比额为负的项目整行高亮（2026-12-03 用户确定），结果列绿字加粗 */
   #drillPop table.drill-t tr.neg td { background: rgba(63, 185, 80, .10); }
-  #drillPop table.drill-t tr.neg td:last-child { color: #4ade80; font-weight: 600; }
+  #drillPop table.drill-t tr.neg td.res-cell { color: #4ade80; font-weight: 600; }
   /* 两级派生：中间派生列可点击下钻（2026-12-03 用户确定） */
   #drillPop table.drill-t td.nest, #drillPop table.drill-t th.nest { cursor: pointer; }
   #drillPop table.drill-t td.nest { color: var(--gold); }
@@ -1219,6 +1228,8 @@ const state = { table: "ledger", page: 1, size: 15, month: null, filterSel: {},
                 anaOpen: "",  // 区域公司利润分析列选择下拉当前展开项（res/gov/co）
                 repLegal: "all",  // 报表法人过滤：all=不过滤（默认）/ exclude=过滤（2026-12-23 用户确定）
                 repRule: "",  // 据项目状态分析：当前选用的拆分规则编码（空=不拆分，2026-12-24 用户确定）
+                repRuleItems: null,  // 规则项多选（拆分规则下的类别键数组；null=默认全选）
+                repRuleShowOther: true,  // 是否展示规则外数据（都不是/其他/未打标）
                 repSplitOpen: new Set(),  // 已展开互斥类别二级行的行键集合
                 splitRules: [], splitRuleFields: [],  // 系统设置·拆分规则配置缓存
                 repUn: true,  // 据项目状态分析：勾选后表末「异常数据」行计入总合计（组小计不含，2026-12-03 用户确定默认勾选）
@@ -1347,11 +1358,11 @@ const REP_HEADERS = [
   { label: "其中：能耗成本", subs: ["去年", "今年"] },
   { label: "能耗成本净额", subs: ["去年", "今年"] },
   { label: "管报净利润", subs: ["去年", "今年"] },
-  { label: "累计回收现金收入（含税）", subs: ["去年", "今年"] },
   { label: "半收付净利润（调整账期前）", subs: ["去年", "今年"] },
   { label: "当年的未达账期调整金额", subs: ["截至去年1231", "截至当年未达账期"] },
   { label: "前年的未达账期调整金额", subs: ["截至前年1231"] },
   { label: "截至去年1月至目标月的未达账期", subs: [""], wrap: true },
+  { label: "累计回收现金收入（含税）", subs: ["去年", "今年"] },
   { label: "去年半收付净利润（调整账期后）", subs: [""], wrap: true },
   { label: "当年半收付净利润（调整账期后）", subs: [""], wrap: true },
   { label: "半收付净利润同比额（调整账期后）", subs: [""], wrap: true },
@@ -1374,7 +1385,7 @@ const REP_PAIR = i => {
   const s = REP_HEADERS[i]?.subs || [];
   return s.length === 2 && s[0] === "去年" && s[1] === "今年";
 };
-const repSubs = i => REP_PAIR(i) ? REP_HEADERS[i].subs.concat(["同比值", "百分点"]) : REP_HEADERS[i].subs;
+const repSubs = i => REP_PAIR(i) ? REP_HEADERS[i].subs.concat(["同比值", "同比率"]) : REP_HEADERS[i].subs;
 const repPairMetric = m => REP_DATA_COLS.some((it, i) => it && it.m === m && REP_PAIR(i));
 const repNum = v => v != null && !(typeof v === "number" && !isFinite(v));
 // 同比统一口径：差额=今年−去年（万元），百分点=(今年−去年)/|去年|×100；去年为 0 时百分点不可计算
@@ -1435,11 +1446,11 @@ const REP_DATA_COLS = [
   { m: "energy_cost" },                               // 8 其中：能耗成本
   { m: "energy_minus_service" },                      // 9 能耗成本净额(派生=能耗成本-能源服务收入)
   { m: "assess_net_profit" },                         // 10 管报净利润(权责·考核净利润未含管理费)
-  { m: "cash_income_incl_tax" },                      // 11 累计回收现金收入(含税)←半收付
-  { m: "bsf_net_profit" },                            // 12 半收付净利润(调整账期前)←半收付
-  { m: "unreached_cur", subs: ["y1231", "cur"] },     // 13 当年的未达账期调整金额：截至去年1231←欠费·去年表 / 截至当年未达账期←欠费·今年表
-  { m: "unreached_before", subs: ["y1231"] },         // 14 前年的未达账期调整金额：截至前年1231←欠费·前年表
-  { m: "unreached_target", subs: ["y1231"] },         // 15 截至去年1月至目标月的未达账期←欠费·目标月表(单一业权←台账回填)
+  { m: "bsf_net_profit" },                            // 11 半收付净利润(调整账期前)←半收付
+  { m: "unreached_cur", subs: ["y1231", "cur"] },     // 12 当年的未达账期调整金额：截至去年1231←欠费·去年表 / 截至当年未达账期←欠费·今年表
+  { m: "unreached_before", subs: ["y1231"] },         // 13 前年的未达账期调整金额：截至前年1231←欠费·前年表
+  { m: "unreached_target", subs: ["y1231"] },         // 14 截至去年1月至目标月的未达账期←欠费·目标月表(单一业权←台账回填)
+  { m: "cash_income_incl_tax" },                      // 15 累计回收现金收入(含税)←半收付（2026-12-24 用户确定移到去年半收付净利润（调整账期后）前）
   { m: "bsf_net_profit_adj", subs: ["v"] },           // 16 去年半收付净利润（调整账期后）= 半收付净利润·去年 + 目标月未达账期 − 前年未达账期(派生)
   { m: "bsf_net_profit_cur_adj", subs: ["v"] },       // 17 当年半收付净利润（调整账期后）= 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231(派生)
   { m: "bsf_net_profit_yoy_amt", subs: ["v"] },       // 18 半收付净利润同比额 = 当年调整后 − 去年调整后(派生，2026-12-02 用户确定)
@@ -1460,13 +1471,13 @@ const REP_COL_DOC = [
   "权责表·能耗成本求和",
   "派生 = 能耗成本 − 能源服务收入（权责表，去年/今年分别相减）",
   "权责表·考核净利润（未含管理费）求和",
-  "半收付表·现金收入（含税）求和",
   "半收付表·考核净利润求和",
   // 2026-12-03 用户确定：两个细项分别标注各自源表（对象 = 按子列分别渲染口径格）
   { y1231: "欠费表·去年欠费明细「大业主未到账期金额」求和（业权属性=单一业权）",
     cur: "欠费表·今年欠费明细「大业主未到账期金额」求和（业权属性=单一业权）" },
   "欠费表·前年欠费明细「大业主未到账期金额」求和（业权属性=单一业权，截至前年1231）",
   "欠费表·目标月欠费明细「大业主未到账期金额」求和（业权属性=单一业权，截至去年1月至目标月）",
+  "半收付表·现金收入（含税）求和",
   "派生 = 去年半收付净利润（调整账期前） + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231",
   "派生 = 今年半收付净利润（调整账期前） + 当年的未达账期调整金额·截至当年未达账期 − 当年的未达账期调整金额·截至去年1231",
   "派生 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）",
@@ -1641,7 +1652,11 @@ function renderStatusReport() {
   // 多选并集（2026-12-03 用户确定）：业态/项目状态/时间条件勾中任一即包含；空选集=0 行（默认全选，见上）
   const groups = allGroups.filter(g =>
     f.biz.includes(g.biz) && f.status.includes(g.status) && f.cond.includes(g.win));
-  const D = state.repData && state.repData.month === state.month ? state.repData.data : null;
+  const Dfull = state.repData && state.repData.month === state.month ? state.repData.data : null;
+  // 拆分规则筛选（规则项多选 / 显示规则外数据）：按所选类别汇总主表数据；默认全选=全量不变
+  const splitFilterKeys = (state.repData && state.repData.month === state.month) ? repRuleActiveKeys() : null;
+  const Df = (Dfull && splitFilterKeys) ? repFilteredData(splitFilterKeys) : null;
+  const D = Df || Dfull;
   // 逐表头项输出数据列：同比两列由前端按 prev/cur 生成，不写入取数配置；未定义项整项占位
   REP_DATA_COLS.forEach((it, i) => {
     const expected = REP_PAIR(i) ? 2 : REP_HEADERS[i].subs.length;
@@ -1704,6 +1719,7 @@ function renderStatusReport() {
   const tot = {};
   const isSplit = !!(state.repData && state.repData.rule && state.repData.tag_data);
   const splitGroups = isSplit ? repSplitGroups() : [];
+  const splitShown = new Set(isSplit ? repRuleSelectedGroupKeys() : []);
   let html = "";
   groups.forEach(g => {
     const sub = {};
@@ -1711,20 +1727,22 @@ function renderStatusReport() {
       const rk = `${g.biz}|${g.status}|${g.code}|${rg}`;
       acc(sub, rowCell(g, rg));
       acc(tot, rowCell(g, rg));
-      // 命中判定排除「都不是（其他/未打标）」组（全 0 类别不算命中，避免无标签行整列高亮）
+      // 命中判定排除「都不是（其他/未打标）」组，且仅按当前纳入主表的规则项判定
       const hitGroups = isSplit
-        ? splitGroups.filter(gr => !gr.is_none && repSplitHasData(gr.key, rk)) : [];
+        ? splitGroups.filter(gr => !gr.is_none && splitShown.has(gr.key) && repSplitHasData(gr.key, rk)) : [];
       const opened = hitGroups.length > 0 && state.repSplitOpen.has(rk);
       const winCell = (hitGroups.length > 0)
         ? `<td class="dim win-hit" title="命中 ${hitGroups.length} 个拆分类别，点击${opened ? "收起" : "展开"}二级聚合行" onclick="repToggleSplit('${rk}')">`
           + `<span class="arrow">${opened ? "▾" : "▸"}</span>${g.cond}<span class="cnt">${hitGroups.length}</span></td>`
         : `<td class="dim">${g.cond}</td>`;
-      html += `<tr data-key="${rk}"><td class="biz-${g.cls}">${g.biz}</td><td>${g.status}</td>${winCell}<td>${rg}</td>` +
+      const groupsAttr = splitFilterKeys ? ` data-groups="${esc(splitFilterKeys.join(","))}"` : "";
+      html += `<tr data-key="${rk}"${groupsAttr}><td class="biz-${g.cls}">${g.biz}</td><td>${g.status}</td>${winCell}<td>${rg}</td>` +
         cellsFrom(rowCell(g, rg)) + `</tr>`;
-      // 互斥类别二级行：与父行同指标列，合计＝父行全量；点击数字穿透带 rule/group
+      // 互斥类别二级行：与父行同指标列，合计＝父行（筛选后）；点击数字穿透带 rule/group
       if (opened) {
         const grColors = repSplitGroupColors(splitGroups);
         splitGroups.forEach(gr => {
+          if (!splitShown.has(gr.key)) return;  // 规则项 / 规则外筛选后只展示纳入的类别
           const cell = (state.repData.tag_data[gr.key] || {})[rk] || {};
           const [bg, fg] = grColors[gr.key] || ["#1d242c", "#a9b7c6"];
           html += `<tr class="rep-subrow" data-key="${rk}" data-group="${gr.key}" data-rule="${esc(state.repRule)}" style="--sr-bg:${bg};--sr-fg:${fg}">`
@@ -1829,6 +1847,19 @@ function renderRepFilterBar(allGroups) {
     + `<option value="">拆分规则：不拆分</option>`
     + ruleOpts.map(r => `<option value="${esc(r.code)}"${state.repRule === r.code ? " selected" : ""}>拆分规则：${esc(r.code)} · ${esc(r.name)}</option>`).join("")
     + `</select>`;
+  // 选中拆分规则后显示：规则项多选 + 是否展示规则外数据（2026-12-24 用户确定）
+  const ruleObj = state.repData && state.repData.rule;
+  const ruleItems = ruleObj ? (ruleObj.groups || []).filter(g => !g.is_none) : [];
+  const selItems = repRuleItemsSel();
+  const ruleFilterHtml = (ruleObj && state.repRule && ruleItems.length)
+    ? `<span class="rep-rule-items" style="margin-left:10px;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">`
+      + `<span style="color:var(--muted)">规则项：</span>`
+      + ruleItems.map(g => `<label><input type="checkbox" ${selItems.has(g.key) ? "checked" : ""}`
+          + ` onchange="onRepRuleItemToggle('${esc(g.key)}',this.checked)">${esc(g.label)}</label>`).join("")
+      + `<label title="规则外数据 = 不属于规则内标签类别的项目（都不是/其他/未打标）"><input type="checkbox" ${state.repRuleShowOther ? "checked" : ""}`
+          + ` onchange="onRepRuleOther(this.checked)">显示规则外数据</label>`
+      + `</span>`
+    : "";
   bar.innerHTML = dd("biz", "业态：", repBizs().map(([b]) => b))
     + dd("status", "项目状态：", ["已进场", "已撤场", "待撤场", "未进场"])
     + dd("cond", "时间条件：", wins)
@@ -1842,7 +1873,8 @@ function renderRepFilterBar(allGroups) {
     + `<span style="cursor:pointer" onclick="event.preventDefault();repUnDrill()">加入异常数据</span></label>`
     + (any ? `<button class="rep-clear" onclick="repResetSel()">恢复全选</button>` : "")
     + `<button class="rep-export" onclick="exportRep('total')">合计导出</button>`
-    + `<button class="rep-export" onclick="exportRep('all')">全表导出</button>`;
+    + `<button class="rep-export" onclick="exportRep('all')">全表导出</button>`
+    + ruleFilterHtml;
 }
 // 恢复默认 = 四个筛选项全部勾上（2026-12-03 用户确定，替代原「清除筛选」语义）
 function repResetSel() {
@@ -1851,6 +1883,8 @@ function repResetSel() {
     status: ["已进场", "已撤场", "待撤场", "未进场"],
     cond: [...new Set(allGroups.map(g => g.win))],
     region: cfgRegions() };
+  state.repRuleItems = null;
+  state.repRuleShowOther = true;
   renderStatusReport();
 }
 // 只重绘筛选条（展开/收起面板用，不重绘表格）
@@ -1876,8 +1910,11 @@ async function repUnDrill() {
     `<div class="scroll"><div id="unDetail">加载中…</div></div>`;
   document.body.appendChild(drillEl);  // 居中定位由 CSS 完成
   try {
+    const fk = repRuleActiveKeys();
+    const ruleQ = (fk && state.repRule)
+      ? `&rule=${encodeURIComponent(state.repRule)}&groups=${encodeURIComponent(fk.join(","))}` : "";
     const d = await (await fetch("/api/rep_unmatched?month=" + (state.month || "")
-      + "&legal_mode=" + (state.repLegal || "exclude"))).json();
+      + "&legal_mode=" + (state.repLegal || "exclude") + ruleQ)).json();
     const box = document.getElementById("unDetail");
     if (d.error) { box.innerHTML = `<div class="doc">${esc(d.error)}</div>`; return; }
     if (!d.groups || !d.groups.length) {
@@ -1916,8 +1953,65 @@ async function onRepLegal(on) {
 }
 async function onRepRuleChange(code) {
   state.repRule = code || "";
+  state.repRuleItems = null;       // 切换规则后规则项默认全选
+  state.repRuleShowOther = true;   // 默认展示规则外数据（= 与全量口径一致）
   state.repSplitOpen = new Set();
   await loadRepData();
+  renderStatusReport();
+}
+// 拆分规则筛选（2026-12-24 用户确定）：规则项多选 + 是否展示规则外数据
+function repRuleItemsSel() {
+  const rule = state.repData && state.repData.rule;
+  if (!rule) return new Set();
+  const items = (rule.groups || []).filter(g => !g.is_none).map(g => g.key);
+  if (!Array.isArray(state.repRuleItems)) return new Set(items);
+  return new Set(items.filter(k => state.repRuleItems.includes(k)));
+}
+function repRuleActiveKeys() {
+  // 返回纳入主表统计的 tag_data 组键数组；null = 不过滤（未选规则 / 全选+展示规则外 = 全量）
+  const rule = state.repData && state.repData.rule;
+  const td = state.repData && state.repData.tag_data;
+  if (!rule || !td || !state.repRule) return null;
+  const items = repRuleItemsSel();
+  const keys = [...items];
+  if (state.repRuleShowOther) keys.push("none");
+  const all = (rule.groups || []).map(g => g.key);
+  if (keys.length === all.length && all.every(k => keys.includes(k))) return null;
+  return keys;
+}
+function repRuleSelectedGroupKeys() {
+  const rule = state.repData && state.repData.rule;
+  if (!rule) return [];
+  const ak = repRuleActiveKeys();
+  if (ak === null) return (rule.groups || []).map(g => g.key);
+  return ak;
+}
+function repFilteredData(keys) {
+  const td = state.repData && state.repData.tag_data;
+  if (!td || !keys || !keys.length) return {};
+  const out = {};
+  for (const k of keys) {
+    const g = td[k] || {};
+    for (const rk in g) {
+      const cell = g[rk] || {};
+      let o = out[rk];
+      if (!o) o = out[rk] = {};
+      for (const f in cell) o[f] = Math.round(((o[f] || 0) + Number(cell[f] || 0)) * 100) / 100;
+    }
+  }
+  return out;
+}
+function onRepRuleItemToggle(key, on) {
+  const rule = state.repData && state.repData.rule;
+  if (!rule) return;
+  const items = (rule.groups || []).filter(g => !g.is_none).map(g => g.key);
+  const sel = repRuleItemsSel();
+  if (on) sel.add(key); else sel.delete(key);
+  state.repRuleItems = items.filter(k => sel.has(k));
+  renderStatusReport();
+}
+function onRepRuleOther(on) {
+  state.repRuleShowOther = !!on;
   renderStatusReport();
 }
 // 拆分规则下：按位组合生成互斥类别列表（顺序与服务端一致，全 0 放最后）
@@ -2020,8 +2114,9 @@ const REP_TABLE_CN = {
   debt_before: "欠费明细表·前年", debt_target: "欠费明细表·目标月"
 };
 function repInputCn(k) {
+  if (k === "discount_yoy") return "折让同比";
   const { m, s } = splitMetricKey(k);
-  let cn = REP_INPUT_CN[m] || m;
+  let cn = REP_INPUT_CN[m] || (m === "discount" ? "折让金额" : m);
   if (m === "unreached_cur") cn += s === "y1231" ? "（截至去年1231）" : "（截至当年未达账期）";
   else if (s === "prev" || s === "cur") cn += s === "prev" ? "（去年）" : "（今年）";
   return cn;
@@ -2054,6 +2149,9 @@ const DERIVED_OPS = {
 // 人力成本、能耗成本净额为派生指标，按各自公式展开成原始指标（外包+自有 / 能耗成本−能源服务收入）后，
 // 先分别算今年值与去年值，再相减；其余 6 项直接取同一指标的 今年−去年。
 const DRILL_YOY_COLS = [
+  // 累计回收现金收入（含税）同比紧跟在结果列「半收付净利润同比额（调整账期后）」后（2026-12-24 用户确定）
+  { label: "累计回收现金收入（含税）同比", m: "cash_income_incl_tax", cur: [["cash_income_incl_tax_cur", 1]],
+    prev: [["cash_income_incl_tax_prev", 1]] },
   { label: "营业收入同比", m: "revenue", cur: [["revenue_cur", 1]], prev: [["revenue_prev", 1]] },
   { label: "营业成本合计同比", m: "operating_cost", cur: [["operating_cost_cur", 1]], prev: [["operating_cost_prev", 1]] },
   { label: "人力成本同比", m: "labor_cost", cur: [["outsourcing_cost_cur", 1], ["own_labor_cost_cur", 1]],
@@ -2062,8 +2160,8 @@ const DRILL_YOY_COLS = [
   { label: "能耗成本净额同比", m: "energy_minus_service", cur: [["energy_cost_cur", 1], ["energy_service_income_cur", -1]],
     prev: [["energy_cost_prev", 1], ["energy_service_income_prev", -1]] },
   { label: "管报净利润同比", m: "assess_net_profit", cur: [["assess_net_profit_cur", 1]], prev: [["assess_net_profit_prev", 1]] },
-  { label: "累计回收现金收入（含税）同比", m: "cash_income_incl_tax", cur: [["cash_income_incl_tax_cur", 1]],
-    prev: [["cash_income_incl_tax_prev", 1]] },
+  // 折让同比（2026-12-24 用户确定）：|今年折让| − |去年折让|（库内负数取绝对值，>0 绿=多打折、<0 红=少打折）
+  { label: "折让同比", m: "discount", cur: [["discount_cur", 1]], prev: [["discount_prev", 1]], abs: true },
   { label: "半收付净利润（调整账期前）同比", m: "bsf_net_profit", cur: [["bsf_net_profit_cur", 1]],
     prev: [["bsf_net_profit_prev", 1]] },
 ];
@@ -2071,15 +2169,21 @@ const DRILL_KEYS_CN = { outsourcing_cost: "业务外包成本", own_labor_cost: 
   energy_service_income: "能源服务收入", energy_cost: "能耗成本" };
 let drillEl = null;
 
-function drillCell(key, group) {
-  // 取当前聚合对象：拆分二级行 → tag_data[group][key]；普通数据行 → state.repData.data[key]；总合计行 → state.repTot
+function drillCell(key, group, groups) {
+  // 取当前聚合对象：拆分二级行 → tag_data[group][key]；规则筛选后的主表行 → 所选类别汇总；普通行 → data[key]；总合计 → state.repTot
   if (group && state.repData?.tag_data) return key ? state.repData.tag_data[group]?.[key] || null : state.repTot;
+  if (groups && state.repData?.tag_data) {
+    const d = repFilteredData(groups.split(","));
+    return key ? d[key] || null : state.repTot;
+  }
   return key ? state.repData?.data?.[key] || null : state.repTot;
 }
 function repDrillGroupParams() {
   const meta = drillEl?._meta;
-  return (meta && meta.rule && meta.group)
-    ? `&rule=${encodeURIComponent(meta.rule)}&group=${encodeURIComponent(meta.group)}` : "";
+  if (!meta || !meta.rule) return "";
+  if (meta.group) return `&rule=${encodeURIComponent(meta.rule)}&group=${encodeURIComponent(meta.group)}`;
+  if (meta.groups) return `&rule=${encodeURIComponent(meta.rule)}&groups=${encodeURIComponent(meta.groups)}`;
+  return "";
 }
 function closeDrill() { if (drillEl) { drillEl.remove(); drillEl = null; } closeNestPop(); }
 // 输入键拆分：unreached_cur_y1231 → (unreached_cur, y1231)；bsf_net_profit_prev → (bsf_net_profit, prev)
@@ -3083,10 +3187,14 @@ async function openDrill(td) {
   const tr = td.closest("tr");
   const key = tr?.dataset?.key || "";
   const splitGroup = tr?.dataset?.group || "", splitRule = tr?.dataset?.rule || "";
+  const splitGroups = tr?.dataset?.groups || "";  // 拆分规则筛选后的主表行：多个规则项汇总
+  const groupLabelCn = splitGroup
+    ? `拆分规则:${splitRule} · ${repSplitGroupLabel(splitGroup)}`
+    : (splitGroups ? `拆分规则:${state.repRule} · ${splitGroups.split(",").map(repSplitGroupLabel).join(" + ")}` : "");
   const keyCn = (key ? key.split("|").map((v, i) => ["业态:", "状态:", "时间窗:", "区域:"][i] + v).join("　") : "")
-    + (splitGroup ? `　拆分规则:${splitRule} · ${repSplitGroupLabel(splitGroup)}` : "");
+    + (groupLabelCn ? `　${groupLabelCn}` : "");
   const isYoy = s === "yoy", isDer = !!DERIVED_INPUTS[m], isPair = repPairMetric(m);
-  const cell = drillCell(key, splitGroup);
+  const cell = drillCell(key, splitGroup, splitGroups);
   let fmlRows = "", pairHtml = "";
   drillEl = document.createElement("div");
   drillEl.id = "drillPop";
@@ -3121,7 +3229,7 @@ async function openDrill(td) {
   } else if (isDer) {
     const seg = s === "yoy" ? ["prev", "cur"] : [s];
     // 公式涉及指标清单：中文指标名 + 中文来源表 + 当前汇总值（2026-12-02 用户确定）
-    fmlRows = `<tr><th>公式涉及指标</th><th>来源数据库表</th><th class="num">当前汇总值（万元）</th></tr>`;
+    fmlRows = `<tr><th>公式涉及指标</th><th>来源数据库表</th><th class="num">当前汇总值</th></tr>`;
     (DERIVED_INPUTS[m](seg[0]) || []).forEach(k => {
       const v = cell?.[k];
       fmlRows += `<tr><td>${esc(repInputCn(k))}</td><td>${esc(repSourceCn(k))}</td>`
@@ -3132,7 +3240,8 @@ async function openDrill(td) {
   const doc = REP_DOC[m + "_" + s] || REP_DOC[m] || "口径说明待补充。";  // 细项级口径优先（2026-12-03）
   const dims = `<div class="doc">${doc}${keyCn ? "\n行维度：　" + keyCn : "\n（小计/合计 = 可见行动态累加，无单一明细清单）"}</div>`;
   drillEl._meta = { label, metric: m, key, month: state.month || "", compare: isPair,
-                    rule: splitRule, group: splitGroup };
+                    rule: splitRule || (splitGroups ? state.repRule : ""), group: splitGroup,
+                    groups: splitGroups };
   drillEl.innerHTML = `<h4><span>${label} · 统计逻辑</span><span class="h4-actions">`
     + `<button class="drill-exp" onclick="exportDrill()">导出明细</button>`
     + `<span class="x" onclick="closeDrill()">✕ 关闭</span></span></h4>`
@@ -3209,8 +3318,8 @@ async function drillInput(idx, direct) {
         + `<col style="width:7%"><col style="width:11%">`
         + `<col style="width:13%"><col style="width:13%"><col style="width:11%"><col style="width:8%"></colgroup>`;
       headRow = `<tr><th>项目（编码/名称）</th><th>法人名称</th><th>区域公司</th><th>项目状态</th><th>时间（进/撤）</th>`
-        + `<th class="num">去年（万元）</th><th class="num">今年（万元）</th>`
-        + `<th class="num">同比数（万元）</th><th class="num">百分点</th></tr>`;
+        + `<th class="num">去年</th><th class="num">今年</th>`
+        + `<th class="num">同比数</th><th class="num">百分点</th></tr>`;
       sumRow = `<tr class="sum"><td colspan="5">合计（${rows.length} 行，去年/今年口径与格子一致）</td>`
         + `<td class="num">${fmt(tp)}</td><td class="num">${fmt(tc)}</td>`
         + `<td class="num"><span class="${yoyCls(ty)}">${fmt(ty)}</span></td><td class="num pctCell">${pctText(tc, tp)}</td></tr>`;
@@ -3228,7 +3337,7 @@ async function drillInput(idx, direct) {
     } else {
       COLS = `<colgroup><col style="width:12%"><col style="width:12%"><col style="width:20%">`
         + `<col style="width:8%"><col style="width:7%"><col style="width:9%"><col style="width:9%"><col style="width:23%"></colgroup>`;
-      headRow = `<tr><th>立项编码</th><th>项目名称</th><th>法人名称</th><th>区域公司</th><th>项目状态</th><th>进场日期</th><th>撤场日期</th><th class="num">${esc(d.value_label || "指标")}（万元）</th></tr>`;
+      headRow = `<tr><th>立项编码</th><th>项目名称</th><th>法人名称</th><th>区域公司</th><th>项目状态</th><th>进场日期</th><th>撤场日期</th><th class="num">${esc(d.value_label || "指标")}</th></tr>`;
       sumRow = `<tr class="sum"><td colspan="7">合计（${d.count} 行，口径与格子一致）</td><td class="num">${fmtAmt(d.total)}</td></tr>`;
       rowHtml = (d.rows || []).map(r => { const lg = r.legal || "";
         return `<tr><td>${esc(r.code || "")}</td><td>${esc(r.name || "")}</td>`
@@ -3296,7 +3405,10 @@ async function drillDerived(key, m, s) {
       o[k] = (o[k] || 0) + Number(r.value || 0);
     }));
     const termSum = (terms, o) => terms.reduce((a, [k, sign]) => a + sign * (Number(o?.[k]) || 0), 0);
-    const yoyVal = (col, o) => termSum(col.cur, o || {}) - termSum(col.prev, o || {});
+    const yoyVal = (col, o) => {
+      const cur = termSum(col.cur, o || {}), prev = termSum(col.prev, o || {});
+      return col.abs ? Math.abs(cur) - Math.abs(prev) : cur - prev;
+    };
     // 合计 = 各明细 total 按同口径相减（与 /api/rep_drill 合计、主表该行维度同比值一致）
     const totalObj = Object.fromEntries(yoyKeys.map(k => [k, Number(pool.get(k)?.total || 0)]));
     const yoyTotals = yoyCols.map(col => yoyVal(col, totalObj));
@@ -3340,31 +3452,59 @@ async function drillDerived(key, m, s) {
     const rest = (100 - fixed.reduce((a, b) => a + b, 0)) / (nCols + 1);
     const COLS = `<colgroup>` + fixed.map(w => `<col style="width:${w}%">`).join("")
       + Array.from({ length: nCols + 1 }, () => `<col style="width:${rest}%">`).join("") + `</colgroup>`;
-    // 成本类同比列表头橙色底白字（2026-12-11 用户确定）；内联样式同时保证导出 Excel 表头同色
+    const isBsfYoy = yoyCols.length > 0;  // 半收付净利润同比额（调整账期后）下钻弹窗
+    const HL_COMPS = new Set(["bsf_net_profit_cur_adj_v", "bsf_net_profit_adj_v"]);
+    // 成本类同比列表头橙色底白字（2026-12-11 用户确定）；
+    // 累计回收现金收入（含税）同比紫色底白字（2026-12-24 用户确定）；内联样式同时保证导出 Excel 表头同色
     const yoyTh = yoyCols.map(c => {
       const cost = REP_COST_METRICS.has(c.m);
-      const attr = cost ? ' class="num th-cost" style="background:#c2410c;color:#fff"' : ' class="num"';
-      return `<th${attr} title="${esc(c.label)}：同比值 = 今年 − 去年（万元差额，成本类正绿负红、其余正红负绿）；派生指标按各自公式分别算今年/去年值后相减">`
-        + `${esc(c.label)}<br><span style="font-weight:400;color:${cost ? "#fff" : "#64748b"}">同比值(万元)</span></th>`;
+      const purple = c.m === "cash_income_incl_tax";
+      const disc = c.m === "discount";
+      const bg = cost ? "#c2410c" : purple ? "#6d28d9" : "";
+      const cls = (cost ? "num th-cost" : purple ? "num th-purple" : "num") + (disc ? " nest" : "");
+      const attr = (bg ? ` class="${cls}" style="background:${bg};color:#fff"` : ` class="${cls}"`)
+        + (disc ? ' data-nest-k="discount_yoy"' : "");
+      const tip = disc
+        ? "折让同比 = |今年折让| − |去年折让|（万元差额，>0 绿表示多打折、<0 红表示少打折）；点击查看今年折让和去年折让"
+        : `${c.label}：同比值 = 今年 − 去年（万元差额，成本类正绿负红、其余正红负绿）；派生指标按各自公式分别算今年/去年值后相减`;
+      return `<th${attr} title="${esc(tip)}">${esc(c.label)}</th>`;
     }).join("");
+    // 三列深红底白字（2026-12-24 用户确定）：调整账期后 去年 / 当年 / 同比额
+    // 表头统一按万元展示（2026-12-24 用户确定）：不再加「（万元）」「同比值(万元)」等补充赘述
+    const resultLabel = esc((drillEl._meta && drillEl._meta.label) || "计算结果");
+    const resultTh = `<th class="num${isBsfYoy ? " th-dr-hl" : ""}">${resultLabel}</th>`;
+    const compTh = comps.map(c => {
+      const hl = isBsfYoy && HL_COMPS.has(c.key);
+      // 表头只显示列名；去掉「派生指标（点击数值查看公式）」等提示文字，保留 nest/data-nest-k 点击查看公式
+      return `<th class="num nest${hl ? " th-dr-hl" : ""}" data-nest-k="${c.key}" title="点击查看该列${c.isDer ? "的算法与相关指标" : "的取值来源"}">`
+        + `${esc(c.cn)}</th>`;
+    }).join("");
+    // 半收付净利润同比额（调整账期后）结果列放在「去年半收付净利润（调整账期后）」后
     const headRow = `<tr><th>立项编码</th><th>项目名称</th>${showLegal ? "<th>法人名称</th>" : ""}<th>项目状态</th>`
-      + comps.map(c => `<th class="num nest" data-nest-k="${c.key}" title="点击查看该列${c.isDer ? "的算法与相关指标" : "的取值来源"}">`
-        + `${esc(c.cn)}（万元）<br><span style="font-weight:400;color:#64748b">${esc(c.src)}</span></th>`).join("")
+      + compTh
+      + (isBsfYoy ? resultTh : "")
       + yoyTh
-      + `<th class="num">${esc((drillEl._meta && drillEl._meta.label) || "计算结果")}（万元）</th></tr>`;
+      + (isBsfYoy ? "" : resultTh) + `</tr>`;
     const sumRow = `<tr class="sum"><td colspan="${showLegal ? 4 : 3}">合计（${rows.length} 个项目，其中 ${negCount} 个为负）</td>`
       + colTotals.map(v => `<td class="num">${fmt(v)}</td>`).join("")
+      + (isBsfYoy ? `<td class="num res-cell">${fmt(totalResult)}</td>` : "")
       + yoyTotals.map(v => `<td class="num">${fmt(v)}</td>`).join("")
-      + `<td class="num">${fmt(totalResult)}</td></tr>`;
+      + (isBsfYoy ? "" : `<td class="num res-cell">${fmt(totalResult)}</td>`) + `</tr>`;
     const rowHtml = rows.map(r => {
       const lg = r.legal || "";
       const neg = (r.result ?? 0) < 0;   // 结果为负：整行浅绿底 + 结果列绿字加粗
       const valCells = comps.map((c, ci) => `<td class="num nest" data-nest-k="${c.key}" title="点击查看该项目 ${esc(c.cn)} 的${c.isDer ? "计算过程" : "取值来源"}">${fmt(r.colVals[ci])}</td>`).join("");
       const yoyCells = r.yoyVals.map((v, ci) => {
-        const t = costTone(v, yoyCols[ci].m);
+        const cm = yoyCols[ci].m;
+        let t;
+        if (cm === "discount") t = Math.abs(v) < 0.005 ? "flat" : v > 0 ? "down" : "up";  // 折让同比：>0 绿（多打折）、<0 红（少打折）
+        else t = costTone(v, cm);
         const c = t === "up" ? "#ff6b6b" : t === "down" ? "#4ade80" : "#e6edf3";
+        if (cm === "discount")
+          return `<td class="num nest" data-nest-k="discount_yoy" title="点击查看该项目今年折让和去年折让"><span class="${t}" style="color:${c};font-weight:600">${fmt(v)}</span></td>`;
         return `<td class="num"><span class="${t}" style="color:${c};font-weight:600">${fmt(v)}</span></td>`;
       }).join("");
+      const resultCell = `<td class="num res-cell">${fmt(r.result)}</td>`;
       const projName = r.name || r.code || "—";
       const projCell = r.code
         ? `<a href="javascript:void(0)" class="drill-proj-link" data-wf-code="${esc(r.code)}" data-wf-name="${esc(projName)}" title="点击查看该项目瀑布图">${esc(projName)}</a>`
@@ -3372,8 +3512,10 @@ async function drillDerived(key, m, s) {
       return `<tr${neg ? ' class="neg"' : ""}><td>${esc(r.code || "")}</td><td>${projCell}</td>`
         + (showLegal ? `<td title="${esc(lg)}">${esc(lg.length > 12 ? lg.slice(0, 12) + "…" : lg)}</td>` : "")
         + `<td class="dimCell">${esc(r.status || "—")}</td>`
-        + valCells + yoyCells
-        + `<td class="num">${fmt(r.result)}</td></tr>`;
+        + valCells
+        + (isBsfYoy ? resultCell : "")
+        + yoyCells
+        + (isBsfYoy ? "" : resultCell) + `</tr>`;
     }).join("");
     headEl.innerHTML = `<table class="drill-t">${COLS}<thead>${headRow}${sumRow}</thead></table>`;
     holder.innerHTML = `<table class="drill-t">${COLS}<tbody>${rowHtml}</tbody></table>`;
@@ -3478,8 +3620,9 @@ async function drillNested(k, code, name) {
   if (!drillEl) return;
   const key = drillEl._meta && drillEl._meta.key;
   if (!key || !k) return;
+  const isDiscYoy = k === "discount_yoy";  // 折让同比：查看今年折让和去年折让
   const sp = splitMetricKey(k);
-  const isDer = !!DERIVED_INPUTS[sp.m];
+  const isDer = !isDiscYoy && !!DERIVED_INPUTS[sp.m];
   const label = repInputCn(k);
   closeNestPop();
   nestPop = document.createElement("div");
@@ -3492,8 +3635,10 @@ async function drillNested(k, code, name) {
   document.body.appendChild(nestPop);
   const body = nestPop.querySelector(".body");
   try {
-    // 派生构成项：取其自身 DERIVED_INPUTS 展示公式步骤；原始构成项：单步取值
-    const inputKeys = isDer ? (DERIVED_INPUTS[sp.m](sp.s) || []) : [k];
+    // 派生构成项：取其自身 DERIVED_INPUTS 展示公式步骤；原始构成项：单步取值；
+    // 折让同比特殊：取今年折让 + 去年折让，展示 |今年| − |去年|
+    const inputKeys = isDiscYoy ? ["discount_cur", "discount_prev"]
+      : (isDer ? (DERIVED_INPUTS[sp.m](sp.s) || []) : [k]);
     const ops = isDer ? (DERIVED_OPS[sp.m] || []) : [];
     const base = `/api/rep_drill?month=${state.month || ""}&key=${encodeURIComponent(key)}`
       + `&legal_mode=${state.repLegal || "exclude"}` + repDrillGroupParams();
@@ -3512,6 +3657,22 @@ async function drillNested(k, code, name) {
         if (String(r.code || "") === code) vals[i] += Number(r.value || 0);
       }));
     } else vals = inputKeys.map((k2, i) => Number(ds[i].total || 0));
+    if (isDiscYoy) {
+      // 折让同比 = |今年折让| − |去年折让|（库内负数取绝对值；>0 绿=多打折、<0 红=少打折）
+      const curAbs = Math.abs(Number(vals[0]) || 0), prevAbs = Math.abs(Number(vals[1]) || 0);
+      const diff = curAbs - prevAbs;
+      const tone = Math.abs(diff) < 0.005 ? "flat" : diff > 0 ? "down" : "up";
+      const toneColor = tone === "down" ? "#4ade80" : tone === "up" ? "#ff6b6b" : "#e6edf3";
+      const f = v => (v == null || !isFinite(Number(v))) ? "—" : wan1(v);
+      body.innerHTML = `<div class="doc">折让同比 = |今年折让| − |去年折让|（折让金额库内为负数，展示取绝对值；正数表示今年多打折=绿，负数表示今年少打折=红）</div>`
+        + `<div class="proj-line">${projTxt}</div>`
+        + `<table><tr><th>步骤</th><th>运算</th><th>指标</th><th>来源数据库表</th><th class="num">数值</th></tr>`
+        + `<tr><td>1</td><td>取值</td><td>今年折让</td><td>权责收支明细表·今年</td><td class="num">${f(curAbs)}</td></tr>`
+        + `<tr><td>2</td><td>取值</td><td>去年折让</td><td>权责收支明细表·去年</td><td class="num">${f(prevAbs)}</td></tr>`
+        + `<tr><td colspan="4" class="fml-cell">折让同比 ＝ |今年折让| − |去年折让| ＝ |${f(curAbs)}| − |${f(prevAbs)}| ＝</td>`
+        + `<td class="num"><span style="color:${toneColor};font-weight:600">${f(diff)}</span></td></tr></table>`;
+      return;
+    }
     const fmt = v => v == null || !isFinite(Number(v)) ? "—"
       : (Number(v) / 10000).toLocaleString("zh-CN", { maximumFractionDigits: 0 });
     const result = fn ? fn(vals) : vals[0];
@@ -3525,7 +3686,7 @@ async function drillNested(k, code, name) {
       + `<td>${esc(repInputCn(k2))}</td><td>${esc(repSourceCn(k2))}</td><td class="num">${fmt(vals[i])}</td></tr>`).join("");
     body.innerHTML = `<div class="doc">${esc(REP_DOC[sp.m + "_" + sp.s] || REP_DOC[sp.m] || "")}</div>`
       + `<div class="proj-line">${projTxt}</div>`
-      + `<table><tr><th>步骤</th><th>运算</th><th>指标</th><th>来源数据库表</th><th class="num">数值（万元）</th></tr>`
+      + `<table><tr><th>步骤</th><th>运算</th><th>指标</th><th>来源数据库表</th><th class="num">数值</th></tr>`
       + `<tr><td colspan="4" class="fml-cell">${fmlRowTxt}</td><td class="num">—</td></tr>`
       + stepRows
       + `<tr><td colspan="4" class="fml-cell">${subRowTxt}</td><td class="num">${fmt(result)}</td></tr></table>`;
@@ -3574,22 +3735,78 @@ function repExcelCells(c) {
     return base + repDiffExcel(y, it.m) + repPctExcel(y, it.m);
   }).join("");
 }
+// 导出用：当前规则下纳入展示的拆分类别（顺序同页面；未配拆分规则时为空）
+function repRuleShownGroups() {
+  const rule = state.repData && state.repData.rule;
+  if (!rule || !state.repRule || !state.repData.tag_data) return [];
+  const shown = new Set(repRuleSelectedGroupKeys());
+  return (rule.groups || []).filter(g => shown.has(g.key));
+}
+// 合计导出用：当前可见行范围内各类别的合计
+function repSplitVisibleTotals() {
+  const out = {};
+  const td = state.repData && state.repData.tag_data;
+  if (!td) return out;
+  const f = state.repSel, Y = repYear();
+  const add = (o, c) => { if (c) for (const k in c) o[k] = Math.round(((o[k] || 0) + Number(c[k] || 0)) * 100) / 100; };
+  const groups = repGroups(Y).filter(g => f.biz.includes(g.biz) && f.status.includes(g.status) && f.cond.includes(g.win));
+  const regions = cfgRegions().filter(rg => f.region.includes(rg));
+  repRuleSelectedGroupKeys().forEach(gk => {
+    const o = out[gk] = {};
+    groups.forEach(g => regions.forEach(rg => {
+      const rk = `${g.biz}|${g.status}|${g.code}|${rg}`;
+      add(o, (td[gk] || {})[rk]);
+    }));
+    if (state.repUn) add(o, (td[gk] || {})["__unmatched__"]);
+  });
+  return out;
+}
 function exportRep(kind) {
-  const D = state.repData && state.repData.month === state.month ? state.repData.data : null;
+  const loaded = state.repData && state.repData.month === state.month;
+  // 拆分规则筛选（规则项多选 / 规则外数据）：导出同样按所选类别汇总（2026-12-24 用户确定）
+  const splitKeys = loaded ? repRuleActiveKeys() : null;
+  const Dfiltered = (loaded && splitKeys) ? repFilteredData(splitKeys) : null;
+  const D = Dfiltered || (loaded ? state.repData.data : null);
   if (!D || (kind === "total" && !state.repTot)) { alert("报表数据尚未加载完成，请稍候重试"); return; }
+  const ruleObj = loaded ? state.repData.rule : null;
+  const splitGroupList = repRuleShownGroups();  // 拆分项（二级行类别；选了拆分规则才导出）
+  const tagData = loaded ? state.repData.tag_data : null;
+  const subRowsHtml = rk => splitGroupList.map(gr =>
+    `<tr><td></td><td></td><td>↳ ${esc(gr.label)}</td><td></td>${repExcelCells((tagData[gr.key] || {})[rk] || {})}</tr>`).join("");
+  // 拆分规则筛选说明行（仅在选择了拆分规则时写入导出表）
+  let filterNote = "";
+  if (ruleObj && state.repRule) {
+    const items = (ruleObj.groups || []).filter(g => !g.is_none);
+    const sel = repRuleItemsSel();
+    const selLabels = items.filter(g => sel.has(g.key)).map(g => g.label);
+    const itemTxt = selLabels.length === items.length ? "全部"
+      : (selLabels.length ? selLabels.join(" + ") : "（未选）");
+    filterNote = `拆分规则：${ruleObj.code} · ${ruleObj.name}；规则项：${itemTxt}；规则外数据：${state.repRuleShowOther ? "展示" : "不展示"}；含拆分项（单位：万元）`;
+  }
+  const nCol = 4 + REP_HEADERS.reduce((s, h, i) => s + repSubs(i).length, 0);
   const rows = [];
+  if (filterNote) rows.push(`<tr><td colspan="${nCol}"><b>${esc(filterNote)}</b></td></tr>`);
   if (kind === "total") {
     rows.push(`<tr><td><b>合计：</b></td><td></td><td></td><td></td>${repExcelCells(state.repTot)}</tr>`);
+    // 合计导出附拆分项：各类别在当前筛选范围内的合计
+    if (splitGroupList.length) {
+      const visTot = repSplitVisibleTotals();
+      splitGroupList.forEach(gr => {
+        rows.push(`<tr><td></td><td></td><td>↳ ${esc(gr.label)}</td><td>拆分项</td>${repExcelCells(visTot[gr.key] || {})}</tr>`);
+      });
+    }
   } else {
     const Y = repYear();
     const tot = {};
     const acc = (o, c) => { if (c) for (const fld in c) o[fld] = (o[fld] || 0) + c[fld]; return o; };
-    repGroups(Y).forEach(g => {          // 全表导出：忽略筛选，全部组 × 全部区域（区域名单=区域公司配置）
+    repGroups(Y).forEach(g => {          // 全表导出：忽略四个常规筛选项，全部组 × 全部区域；遵循拆分规则筛选并附拆分项
       const sub = {};
       cfgRegions().forEach(rg => {
-        const c = D[`${g.biz}|${g.status}|${g.code}|${rg}`];
+        const rk = `${g.biz}|${g.status}|${g.code}|${rg}`;
+        const c = D[rk];
         acc(sub, c); acc(tot, c);
         rows.push(`<tr><td>${g.biz}</td><td>${g.status}</td><td>${g.cond}</td><td>${rg}</td>${repExcelCells(c)}</tr>`);
+        if (splitGroupList.length) rows.push(subRowsHtml(rk));  // 该行下的拆分项（二级行）
       });
       rows.push(`<tr><td></td><td></td><td>本组小计</td><td>合计</td>${repExcelCells(sub)}</tr>`);
     });
@@ -3597,6 +3814,7 @@ function exportRep(kind) {
     const un = D["__unmatched__"];
     if (un && Object.keys(un).length) {
       rows.push(`<tr><td>异常数据</td><td>—</td><td>状态/时间未匹配</td><td>—</td>${repExcelCells(un)}</tr>`);
+      if (splitGroupList.length) rows.push(subRowsHtml("__unmatched__"));
       if (state.repUn) acc(tot, un);
     }
     rows.push(`<tr><td><b>合计：</b></td><td></td><td></td><td></td>${repExcelCells(tot)}</tr>`);
@@ -3606,7 +3824,8 @@ function exportRep(kind) {
     { type: "application/vnd.ms-excel" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `项目状态分析_${kind === "total" ? "合计" : "全表"}_${state.month || ""}.xls`;
+  const suffix = (ruleObj && state.repRule) ? (splitKeys ? "_拆分筛选" : "_含拆分项") : "";
+  a.download = `项目状态分析_${kind === "total" ? "合计" : "全表"}_${state.month || ""}${suffix}.xls`;
   a.click();
   URL.revokeObjectURL(a.href);
 }

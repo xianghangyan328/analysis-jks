@@ -738,7 +738,10 @@ def api_rep_drill(cur, qs):
     sub = (qs.get("sub", [""])[0] or "").strip()
     rule_code = (qs.get("rule", [""])[0] or "").strip()
     group = (qs.get("group", [""])[0] or "").strip()
-    rule = load_split_rule(cur, rule_code) if (rule_code and group) else None
+    groups_raw = (qs.get("groups", [""])[0] or "").strip()
+    group_set = {x.strip() for x in groups_raw.split(",") if x.strip()} if groups_raw else (
+        {group} if group else set())
+    rule = load_split_rule(cur, rule_code) if (rule_code and group_set) else None
     tag_map = load_tag_map(cur, month, [f for f, _ in rule["fields"]]) if rule else None
     n_tag = len(rule["fields"]) if rule else 0
     try:
@@ -784,7 +787,7 @@ def api_rep_drill(cur, qs):
             continue
         if code not in window_hits(status, r["entry_date"], r["exit_date"], Y):
             continue
-        if rule and split_group_of_rule(rule, tag_map.get(r["lixiang_code"]), n_tag) != group:
+        if rule and split_group_of_rule(rule, tag_map.get(r["lixiang_code"]), n_tag) not in group_set:
             continue
         v = float(r["val"] or 0.0)
         total += v
@@ -830,7 +833,10 @@ def api_rep_unmatched(cur, qs):
     legal_kws = load_legal_kws(cur, legal_mode)
     rule_code = (qs.get("rule", [""])[0] or "").strip()
     group = (qs.get("group", [""])[0] or "").strip()
-    rule = load_split_rule(cur, rule_code) if (rule_code and group) else None
+    groups_raw = (qs.get("groups", [""])[0] or "").strip()
+    group_set = {x.strip() for x in groups_raw.split(",") if x.strip()} if groups_raw else (
+        {group} if group else set())
+    rule = load_split_rule(cur, rule_code) if (rule_code and group_set) else None
     tag_map = load_tag_map(cur, month, [f for f, _ in rule["fields"]]) if rule else None
     n_tag = len(rule["fields"]) if rule else 0
     cfg_regions = []
@@ -884,7 +890,7 @@ def api_rep_unmatched(cur, qs):
             st = (r["project_status"] or "").strip()
             if window_hits(st, r["entry_date"], r["exit_date"], Y):
                 continue
-            if rule and split_group_of_rule(rule, tag_map.get(r["lixiang_code"]), n_tag) != group:
+            if rule and split_group_of_rule(rule, tag_map.get(r["lixiang_code"]), n_tag) not in group_set:
                 continue
             rows.append({
                 "code": r["lixiang_code"], "name": r["proj"], "legal": r["legal"],

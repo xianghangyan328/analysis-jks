@@ -54,6 +54,17 @@ api = {
     "filesList": {m: get(f"/api/files_list?month={m}") for m in MONTHS},
 }
 rules = {t: get(f"/api/ac_rule_get?table={t}") for t in ("sector", "metric", "region", "legal")}
+# 拆分规则（2026-12-24 新增）：规则配置 + 每个启用规则的 rep_data（含 tag_data，供离线筛选/二级行/钻取）
+split_rules = get("/api/split_rules")
+rep_rule = {}
+for _r in (split_rules.get("rules") or []):
+    if not _r.get("enabled") or not any(t.get("enabled") for t in (_r.get("tags") or [])):
+        continue
+    _code = _r["code"]
+    rep_rule[_code] = {m: {mode: get(f"/api/rep_data?month={m}&legal_mode={mode}&rule={_code}")
+                           for mode in ("exclude", "all")} for m in MONTHS}
+api["repRule"] = rep_rule
+print(f"   拆分规则：{[(r['code'], r['name']) for r in (split_rules.get('rules') or [])]}（内嵌 rep_data：{list(rep_rule)}）")
 print("   接口清单已拉取完成")
 
 print("② 生成各账期 drill 明细（复用服务端聚合逻辑，全量口径）…")
@@ -141,6 +152,16 @@ for tid, cfg in S.TABLES.items():
     print(f"   {tid}（{cfg['label']}）: {len(rows)} 行 × {len(names)} 列")
 
 kws = S.load_legal_kws(cur, "exclude")
+# 项目标签映射（拆分规则离线钻取/未匹配过滤用）：{月份: {立项编码: {字段: 0/1}}}
+tag_fields = [f for f, _ in S.split_tag_fields(cur)]
+tag_rows = {}
+if tag_fields:
+    for mon in MONTHS:
+        cur.execute("SELECT lixiang_code, " + ", ".join("`" + f + "`" for f in tag_fields)
+                    + f" FROM `{S.DB_NAME}`.`profit_project_tag` WHERE period_month = %s", (mon,))
+        tag_rows[mon] = {r["lixiang_code"]: {f: (1 if r[f] else 0) for f in tag_fields}
+                         for r in cur.fetchall()}
+    print("   标签映射：" + "；".join(f"{m} {len(tag_rows[m])} 个编码" for m in MONTHS))
 conn.close()
 
 print("④ 内嵌数据源表 / 标准数据原始文件（Base64）…")
@@ -161,8 +182,27 @@ for mon in MONTHS:
 print(f"   已内嵌 {len(files_b64)} 个文件，原始大小 {raw_bytes / 1024 / 1024:.2f} MB")
 
 EMBED = {"month": MONTH, "months": MONTHS, "api": api, "rules": rules, "kws": kws,
+         "splitRules": split_rules, "tagRows": tag_rows, "tagFields": tag_fields,
          "tbls": tbls, "drillIdx": drill_idx, "base": base, "filesB64": files_b64}
 embed_js = json.dumps(EMBED, ensure_ascii=False, separators=(",", ":"))
+
+# 校验：各拆分规则 tag_data 各类别合计 == 全量 data（抽样核心指标）
+print("⑤ 校验：拆分规则各类别合计 == 全量…")
+rule_bad = 0
+for _code, _byMonth in (api.get("repRule") or {}).items():
+    for mon in MONTHS:
+        for mode in ("exclude", "all"):
+            resp = _byMonth[mon][mode]
+            td = resp.get("tag_data") or {}
+            for k, cell in (resp.get("data") or {}).items():
+                for f in ("revenue_cur", "assess_net_profit_cur", "cash_income_incl_tax_cur", "bsf_net_profit_yoy_amt_v"):
+                    a = float(cell.get(f) or 0.0)
+                    b = sum(float((td[g].get(k) or {}).get(f) or 0.0) for g in td)
+                    if abs(a - b) > 0.05:
+                        rule_bad += 1
+                        if rule_bad <= 5:
+                            print(f"   FAIL 规则{_code} {mon} {mode} {k} {f}: tag合计={b} 全量={a}")
+print(f"   拆分规则校验完成，不一致 {rule_bad} 处 {'✅' if rule_bad == 0 else '❌'}")
 
 print("⑤ 校验：内嵌 drill 合计 == rep_data 键值（all 口径抽样）…")
 bad = 0
