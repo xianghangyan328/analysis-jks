@@ -307,6 +307,167 @@ def load_legal_kws(cur, legal_mode):
     return [r["keyword"] for r in cur.fetchall()] if legal_mode != "all" else []
 
 
+# ── 拆分规则（2026-12-24 用户确定）：用户在系统设置自行维护，代码不写死任何标签名 ──
+SPLIT_RULE_DDL = """CREATE TABLE IF NOT EXISTS `{db}`.`profit_split_rule` (
+  id INT AUTO_INCREMENT PRIMARY KEY COMMENT '技术主键',
+  rule_code VARCHAR(32) NOT NULL COMMENT '规则编码，如 A',
+  rule_name VARCHAR(128) NOT NULL COMMENT '规则名称，如 规则A：高备低收+调价',
+  sort INT NOT NULL DEFAULT 0 COMMENT '排序',
+  enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1=启用 0=停用',
+  load_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '维护时间',
+  UNIQUE KEY uk_code (rule_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+  COMMENT='据项目状态分析·标签拆分规则（主表）'
+"""
+SPLIT_RULE_TAG_DDL = """CREATE TABLE IF NOT EXISTS `{db}`.`profit_split_rule_tag` (
+  id INT AUTO_INCREMENT PRIMARY KEY COMMENT '技术主键',
+  rule_code VARCHAR(32) NOT NULL COMMENT '规则编码',
+  tag_field VARCHAR(64) NOT NULL COMMENT '项目 0/1 标签字段名，如 is_highbeidi',
+  tag_label VARCHAR(64) NOT NULL COMMENT '标签展示名，如 高备低收',
+  sort INT NOT NULL DEFAULT 0 COMMENT '字段顺序（决定组合展示名顺序）',
+  enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1=启用 0=停用',
+  UNIQUE KEY uk_rule_field (rule_code, tag_field)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+  COMMENT='拆分规则·参与互斥拆分的标签字段（明细）'
+"""
+
+
+def ensure_split_rule_tables(cur):
+    """首次访问自动建两张配置表（幂等），不预置任何规则，由用户自行配置。"""
+    cur.execute(SPLIT_RULE_DDL.format(db=DB_NAME))
+    cur.execute(SPLIT_RULE_TAG_DDL.format(db=DB_NAME))
+
+
+def split_tag_fields(cur):
+    """探测标签表/台账中可用的 0/1 标签字段（is_*），返回 [(字段名, 默认展示名)]。
+    新增标签字段后无需改代码，这里自动识别并出现在配置页下拉中。"""
+    ensure_split_rule_tables(cur)
+    cur.execute(f"SHOW FULL COLUMNS FROM `{DB_NAME}`.`profit_project_tag`")
+    out = []
+    for r in cur.fetchall():
+        f = r["Field"]
+        if f.startswith("is_") and str(r["Type"]).lower().startswith("tinyint"):
+            cm = (r.get("Comment") or "").strip()
+            label = cm.split("：")[0].strip() or f
+            out.append((f, label))
+    return out
+
+
+def split_group_label(labels, bits):
+    """组合位 → 中文展示名；全 0 = 都不是（其他/未打标）；单 1 = 仅XX；多 1 = XX+YY"""
+    picked = [l for l, b in zip(labels, bits) if b]
+    if not picked:
+        return "都不是（其他/未打标）"
+    if len(picked) == 1:
+        return "仅" + picked[0]
+    return "+".join(picked)
+
+
+def load_split_rule(cur, code):
+    """读取启用的拆分规则及其标签字段；无规则返回 None。
+    返回 {code, name, fields:[(field,label)], groups:[{key,label}]}。"""
+    ensure_split_rule_tables(cur)
+    code = (code or "").strip()
+    if not code:
+        return None
+    cur.execute(f"SELECT rule_code, rule_name FROM `{DB_NAME}`.`profit_split_rule` "
+                f"WHERE rule_code=%s AND enabled=1", (code,))
+    r = cur.fetchone()
+    if not r:
+        return None
+    cur.execute(f"SELECT tag_field, tag_label FROM `{DB_NAME}`.`profit_split_rule_tag` "
+                f"WHERE rule_code=%s AND enabled=1 ORDER BY sort, id", (code,))
+    fields = [(x["tag_field"], x["tag_label"]) for x in cur.fetchall()]
+    if not fields:
+        return None
+    avail = {f for f, _ in split_tag_fields(cur)}
+    missing = [f for f, _ in fields if f not in avail]
+    if missing:
+        raise ValueError(f"拆分规则 {code} 引用了不存在的标签字段: {', '.join(missing)}"
+                         "（请先给 profit_project_tag 与台账增加该字段）")
+    labels = [l for _, l in fields]
+    n = len(fields)
+    groups = []
+    for mask in range(1, 1 << n):
+        bits = [1 if mask & (1 << i) else 0 for i in range(n)]
+        groups.append({"key": "".join(map(str, bits)), "label": split_group_label(labels, bits)})
+    groups.append({"key": "0" * n, "label": "都不是（其他/未打标）"})
+    return {"code": r["rule_code"], "name": r["rule_name"],
+            "fields": fields, "groups": groups}
+
+
+def load_tag_map(cur, month, fields):
+    """按月份读取项目标签 0/1 值 → {lixiang_code: [0/1, ...]}"""
+    if not fields:
+        return {}
+    cur.execute(f"SELECT lixiang_code, {', '.join('`' + f + '`' for f in fields)} "
+                f"FROM `{DB_NAME}`.`profit_project_tag` WHERE period_month=%s", (month,))
+    return {r["lixiang_code"]: [1 if r[f] else 0 for f in fields] for r in cur.fetchall()}
+
+
+def split_group_of(tag_vals, n):
+    """按规则标签字段的 0/1 值生成互斥组合键，如 '10'；未命中标签表的编码视为全 0"""
+    tag_vals = tag_vals or []
+    return "".join("1" if i < len(tag_vals) and tag_vals[i] else "0" for i in range(n))
+
+
+def api_split_rules(cur, qs):
+    """系统设置·拆分规则配置：读取全部规则（含标签明细）及当前可用标签字段。"""
+    ensure_split_rule_tables(cur)
+    cur.execute(f"SELECT rule_code, rule_name, sort, enabled FROM `{DB_NAME}`.`profit_split_rule` "
+                f"ORDER BY sort, id")
+    rules = []
+    for r in cur.fetchall():
+        cur.execute(f"SELECT tag_field, tag_label, sort, enabled FROM `{DB_NAME}`.`profit_split_rule_tag` "
+                    f"WHERE rule_code=%s ORDER BY sort, id", (r["rule_code"],))
+        rules.append({"code": r["rule_code"], "name": r["rule_name"], "enabled": bool(r["enabled"]),
+                      "tags": [{"field": x["tag_field"], "label": x["tag_label"],
+                                "enabled": bool(x["enabled"])} for x in cur.fetchall()]})
+    return {"rules": rules,
+            "fields": [{"field": f, "label": l} for f, l in split_tag_fields(cur)]}
+
+
+def save_split_rules(cur, payload):
+    """保存拆分规则配置：两张配置表整组替换（单事务，先删后插，幂等）。"""
+    ensure_split_rule_tables(cur)
+    rules = payload.get("rules") or []
+    avail = {f for f, _ in split_tag_fields(cur)}
+    codes = []
+    clean = []
+    for r in rules:
+        code = str(r.get("code") or "").strip()
+        name = str(r.get("name") or "").strip()
+        if not code or not name:
+            raise ValueError("规则编码与规则名称不能为空")
+        if code in codes:
+            raise ValueError(f"规则编码重复: {code}")
+        codes.append(code)
+        tags = []
+        seen = set()
+        for t in (r.get("tags") or []):
+            f = str(t.get("field") or "").strip()
+            lbl = str(t.get("label") or "").strip()
+            if not f or not lbl:
+                raise ValueError(f"规则 {code} 的标签字段与展示名不能为空")
+            if f not in avail:
+                raise ValueError(f"规则 {code} 引用了不存在的标签字段: {f}")
+            if f in seen:
+                raise ValueError(f"规则 {code} 的标签字段重复: {f}")
+            seen.add(f)
+            tags.append((f, lbl, 1 if t.get("enabled") else 0))
+        clean.append((code, name, 1 if r.get("enabled") else 0, tags))
+    cur.execute(f"DELETE FROM `{DB_NAME}`.`profit_split_rule`")
+    cur.execute(f"DELETE FROM `{DB_NAME}`.`profit_split_rule_tag`")
+    for i, (code, name, en, tags) in enumerate(clean):
+        cur.execute(f"INSERT INTO `{DB_NAME}`.`profit_split_rule` (rule_code, rule_name, sort, enabled) "
+                    f"VALUES (%s, %s, %s, %s)", (code, name, i + 1, en))
+        for j, (f, lbl, ten) in enumerate(tags):
+            cur.execute(f"INSERT INTO `{DB_NAME}`.`profit_split_rule_tag` "
+                        f"(rule_code, tag_field, tag_label, sort, enabled) VALUES (%s,%s,%s,%s,%s)",
+                        (code, f, lbl, j + 1, ten))
+    return {"saved": len(clean), "tags": sum(len(x[3]) for x in clean)}
+
+
 def api_rep_data(cur, qs):
     """据项目状态分析 · 指标取数（账期 = 处理月快照标签）。
     行维度 key: `业态|项目状态|窗口代号|区域公司`（窗口代号 past/prev/cur/none，与前端 repGroups 一致）；
@@ -323,6 +484,13 @@ def api_rep_data(cur, qs):
     legal_mode = (qs.get("legal_mode", ["exclude"])[0] or "exclude").strip()
     legal_kws = load_legal_kws(cur, legal_mode)
 
+    # 拆分规则（2026-12-24 用户确定）：可选 rule=<规则编码>，按规则标签字段做互斥拆分；
+    # 无 rule 时行为与以前完全一致，不读标签表、不增加任何字段
+    rule_code = (qs.get("rule", [""])[0] or "").strip()
+    rule = load_split_rule(cur, rule_code) if rule_code else None
+    tag_map = load_tag_map(cur, month, [f for f, _ in rule["fields"]]) if rule else None
+    n_tag = len(rule["fields"]) if rule else 0
+
     # 区域公司配置名单（2026-12-03 异常行判定用）：enabled=1 的配置区域；未建配置表时回退不过滤
     cfg_regions = []
     try:
@@ -336,7 +504,7 @@ def api_rep_data(cur, qs):
     def bucket(tb, colmap, extra=""):
         """按行维度聚合一张表的多列指标（colmap: API键名->源列名）；时间窗按项目状态取对应日期字段。
         extra=额外 WHERE 片段（如业权属性筛选）；法人过滤按表自动接入（有法人列才过滤）。
-        一张表一次扫描取全部涉及列。
+        一张表一次扫描取全部涉及列；启用拆分规则时同一次扫描并行产出各互斥组合的聚合。
         异常行（2026-12-03 用户确定）：住宅/政企项目 + 区域在配置名单内 + 项目状态为空或
         状态/时间匹配不上任何时间窗（window_hits 为空）→ 金额计入 un，不进任何组合行；
         业态白名单外、区域为空/不在配置内的行维持设计排除，不计异常。"""
@@ -344,12 +512,25 @@ def api_rep_data(cur, qs):
         collist = ", ".join(f"`{c}`" for c in srcs)
         lsql = legal_sql_of(cur, tb, legal_kws)
         cur.execute(
-            f"SELECT region, assess_attr, project_status, entry_date, exit_date, {collist} "
+            f"SELECT {'lixiang_code, ' if rule else ''}region, assess_attr, project_status, "
+            f"entry_date, exit_date, {collist} "
             f"FROM `{DB_NAME}`.`{tb}` WHERE period_month = %s {extra} {lsql[0] if lsql else ''}",
             (month, *(lsql[1] if lsql else [])))
-        agg = {}
-        un = {}
-        n_un = 0
+        agg, un, n_un = {}, {}, 0
+        t_agg, t_un = ({}, {}) if rule else (None, None)
+
+        def add_cell(store, key):
+            cell = store.setdefault(key, {})
+            for m, (c, suf) in colmap.items():
+                if r[c] is not None:
+                    cell[c] = cell.get(c, 0.0) + float(r[c])
+
+        def add_un(store):
+            for m, (c, suf) in colmap.items():
+                if r[c] is not None:
+                    k = m + suf
+                    store[k] = store.get(k, 0.0) + float(r[c])
+
         for r in cur.fetchall():
             biz = BIZ.get((r["assess_attr"] or "").strip())
             rg = (r["region"] or "").strip()
@@ -358,22 +539,21 @@ def api_rep_data(cur, qs):
             if cfg_set and rg not in cfg_set:
                 continue
             st = (r["project_status"] or "").strip()
+            grp = split_group_of(tag_map.get(r["lixiang_code"]), n_tag) if rule else None
             hits = window_hits(st, r["entry_date"], r["exit_date"], Y)
             if not hits:
                 # 异常行金额按 输出键+去年/今年后缀 累计（与前端单元格取数键一致）
                 n_un += 1
-                for m, (c, suf) in colmap.items():
-                    if r[c] is not None:
-                        key = m + suf
-                        un[key] = un.get(key, 0.0) + float(r[c])
+                add_un(un)
+                if rule:
+                    add_un(t_un.setdefault(grp, {}))
                 continue
             for w in hits:
                 k = f"{biz}|{st}|{w}|{rg}"
-                cell = agg.setdefault(k, {})
-                for m, (c, suf) in colmap.items():
-                    if r[c] is not None:
-                        cell[c] = cell.get(c, 0.0) + float(r[c])
-        return agg, un, n_un
+                add_cell(agg, k)
+                if rule:
+                    add_cell(t_agg.setdefault(grp, {}), k)
+        return {"agg": agg, "un": un, "n": n_un, "tag_agg": t_agg, "tag_un": t_un}
 
     need = {}
     for m, (pk, ck, col) in METRICS.items():
@@ -382,65 +562,88 @@ def api_rep_data(cur, qs):
         need.setdefault(TABLES[pk]["table"], {})[m] = (col, "_prev")  # pk=去年表
         need.setdefault(TABLES[ck]["table"], {})[m] = (col, "_cur")   # ck=今年表
     buckets = {tb: bucket(tb, cols) for tb, cols in need.items()}
-
-    data = {}
-    un_rows = 0
-    # 异常数据行（2026-12-03 用户确定）：各源表未匹配任何时间窗的行金额并入 "__unmatched__" 键
-    for tb, (agg, un, n) in buckets.items():
-        if n:
-            cell = data.setdefault("__unmatched__", {})
-            for c, v in un.items():
-                cell[c] = round(cell.get(c, 0.0) + v, 2)
-            un_rows += n
-    for m, (pk, ck, col) in METRICS.items():
-        pa, ca = buckets[TABLES[pk]["table"]][0], buckets[TABLES[ck]["table"]][0]
-        for k in set(pa) | set(ca):
-            cell = data.setdefault(k, {})
-            cell[f"{m}_prev"] = round(pa.get(k, {}).get(col, 0.0), 2)
-            cell[f"{m}_cur"] = round(ca.get(k, {}).get(col, 0.0), 2)
-
+    extra_buckets = {}
     for out_key, (tk, col, extra) in EXTRA.items():
-        b, bun, bn = bucket(TABLES[tk]["table"], {out_key: (col, "")}, extra)
-        for k, cell in b.items():
-            data.setdefault(k, {})[out_key] = round(cell.get(col, 0.0), 2)
-        if bn:
-            ucell = data.setdefault("__unmatched__", {})
-            if bun.get(col) is not None:
-                ucell[out_key] = round(ucell.get(out_key, 0.0) + bun[col], 2)
-            un_rows += bn
+        extra_buckets[out_key] = bucket(TABLES[tk]["table"], {out_key: (col, "")}, extra)
 
-    # 派生指标（行/小计/合计三层自动覆盖）：
+    def build_data(bmap, ebm):
+        d = {}
+        un_rows = 0
+        # 异常数据行（2026-12-03 用户确定）：各源表未匹配任何时间窗的行金额并入 "__unmatched__" 键
+        for b in list(bmap.values()) + list(ebm.values()):
+            if b["n"]:
+                cell = d.setdefault("__unmatched__", {})
+                for c, v in b["un"].items():
+                    cell[c] = round(cell.get(c, 0.0) + v, 2)
+                un_rows += b["n"]
+        for m, (pk, ck, col) in METRICS.items():
+            pa, ca = bmap[TABLES[pk]["table"]]["agg"], bmap[TABLES[ck]["table"]]["agg"]
+            for k in set(pa) | set(ca):
+                cell = d.setdefault(k, {})
+                cell[f"{m}_prev"] = round(pa.get(k, {}).get(col, 0.0), 2)
+                cell[f"{m}_cur"] = round(ca.get(k, {}).get(col, 0.0), 2)
+        for out_key, (tk, col, extra) in EXTRA.items():
+            b = ebm[out_key]
+            for k, cell in b["agg"].items():
+                d.setdefault(k, {})[out_key] = round(cell.get(col, 0.0), 2)
+            if b["n"]:
+                ucell = d.setdefault("__unmatched__", {})
+                if b["un"].get(out_key) is not None:
+                    ucell[out_key] = round(ucell.get(out_key, 0.0) + b["un"][out_key], 2)
+        return d, un_rows
+
+    # 派生指标（行/小计/合计三层自动覆盖；全量与各拆分组合共用同一套公式）：
     # 人力成本 = 业务外包成本 + 项目自有人力（2026-11-26 确定）
     # 能耗成本净额 = 能耗成本 - 能源服务收入（2026-12-02 用户更正）
     # 去年半收付净利润（调整账期后）= 半收付净利润(调整账期前)·去年
     #   + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231（2026-11-26 用户确定）
-    for cell in data.values():
-        for suf in ("prev", "cur"):
-            cell[f"labor_cost_{suf}"] = round(
-                cell.get(f"outsourcing_cost_{suf}", 0.0) + cell.get(f"own_labor_cost_{suf}", 0.0), 2)
-            cell[f"energy_minus_service_{suf}"] = round(
-                cell.get(f"energy_cost_{suf}", 0.0) - cell.get(f"energy_service_income_{suf}", 0.0), 2)
-        cell["bsf_net_profit_adj_v"] = round(
-            cell.get("bsf_net_profit_prev", 0.0)
-            + cell.get("unreached_target_y1231", 0.0)
-            - cell.get("unreached_before_y1231", 0.0), 2)
-        # 当年半收付净利润（调整账期后）= 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231（2026-11-26 用户确定）
-        cell["bsf_net_profit_cur_adj_v"] = round(
-            cell.get("bsf_net_profit_cur", 0.0)
-            + cell.get("unreached_cur_cur", 0.0)
-            - cell.get("unreached_cur_y1231", 0.0), 2)
-        # 半收付净利润同比额（2026-12-02 用户确定）= 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）
-        cell["bsf_net_profit_yoy_amt_v"] = round(
-            cell.get("bsf_net_profit_cur_adj_v", 0.0) - cell.get("bsf_net_profit_adj_v", 0.0), 2)
-        # 成本汇总 = 人力成本 + 工程成本 + 能耗成本净额（2026-11-26 用户确定）；同比由前端动态计算
-        for suf in ("prev", "cur"):
-            cell[f"cost_total_{suf}"] = round(
-                cell.get(f"labor_cost_{suf}", 0.0) + cell.get(f"engineering_cost_{suf}", 0.0)
-                + cell.get(f"energy_minus_service_{suf}", 0.0), 2)
+    def apply_derived(data):
+        for cell in data.values():
+            for suf in ("prev", "cur"):
+                cell[f"labor_cost_{suf}"] = round(
+                    cell.get(f"outsourcing_cost_{suf}", 0.0) + cell.get(f"own_labor_cost_{suf}", 0.0), 2)
+                cell[f"energy_minus_service_{suf}"] = round(
+                    cell.get(f"energy_cost_{suf}", 0.0) - cell.get(f"energy_service_income_{suf}", 0.0), 2)
+            cell["bsf_net_profit_adj_v"] = round(
+                cell.get("bsf_net_profit_prev", 0.0)
+                + cell.get("unreached_target_y1231", 0.0)
+                - cell.get("unreached_before_y1231", 0.0), 2)
+            # 当年半收付净利润（调整账期后）= 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231
+            cell["bsf_net_profit_cur_adj_v"] = round(
+                cell.get("bsf_net_profit_cur", 0.0)
+                + cell.get("unreached_cur_cur", 0.0)
+                - cell.get("unreached_cur_y1231", 0.0), 2)
+            # 半收付净利润同比额 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）
+            cell["bsf_net_profit_yoy_amt_v"] = round(
+                cell.get("bsf_net_profit_cur_adj_v", 0.0) - cell.get("bsf_net_profit_adj_v", 0.0), 2)
+            # 成本汇总 = 人力成本 + 工程成本 + 能耗成本净额（同比由前端动态计算）
+            for suf in ("prev", "cur"):
+                cell[f"cost_total_{suf}"] = round(
+                    cell.get(f"labor_cost_{suf}", 0.0) + cell.get(f"engineering_cost_{suf}", 0.0)
+                    + cell.get(f"energy_minus_service_{suf}", 0.0), 2)
+
+    data, un_rows = build_data(buckets, extra_buckets)
+    apply_derived(data)
+
+    # 按用户选定的拆分规则并行产出各互斥组合的聚合（与全量同指标、同派生公式，合计＝全量）
+    tag_data = None
+    if rule:
+        tag_data = {}
+        for grp in [g["key"] for g in rule["groups"]]:
+            gb = {tb: {"agg": b["tag_agg"].get(grp, {}), "un": b["tag_un"].get(grp, {}),
+                       "n": 1 if b["tag_un"].get(grp) else 0}
+                  for tb, b in buckets.items()}
+            ge = {ek: {"agg": b["tag_agg"].get(grp, {}), "un": b["tag_un"].get(grp, {}),
+                       "n": 1 if b["tag_un"].get(grp) else 0}
+                  for ek, b in extra_buckets.items()}
+            gd, _ = build_data(gb, ge)
+            apply_derived(gd)
+            tag_data[grp] = gd
 
     # 组小计与总合计由前端按当前筛选范围（可见行）动态累加，本接口只返回行级数据
     # unmatched_rows = 未匹配时间窗的源表数据行数（前端异常行标注用，2026-12-03 用户确定）
-    return {"month": month, "year": Y, "data": data, "unmatched_rows": un_rows}
+    return {"month": month, "year": Y, "data": data, "unmatched_rows": un_rows,
+            "rule": rule, "tag_data": tag_data}
 
 
 def api_rep_drill(cur, qs):
@@ -453,6 +656,11 @@ def api_rep_drill(cur, qs):
     key = (qs.get("key", [""])[0] or "").strip()
     m = (qs.get("metric", [""])[0] or "").strip()
     sub = (qs.get("sub", [""])[0] or "").strip()
+    rule_code = (qs.get("rule", [""])[0] or "").strip()
+    group = (qs.get("group", [""])[0] or "").strip()
+    rule = load_split_rule(cur, rule_code) if (rule_code and group) else None
+    tag_map = load_tag_map(cur, month, [f for f, _ in rule["fields"]]) if rule else None
+    n_tag = len(rule["fields"]) if rule else 0
     try:
         biz, status, code, region = key.split("|")
     except ValueError:
@@ -496,6 +704,8 @@ def api_rep_drill(cur, qs):
             continue
         if code not in window_hits(status, r["entry_date"], r["exit_date"], Y):
             continue
+        if rule and split_group_of(tag_map.get(r["lixiang_code"]), n_tag) != group:
+            continue
         v = float(r["val"] or 0.0)
         total += v
         # 法人列 = 逗号拼接多法人串：行内去重（保序）避免集团+分公司重复观感（2026-11-26 用户反馈）
@@ -513,7 +723,7 @@ def api_rep_drill(cur, qs):
     # 指标列名 = 展示具体取数指标（2026-11-26 用户确定：不写泛泛的「金额」）
     value_label = METRIC_CN.get(m, "大业主未到账期金额") if m in METRICS else "大业主未到账期金额"
     return {"month": month, "key": key, "metric": m, "sub": sub, "table": tb,
-            "value_label": value_label,
+            "value_label": value_label, "rule": rule_code, "group": group,
             "count": len(rows), "total": round(total, 2), "rows": rows}
 
 
@@ -538,6 +748,11 @@ def api_rep_unmatched(cur, qs):
     Y = int(month[:4]) if (month.isdigit() and len(month) == 6) else datetime.date.today().year
     legal_mode = (qs.get("legal_mode", ["exclude"])[0] or "exclude").strip()
     legal_kws = load_legal_kws(cur, legal_mode)
+    rule_code = (qs.get("rule", [""])[0] or "").strip()
+    group = (qs.get("group", [""])[0] or "").strip()
+    rule = load_split_rule(cur, rule_code) if (rule_code and group) else None
+    tag_map = load_tag_map(cur, month, [f for f, _ in rule["fields"]]) if rule else None
+    n_tag = len(rule["fields"]) if rule else 0
     cfg_regions = []
     try:
         cur.execute(f"SELECT region_name FROM `{DB_NAME}`.`profit_region_config` "
@@ -588,6 +803,8 @@ def api_rep_unmatched(cur, qs):
                 continue
             st = (r["project_status"] or "").strip()
             if window_hits(st, r["entry_date"], r["exit_date"], Y):
+                continue
+            if rule and split_group_of(tag_map.get(r["lixiang_code"]), n_tag) != group:
                 continue
             rows.append({
                 "code": r["lixiang_code"], "name": r["proj"], "legal": r["legal"],
@@ -1707,6 +1924,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, api_ac_data(cur, parse_qs(urlparse(self.path).query)))
                 if path == "/api/ac_rule_get":
                     return self._send(200, api_ac_rule_get(cur, parse_qs(urlparse(self.path).query)))
+                if path == "/api/split_rules":
+                    return self._send(200, api_split_rules(cur, parse_qs(urlparse(self.path).query)))
                 if path == "/api/org_tree":
                     return self._send(200, api_org_tree(cur, parse_qs(urlparse(self.path).query)))
                 if path == "/api/waterfall":
@@ -1720,7 +1939,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         try:
-            if path != "/api/ac_rule_save":
+            if path not in ("/api/ac_rule_save", "/api/split_rule_save"):
                 return self._send(404, {"error": "not found"})
             try:
                 n = int(self.headers.get("Content-Length") or 0)
@@ -1730,7 +1949,8 @@ class Handler(BaseHTTPRequestHandler):
             conn = get_conn()
             try:
                 cur = conn.cursor()
-                result = save_ac_rule(cur, payload)
+                result = (save_split_rules(cur, payload) if path == "/api/split_rule_save"
+                          else save_ac_rule(cur, payload))
                 conn.commit()
                 return self._send(200, result)
             finally:
@@ -1763,7 +1983,7 @@ def main():
     print(f"本机访问: http://localhost:{PORT}")
     print(f"内网访问: http://{lan_ip()}:{PORT}   ← 同事用这个地址")
     print(f"页面: {HTML_PATH}")
-    print(f"数据源: MySQL {DB_NAME}（9 张表，全字段展示 + 金额汇总）  Ctrl+C 停止")
+    print(f"数据源: MySQL {DB_NAME}（10 张表，全字段展示 + 金额汇总）  Ctrl+C 停止")
     print("=" * 70)
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
 

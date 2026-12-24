@@ -411,6 +411,28 @@
   #repTable thead th.freeze, #repTable tr.rep-total td.freeze { background: var(--panel2); }
   #repTable tr.rep-total td.freeze { background: #26200f; }  /* 合计行保留金色底 */
   #repTable .freeze { border-right: 1px solid #000; }
+  /* 拆分规则（2026-12-24）：命中行高亮「时间条件」单元格，点击展开互斥类别二级行 */
+  /* 命中仅字体变深紫色高亮，不改单元格背景（2026-12-24 用户确定） */
+  #repTable td.win-hit { color: #8e5ce6; font-weight: 700; cursor: pointer;
+                         text-shadow: 0 0 6px rgba(142,92,230,.35); }
+  #repTable td.win-hit:hover { color: #b08cff; }
+  #repTable td.win-hit .arrow { margin-right: 4px; font-size: 10px; }
+  #repTable td.win-hit .cnt { display: inline-block; margin-left: 5px; padding: 0 5px; border-radius: 8px;
+                              background: #1e1536; color: #a98bff; border: 1px solid #4d3a7a;
+                              font-size: 10px; font-weight: 400; }
+  /* 二级行按类配色（与原型一致：柔和暗色底 + 分类字色，不再用整行黄色）；类别名在「时间条件」列 */
+  #repTable tr.rep-subrow td { background: var(--sr-bg, #1d242c); color: var(--text);
+                               border-bottom: 1px solid #26303d; font-weight: 600; }
+  #repTable tr.rep-subrow td:nth-child(3) { color: var(--sr-fg, #c4d2e0); padding-left: 20px; }
+  #repTable tr.rep-subrow td.num { color: var(--text); font-weight: 600; }
+  #repTable tr.rep-subrow:hover td { filter: brightness(1.18); }
+  .sr-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .sr-card .sr-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .sr-card input[type=text], .sr-card select { background: var(--panel2); color: var(--text);
+                                               border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; }
+  .sr-tag-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
+  .sr-tag-row .tag-pill { display: inline-block; padding: 1px 7px; border-radius: 8px; font-size: 11px;
+                          background: #3a2c12; border: 1px solid #8c6722; color: var(--gold); }
   /* 利润分析（住宅+政企上下两表）：行=区域公司，列=指标×(去年/今年)，两级表头 sticky */
   #analysisView .ana-title { font-size: 13px; font-weight: 600; color: #cde2ff; margin: 14px 0 8px; }
   /* 区域公司利润分析三表高度自适应（2026-12-11 用户确定）：不固定高度、不出现纵向滚轮，有几行展示几行；
@@ -955,6 +977,7 @@
       <div class="nav-item" id="navRegionCfg" onclick="showAcRule('region')"><span>区域公司配置</span></div>
       <div class="nav-item" id="navLegalCfg" onclick="showAcRule('legal')"><span>法人过滤配置</span></div>
       <div class="nav-item" id="navOrgCfg" onclick="showOrgTree()"><span>组织架构</span></div>
+      <div class="nav-item" id="navSplitRule" onclick="showSplitRule()"><span>拆分规则配置</span></div>
     </div>
   </div>
 </aside>
@@ -1148,6 +1171,12 @@
   <div class="org-tree" id="orgTree"></div>
 </div>
 
+<div class="wrap" id="splitRuleView" style="display:none">
+  <div class="rep-note" id="splitRuleNote"></div>
+  <div class="rep-filterbar" id="splitRuleBar"></div>
+  <div id="splitRuleList"></div>
+</div>
+
 <div class="wrap" id="qualityView" style="display:none">
   <div class="rep-note">
     异常项目数据核查 · 台账最新快照中「日期与项目状态不匹配」的异常项目（2026-11-26 规则）：<b>已撤场</b>缺撤场时间、<b>已进场/待撤场</b>缺进场时间。未进场无时间是正常状态。
@@ -1185,6 +1214,9 @@ const state = { table: "ledger", page: 1, size: 15, month: null, filterSel: {},
                 anaSel: { res: null, gov: null, co: null },  // 区域公司利润分析三表动态表头（2026-12-03 用户确定）：null=未初始化（默认全部列），数组=勾选的列 id
                 anaOpen: "",  // 区域公司利润分析列选择下拉当前展开项（res/gov/co）
                 repLegal: "all",  // 报表法人过滤：all=不过滤（默认）/ exclude=过滤（2026-12-23 用户确定）
+                repRule: "",  // 据项目状态分析：当前选用的拆分规则编码（空=不拆分，2026-12-24 用户确定）
+                repSplitOpen: new Set(),  // 已展开互斥类别二级行的行键集合
+                splitRules: [], splitRuleFields: [],  // 系统设置·拆分规则配置缓存
                 repUn: true,  // 据项目状态分析：勾选后表末「异常数据」行计入总合计（组小计不含，2026-12-03 用户确定默认勾选）
                 repDims: null, repData: null,
                 regionCfg: null,  // 系统设置·区域公司配置（区域公司利润分析行名单/行序来源，2026-11-27）
@@ -1514,7 +1546,8 @@ async function loadRepDims() {
 async function loadRepData() {
   try {
     state.repData = await (await fetch("/api/rep_data?month=" + (state.month || "")
-      + "&legal_mode=" + (state.repLegal || "exclude"))).json();
+      + "&legal_mode=" + (state.repLegal || "exclude")
+      + (state.repRule ? "&rule=" + encodeURIComponent(state.repRule) : ""))).json();
   } catch (e) { state.repData = null; }
 }
 
@@ -1665,14 +1698,36 @@ function renderStatusReport() {
     : "";
   // 组小计/总合计 = 当前筛选范围内可见行动态累加（跟随筛选，2026-11-26 确定）
   const tot = {};
+  const isSplit = !!(state.repData && state.repData.rule && state.repData.tag_data);
+  const splitGroups = isSplit ? repSplitGroups() : [];
   let html = "";
   groups.forEach(g => {
     const sub = {};
     cfgRegions().filter(rg => f.region.includes(rg)).forEach(rg => {
+      const rk = `${g.biz}|${g.status}|${g.code}|${rg}`;
       acc(sub, rowCell(g, rg));
       acc(tot, rowCell(g, rg));
-      html += `<tr data-key="${g.biz}|${g.status}|${g.code}|${rg}"><td class="biz-${g.cls}">${g.biz}</td><td>${g.status}</td><td class="dim">${g.cond}</td><td>${rg}</td>` +
+      // 命中判定排除「都不是（其他/未打标）」组（全 0 类别不算命中，避免无标签行整列变金）
+      const hitGroups = isSplit
+        ? splitGroups.filter(gr => !/^0+$/.test(gr.key) && repSplitHasData(gr.key, rk)) : [];
+      const opened = hitGroups.length > 0 && state.repSplitOpen.has(rk);
+      const winCell = (hitGroups.length > 0)
+        ? `<td class="dim win-hit" title="命中 ${hitGroups.length} 个拆分类别，点击${opened ? "收起" : "展开"}二级聚合行" onclick="repToggleSplit('${rk}')">`
+          + `<span class="arrow">${opened ? "▾" : "▸"}</span>${g.cond}<span class="cnt">${hitGroups.length}</span></td>`
+        : `<td class="dim">${g.cond}</td>`;
+      html += `<tr data-key="${rk}"><td class="biz-${g.cls}">${g.biz}</td><td>${g.status}</td>${winCell}<td>${rg}</td>` +
         cellsFrom(rowCell(g, rg)) + `</tr>`;
+      // 互斥类别二级行：与父行同指标列，合计＝父行全量；点击数字穿透带 rule/group
+      if (opened) {
+        const grColors = repSplitGroupColors(splitGroups);
+        splitGroups.forEach(gr => {
+          const cell = (state.repData.tag_data[gr.key] || {})[rk] || {};
+          const [bg, fg] = grColors[gr.key] || ["#1d242c", "#a9b7c6"];
+          html += `<tr class="rep-subrow" data-key="${rk}" data-group="${gr.key}" data-rule="${esc(state.repRule)}" style="--sr-bg:${bg};--sr-fg:${fg}">`
+            + `<td></td><td></td><td class="dim">↳ ${esc(gr.label)}</td><td></td>`
+            + cellsFrom(cell) + `</tr>`;
+        });
+      }
     });
     html += `<tr class="grp-total"><td></td><td></td><td class="dim">本组小计</td><td>合计</td>` +
       cellsFrom(sub) + `</tr>`;
@@ -1765,10 +1820,16 @@ function renderRepFilterBar(allGroups) {
   // 「恢复全选」仅在有筛选项未全勾时显示
   const any = s.biz.length !== repBizs().length || s.status.length !== 4
     || s.cond.length !== wins.length || s.region.length !== cfgRegions().length;
+  const ruleOpts = (state.splitRules || []).filter(r => r.enabled && (r.tags || []).some(t => t.enabled));
+  const ruleHtml = `<select id="repRuleSel" onchange="onRepRuleChange(this.value)" style="margin-left:10px">`
+    + `<option value="">拆分规则：不拆分</option>`
+    + ruleOpts.map(r => `<option value="${esc(r.code)}"${state.repRule === r.code ? " selected" : ""}>拆分规则：${esc(r.code)} · ${esc(r.name)}</option>`).join("")
+    + `</select>`;
   bar.innerHTML = dd("biz", "业态：", repBizs().map(([b]) => b))
     + dd("status", "项目状态：", ["已进场", "已撤场", "待撤场", "未进场"])
     + dd("cond", "时间条件：", wins)
     + dd("region", "区域公司：", cfgRegions())
+    + ruleHtml
     + `<label style="margin-left:10px"><input type="checkbox" ${state.repLegal !== "all" ? "checked" : ""}`
     + ` onchange="onRepLegal(this.checked)">过滤法人</label>`
     + `<label title="${esc("勾选后：表末「异常数据」行（状态/时间未匹配的住宅/政企项目）数值计入总合计；组小计不含异常行。点击「加入异常数据」文字可查看异常明细弹窗")}">`
@@ -1847,6 +1908,48 @@ async function repUnDrill() {
 async function onRepLegal(on) {
   state.repLegal = on ? "exclude" : "all";
   await loadRepData();
+  renderStatusReport();
+}
+async function onRepRuleChange(code) {
+  state.repRule = code || "";
+  state.repSplitOpen = new Set();
+  await loadRepData();
+  renderStatusReport();
+}
+// 拆分规则下：按位组合生成互斥类别列表（顺序与服务端一致，全 0 放最后）
+function repSplitGroups() {
+  const rule = state.repData && state.repData.rule;
+  if (!rule || !rule.groups) return [];
+  return rule.groups;
+}
+function repSplitGroupLabel(key) {
+  const g = repSplitGroups().find(x => x.key === key);
+  return g ? g.label : key;
+}
+// 二级行配色（与原型一致）：全 0 类=灰，其余组合按顺序取 红/蓝/紫/绿 柔和色
+const REP_SPLIT_PALETTE = [
+  ["#2e1d21", "#ffb4b4"], ["#162b3d", "#a8d8ff"],
+  ["#2c2038", "#dcb8ff"], ["#1f2a24", "#b7e6c8"],
+];
+function repSplitGroupColors(groups) {
+  const out = {};
+  let k = 0;
+  groups.forEach(g => {
+    if (/^0+$/.test(g.key)) out[g.key] = ["#1d242c", "#a9b7c6"];
+    else { const c = REP_SPLIT_PALETTE[k % REP_SPLIT_PALETTE.length]; out[g.key] = c; k++; }
+  });
+  return out;
+}
+function repSplitHasData(key, rowKey) {
+  const td = state.repData && state.repData.tag_data;
+  const c = td && td[key] && td[key][rowKey];
+  if (!c) return false;
+  for (const f in c) if (Math.abs(Number(c[f]) || 0) > 0.001) return true;
+  return false;
+}
+function repToggleSplit(k) {
+  if (state.repSplitOpen.has(k)) state.repSplitOpen.delete(k);
+  else state.repSplitOpen.add(k);
   renderStatusReport();
 }
 
@@ -1964,9 +2067,15 @@ const DRILL_KEYS_CN = { outsourcing_cost: "业务外包成本", own_labor_cost: 
   energy_service_income: "能源服务收入", energy_cost: "能耗成本" };
 let drillEl = null;
 
-function drillCell(key) {
-  // 取当前聚合对象：数据行 → state.repData.data[key]；总合计行 → state.repTot；小计行 → null
+function drillCell(key, group) {
+  // 取当前聚合对象：拆分二级行 → tag_data[group][key]；普通数据行 → state.repData.data[key]；总合计行 → state.repTot
+  if (group && state.repData?.tag_data) return key ? state.repData.tag_data[group]?.[key] || null : state.repTot;
   return key ? state.repData?.data?.[key] || null : state.repTot;
+}
+function repDrillGroupParams() {
+  const meta = drillEl?._meta;
+  return (meta && meta.rule && meta.group)
+    ? `&rule=${encodeURIComponent(meta.rule)}&group=${encodeURIComponent(meta.group)}` : "";
 }
 function closeDrill() { if (drillEl) { drillEl.remove(); drillEl = null; } closeNestPop(); }
 // 输入键拆分：unreached_cur_y1231 → (unreached_cur, y1231)；bsf_net_profit_prev → (bsf_net_profit, prev)
@@ -2128,11 +2237,11 @@ async function showAc(month) {
   if (month) state.month = month;
   month = month || state.month;
   document.getElementById("grpReport").classList.remove("collapsed");
-  ["baseView", "reportView", "qualityView", "analysisView", "paView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "analysisView", "paView", "settingsView", "orgTreeView", "splitRuleView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("acView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navAc").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 专业公司利润分析`;
@@ -2243,12 +2352,12 @@ const RULE_DISPLAY = new Set(["sector", "metric", "org"]);
 let orgTreeData = null;
 async function showOrgTree() {
   document.getElementById("grpSettings").classList.remove("collapsed");
-  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView", "orgTreeView", "splitRuleView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("orgTreeView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
   ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric",
-   "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
+   "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navOrgCfg").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 系统设置 · 组织架构`;
@@ -2291,7 +2400,7 @@ async function showAcRule(kind) {
     document.getElementById(id).style.display = "none");
   document.getElementById("settingsView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById(m.nav).classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 系统设置 · ${m.title}`;
@@ -2369,14 +2478,124 @@ async function saveRule() {
   renderRuleTable(false);  // 保存成功回查看态
 }
 
+// ══ 系统设置 · 拆分规则配置（2026-12-24 用户确定）：用户自行维护规则，代码不写死标签名 ══
+// 规则 = 规则编码/名称 + 一组参与互斥拆分的项目 0/1 标签字段；据项目状态分析按选中规则展开二级行
+async function loadSplitRules() {
+  try {
+    const d = await (await fetch("/api/split_rules")).json();
+    if (d.error) { toast(d.error); return null; }
+    state.splitRules = d.rules || [];
+    state.splitRuleFields = d.fields || [];
+    return d;
+  } catch (e) { toast("拆分规则加载失败: " + e.message); return null; }
+}
+function splitRuleCardHtml(r, editing) {
+  const opts = state.splitRuleFields.map(f =>
+    `<option value="${esc(f.field)}"${f.field === r.field ? " selected" : ""}>${esc(f.field)} · ${esc(f.label)}</option>`).join("");
+  const extra = r.field && !state.splitRuleFields.some(f => f.field === r.field)
+    ? `<option value="${esc(r.field)}" selected>${esc(r.field)}（字段未建）</option>` : "";
+  return `<div class="sr-tag-row">`
+    + `<select class="sr-field" ${editing ? "" : "disabled"}>${extra}${opts}</select>`
+    + `<input type="text" class="sr-label" ${editing ? "" : "readonly"} value="${esc(r.label || "")}" placeholder="展示名，如 高备低收" style="width:180px">`
+    + `<label style="color:var(--muted)"><input type="checkbox" class="sr-enabled" ${editing ? "" : "disabled"} ${r.enabled ? "checked" : ""}>启用</label>`
+    + (editing ? `<button class="mini-btn del" onclick="srDelTag(this)">删除</button>` : "")
+    + `</div>`;
+}
+function srGroupPreview(tags) {
+  const on = (tags || []).filter(t => t.enabled && t.field && t.label);
+  if (!on.length) return "未选择启用标签";
+  const labels = on.map(t => t.label);
+  const out = [];
+  for (let mask = 1; mask < (1 << on.length); mask++) {
+    const picked = on.filter((_, i) => mask & (1 << i)).map(t => t.label);
+    out.push(picked.length === 1 ? "仅" + picked[0] : picked.join("+"));
+  }
+  out.push("都不是（其他/未打标）");
+  return out.join(" ｜ ");
+}
+function renderSplitRuleCards(editing) {
+  const rules = state.splitRules.length ? state.splitRules : (editing ? [] : []);
+  document.getElementById("splitRuleBar").innerHTML = editing
+    ? `<button class="rep-export" onclick="srAddRule()">＋ 添加规则</button>` +
+      `<button class="rep-export" onclick="srSave()">💾 保存到数据库</button>` +
+      `<button class="mini-btn" onclick="loadSplitRules().then(()=>renderSplitRuleCards(false))">✕ 取消</button>`
+    : `<button class="rep-export" onclick="renderSplitRuleCards(true)">✎ 编辑</button>`;
+  document.getElementById("splitRuleList").innerHTML = rules.map((r, ri) =>
+    `<div class="sr-card" data-ri="${ri}">
+      <div class="sr-head">
+        <span style="color:var(--muted)">规则编码</span>
+        <input type="text" class="sr-code" ${editing ? "" : "readonly"} value="${esc(r.code)}" placeholder="如 A" style="width:70px">
+        <span style="color:var(--muted)">规则名称</span>
+        <input type="text" class="sr-name" ${editing ? "" : "readonly"} value="${esc(r.name)}" placeholder="如 规则A：高备低收+调价" style="width:260px">
+        <label style="color:var(--muted)"><input type="checkbox" class="sr-rule-enabled" ${editing ? "" : "disabled"} ${r.enabled ? "checked" : ""}>启用</label>
+        ${editing ? `<button class="mini-btn del" onclick="srDelRule(this)">删除规则</button>` : ""}
+      </div>
+      <div class="sr-tags">${(r.tags || []).map(t => splitRuleCardHtml(t, editing)).join("")}</div>
+      ${editing ? `<button class="mini-btn" onclick="srAddTag(this)">＋ 添加标签字段</button>` : ""}
+      <div class="note">预览拆分类别（互斥、合计＝父行全量）：<b style="color:var(--gold)">${esc(srGroupPreview(r.tags))}</b></div>
+    </div>`).join("") || `<div class="rep-note">暂无拆分规则，点「编辑」→「＋ 添加规则」自行配置。</div>`;
+}
+function srCollect() {
+  return [...document.querySelectorAll("#splitRuleList .sr-card")].map(card => ({
+    code: card.querySelector(".sr-code").value.trim(),
+    name: card.querySelector(".sr-name").value.trim(),
+    enabled: card.querySelector(".sr-rule-enabled").checked,
+    tags: [...card.querySelectorAll(".sr-tag-row")].map(tr => ({
+      field: tr.querySelector(".sr-field").value,
+      label: tr.querySelector(".sr-label").value.trim(),
+      enabled: tr.querySelector(".sr-enabled").checked })) }));
+}
+function srAddRule() {
+  state.splitRules = srCollect();
+  state.splitRules.push({ code: "", name: "", enabled: true, tags: [] });
+  renderSplitRuleCards(true);
+}
+function srDelRule(btn) { if (confirm("确认删除该规则？保存后才真正生效")) btn.closest(".sr-card").remove(); }
+function srAddTag(btn) {
+  const card = btn.closest(".sr-card");
+  state.splitRules = srCollect();
+  const ri = +card.dataset.ri;
+  state.splitRules[ri].tags.push({ field: (state.splitRuleFields[0] || {}).field || "",
+                                   label: (state.splitRuleFields[0] || {}).label || "", enabled: true });
+  renderSplitRuleCards(true);
+}
+function srDelTag(btn) { if (confirm("确认删除该标签字段？保存后才真正生效")) btn.closest(".sr-tag-row").remove(); }
+async function srSave() {
+  const rules = srCollect();
+  const resp = await fetch("/api/split_rule_save", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rules }) });
+  const d = await resp.json();
+  if (d.error) { toast("保存失败: " + d.error); return; }
+  toast(`已保存 ${d.saved} 条拆分规则、${d.tags} 个标签字段，刷新「据项目状态分析」即生效`);
+  await loadSplitRules();
+  renderSplitRuleCards(false);
+}
+async function showSplitRule() {
+  document.getElementById("grpSettings").classList.remove("collapsed");
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView", "orgTreeView", "splitRuleView", "dashView"].forEach(id =>
+    document.getElementById(id).style.display = "none");
+  document.getElementById("splitRuleView").style.display = "";
+  document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
+  document.getElementById("navSplitRule").classList.add("on");
+  document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 系统设置 · 拆分规则配置`;
+  const d = await loadSplitRules();
+  if (!d) return;
+  document.getElementById("splitRuleNote").innerHTML =
+    `维护「据项目状态分析」的<b>标签拆分规则</b>：每条规则由若干项目 0/1 标签字段组成，按字段组合<b>互斥拆分</b>（双标签项目只归入组合类，各类别不重叠、合计＝父行全量）。` +
+    `可选标签字段来自项目台账/标签表 <code>profit_project_tag</code> 的 <code>is_*</code> 列（当前 ${state.splitRuleFields.length} 个：${state.splitRuleFields.map(f => esc(f.field)).join("、") || "无"}）；` +
+    `今后新增标签字段后页面会自动识别，在这里建规则或往已有规则加字段即可，无需改代码。保存后到「据项目状态分析」筛选栏选择规则使用。`;
+  renderSplitRuleCards(false);
+}
+
 async function showProfitAnalysis() {
   state.repLegal = "all";  // 进入区域公司利润分析默认不勾选“过滤法人”
   document.getElementById("grpReport").classList.remove("collapsed");
-  ["baseView", "reportView", "qualityView", "acView", "paView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "acView", "paView", "settingsView", "orgTreeView", "splitRuleView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("analysisView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navProfit").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 区域公司利润分析（住宅 / 政企）`;
@@ -2787,10 +3006,13 @@ function splitMetricKey(k) {
 async function openDrill(td) {
   closeDrill();
   const m = td.dataset.m, s = td.dataset.s, label = td.dataset.label || m;
-  const key = td.closest("tr")?.dataset?.key || "";
-  const keyCn = key ? key.split("|").map((v, i) => ["业态:", "状态:", "时间窗:", "区域:"][i] + v).join("　") : "";
+  const tr = td.closest("tr");
+  const key = tr?.dataset?.key || "";
+  const splitGroup = tr?.dataset?.group || "", splitRule = tr?.dataset?.rule || "";
+  const keyCn = (key ? key.split("|").map((v, i) => ["业态:", "状态:", "时间窗:", "区域:"][i] + v).join("　") : "")
+    + (splitGroup ? `　拆分规则:${splitRule} · ${repSplitGroupLabel(splitGroup)}` : "");
   const isYoy = s === "yoy", isDer = !!DERIVED_INPUTS[m], isPair = repPairMetric(m);
-  const cell = drillCell(key);
+  const cell = drillCell(key, splitGroup);
   let fmlRows = "", pairHtml = "";
   drillEl = document.createElement("div");
   drillEl.id = "drillPop";
@@ -2835,7 +3057,8 @@ async function openDrill(td) {
   const fmlHtml = fmlRows ? `<table class="fml">${fmlRows}</table>` : "";
   const doc = REP_DOC[m + "_" + s] || REP_DOC[m] || "口径说明待补充。";  // 细项级口径优先（2026-12-03）
   const dims = `<div class="doc">${doc}${keyCn ? "\n行维度：　" + keyCn : "\n（小计/合计 = 可见行动态累加，无单一明细清单）"}</div>`;
-  drillEl._meta = { label, metric: m, key, month: state.month || "", compare: isPair };
+  drillEl._meta = { label, metric: m, key, month: state.month || "", compare: isPair,
+                    rule: splitRule, group: splitGroup };
   drillEl.innerHTML = `<h4><span>${label} · 统计逻辑</span><span class="h4-actions">`
     + `<button class="drill-exp" onclick="exportDrill()">导出明细</button>`
     + `<span class="x" onclick="closeDrill()">✕ 关闭</span></span></h4>`
@@ -2855,7 +3078,7 @@ async function drillInput(idx, direct) {
   holder.innerHTML = "加载明细中…";
   try {
     const base = `/api/rep_drill?month=${state.month || ""}&key=${encodeURIComponent(spec.key)}`
-      + `&metric=${spec.m}&legal_mode=${state.repLegal || "exclude"}`;
+      + `&metric=${spec.m}&legal_mode=${state.repLegal || "exclude"}` + repDrillGroupParams();
     const fetchJson = sub => fetch(base + "&sub=" + encodeURIComponent(sub)).then(r => r.json());
     const compare = !!spec.compare && repPairMetric(spec.m);
     let d, dp = null, dc = null;
@@ -2970,7 +3193,7 @@ async function drillDerived(key, m, s) {
       return { key: k, m: sp.m, s: sp.s, cn: repInputCn(k), src: repSourceCn(k) };
     });
     const base = `/api/rep_drill?month=${state.month || ""}&key=${encodeURIComponent(key)}`
-      + `&legal_mode=${state.repLegal || "exclude"}`;
+      + `&legal_mode=${state.repLegal || "exclude"}` + repDrillGroupParams();
     const ds = await Promise.all(specs.map(sp =>
       fetch(base + `&metric=${encodeURIComponent(sp.m)}&sub=${encodeURIComponent(sp.s)}`).then(r => r.json())));
     const bad = ds.find(d => d.error);
@@ -3199,7 +3422,7 @@ async function drillNested(k, code, name) {
     const inputKeys = isDer ? (DERIVED_INPUTS[sp.m](sp.s) || []) : [k];
     const ops = isDer ? (DERIVED_OPS[sp.m] || []) : [];
     const base = `/api/rep_drill?month=${state.month || ""}&key=${encodeURIComponent(key)}`
-      + `&legal_mode=${state.repLegal || "exclude"}`;
+      + `&legal_mode=${state.repLegal || "exclude"}` + repDrillGroupParams();
     const ds = await Promise.all(inputKeys.map(k2 => {
       const sp2 = splitMetricKey(k2);
       return fetch(base + `&metric=${encodeURIComponent(sp2.m)}&sub=${encodeURIComponent(sp2.s)}`).then(r => r.json());
@@ -3338,11 +3561,11 @@ const PA_EPS = 0.005;  // 高低方向判定阈值（万元），与同比 0 展
 
 async function showProjectAnalysis() {
   document.getElementById("grpReport").classList.remove("collapsed");
-  ["baseView", "reportView", "qualityView", "analysisView", "acView", "settingsView", "orgTreeView", "dashView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "settingsView", "orgTreeView", "splitRuleView", "dashView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("paView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navProjectAnalysis").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 住宅/政企项目同比分析`;
@@ -3680,11 +3903,12 @@ function showReport(keepLegal) {
   document.getElementById("acView").style.display = "none";
   document.getElementById("settingsView").style.display = "none";
   document.getElementById("orgTreeView").style.display = "none";
+  document.getElementById("splitRuleView").style.display = "none";
   document.getElementById("dashView").style.display = "none";
   document.getElementById("paView").style.display = "none";
   document.getElementById("reportView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
+  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id => document.getElementById(id).classList.remove("on"));
   document.getElementById("navStatus").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 据项目状态分析 · 分析报表`;
   // 报表视图下账期下拉给出所有表月份并集，切年份即驱动时间窗滚动
@@ -3692,7 +3916,7 @@ function showReport(keepLegal) {
   if (!months.includes(state.month)) state.month = months[0] || null;
   document.getElementById("monthSel").innerHTML = months.map(m =>
     `<option value="${m}"${m === state.month ? " selected" : ""}>${fmtMonth(m)}</option>`).join("");
-  loadRegionCfg().then(loadRepDims).then(loadRepData).then(renderStatusReport);  // 先取区域配置+动态维度+指标值再渲染
+  loadRegionCfg().then(loadRepDims).then(loadSplitRules).then(loadRepData).then(renderStatusReport);  // 先取区域配置+动态维度+拆分规则+指标值再渲染
 }
 
 // ================= 首页看板（2026-11-27 新增独立模块，不改动既有取数与展示逻辑） =================
@@ -3707,11 +3931,11 @@ const dashLegend = items => `<div class="legend">` +
 async function showDash() {
   document.getElementById("grpReport").classList.add("collapsed");
   document.getElementById("grpBase").classList.add("collapsed");
-  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView", "orgTreeView"].forEach(id =>
+  ["baseView", "reportView", "qualityView", "analysisView", "acView", "paView", "settingsView", "orgTreeView", "splitRuleView"].forEach(id =>
     document.getElementById(id).style.display = "none");
   document.getElementById("dashView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id =>
+  ["navDash", "navStatus", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id =>
     document.getElementById(id).classList.remove("on"));
   document.getElementById("navDash").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 首页看板`;
@@ -5585,11 +5809,12 @@ function showQuality() {
   document.getElementById("acView").style.display = "none";
   document.getElementById("settingsView").style.display = "none";
   document.getElementById("orgTreeView").style.display = "none";
+  document.getElementById("splitRuleView").style.display = "none";
   document.getElementById("dashView").style.display = "none";
   document.getElementById("paView").style.display = "none";
   document.getElementById("qualityView").style.display = "";
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navStatus", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(id => document.getElementById(id).classList.remove("on"));
+  ["navDash", "navStatus", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(id => document.getElementById(id).classList.remove("on"));
   document.getElementById("navStatus").classList.remove("on");
   document.getElementById("navQuality").classList.add("on");
   document.getElementById("pageTitle").innerHTML = `<span class="dot">◈</span> 异常项目数据核查`;
@@ -5620,13 +5845,14 @@ function selectTable(id, el) {
   document.getElementById("acView").style.display = "none";
   document.getElementById("settingsView").style.display = "none";
   document.getElementById("orgTreeView").style.display = "none";
+  document.getElementById("splitRuleView").style.display = "none";
   document.getElementById("dashView").style.display = "none";
   document.getElementById("paView").style.display = "none";
   document.getElementById("baseView").style.display = "";
   document.getElementById("navStatus").classList.remove("on");
   state.table = id; state.page = 1; state.filterSel = {};  // 切表清空筛选
   document.querySelectorAll("#navTables .nav-item").forEach(c => c.classList.remove("on"));
-  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg"].forEach(x => document.getElementById(x).classList.remove("on"));
+  ["navDash", "navQuality", "navProfit", "navAc", "navAcSector", "navAcMetric", "navProjectAnalysis", "navRegionCfg", "navLegalCfg", "navOrgCfg", "navSplitRule"].forEach(x => document.getElementById(x).classList.remove("on"));
   document.getElementById("navQuality").classList.remove("on");
   el.classList.add("on");
   const label = el.querySelector("span").textContent;
