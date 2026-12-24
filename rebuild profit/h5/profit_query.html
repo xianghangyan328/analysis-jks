@@ -1214,11 +1214,16 @@ const COL_LABELS = {
   energy_minus_service: "能耗-能源服务", cash_income_excl_tax: "回收现金(不含税)",
   cash_income_incl_tax: "回收现金(含税)", owner_subtotal: "小业主欠费小计",
   big_owner_subtotal: "大业主欠费小计", assess_debt_total: "考核欠费合计",
-  unreached_amount: "大业主未到账期金额"
+  unreached_amount: "大业主未到账期金额",
+  is_highbeidi: "是否高备低收项目", is_price_adjust: "是否调价项目"
 };
 const FILTER_LABELS = { period_month: "月份", region: "区域", assess_attr: "考核属性",
   ownership_attr: "业权属性", project_status: "项目状态", service_team: "服务条线",
-  year_label: "年度", big_owner_type: "大业主分类", related_party_type: "关联方分类" };
+  year_label: "年度", big_owner_type: "大业主分类", related_party_type: "关联方分类",
+  is_highbeidi: "是否高备低收项目", is_price_adjust: "是否调价项目" };
+// 0/1 标签列：数据库存 0/1，页面统一展示「否/是」（2026-12-24 用户确定）
+const BOOL_COLS = new Set(["is_highbeidi", "is_price_adjust"]);
+const fmtBool = v => (v === null || v === undefined || v === "") ? "" : (String(v) === "1" ? "是" : "否");
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // 月份缩短显示: 202610 -> 2610（去掉世纪位，不带分隔符）
@@ -5659,7 +5664,7 @@ function render(r) {
     const sel = document.createElement("select");
     sel.dataset.f = f;
     sel.innerHTML = `<option value="">${FILTER_LABELS[f] || f}: 全部</option>` +
-      vals.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+      vals.map(v => `<option value="${esc(v)}">${BOOL_COLS.has(f) ? fmtBool(v) : esc(v)}</option>`).join("");
     // 修复：保留用户已选值（此前每次查询后下拉被重建重置回"全部"，看起来筛选没反应）
     if (state.filterSel[f] && vals.includes(state.filterSel[f])) sel.value = state.filterSel[f];
     sel.onchange = () => { state.filterSel[f] = sel.value; doQuery(1); };
@@ -5685,6 +5690,10 @@ function render(r) {
       return "<tr" + trStyle + ">" + r.columns.map(c => {
         if (c === "period_month") return `<td class="txt">${shortMonth(row[c] ?? "")}</td>`;
         if (r.money_keys.includes(c)) return fmtMoney(row[c]);
+        if (BOOL_COLS.has(c)) {
+          const b = fmtBool(row[c]);
+          return `<td class="txt" data-full="${b}">${b}</td>`;
+        }
         const v = row[c] ?? "";
         const html = c === "lixiang_code" ? `<span class="code">${esc(v)}</span>` : esc(v);
         return `<td class="txt" data-full="${esc(v)}">${html}</td>`;

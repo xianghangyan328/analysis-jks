@@ -4,7 +4,7 @@ r"""
 ==========================================================
 零额外依赖（stdlib + pymysql）：启动本地 HTTP 服务，
   GET /            -> h5/profit_query.html（暗色单页查询界面）
-  GET /api/tables  -> 9 张业务表元信息（行数、月份批次）
+  GET /api/tables  -> 10 张业务表元信息（行数、月份批次）
   GET /api/query   -> 分页查询（关键字 + 筛选 + 法人过滤三态 + 金额汇总 + 全字段展示）
   GET /api/dash    -> 首页看板：区域公司营收/成本汇总 + 收入/成本/折让趋势（2026-11-27 新增）
 启动: python step7_1_h5_server.py  （默认 http://localhost:8899）
@@ -44,6 +44,12 @@ TABLES = {
         "legal_col": None,
         "search": ["lixiang_code", "project_name", "legal_company_name", "service_team"],
         "filters": ["service_team", "project_status", "period_month"],
+    },
+    "project_tag": {
+        "label": "项目标签", "table": "profit_project_tag",
+        "legal_col": None,
+        "search": ["lixiang_code"],
+        "filters": ["period_month", "is_highbeidi", "is_price_adjust"],
     },
     "quanze_cur": {
         "label": "权责收支·当年", "table": "profit_pure_quanze_pnl_cur",
@@ -101,7 +107,7 @@ MONEY_KEYS = {"discount_amount", "revenue", "operating_cost", "monthly_parking_i
               "energy_cost", "management_expense", "assess_net_profit", "energy_minus_service",
               "cash_income_excl_tax", "cash_income_incl_tax", "owner_subtotal", "demo_area",
               "big_owner_subtotal", "assess_debt_total", "unreached_amount"}
-INTERNAL_COLS = {"id", "load_time"}
+INTERNAL_COLS = {"id", "load_time", "created_at", "updated_at"}
 
 
 def get_conn():
@@ -131,6 +137,8 @@ def get_columns(cur, table):
         comment = {"数据月份YYYYMM": "月份"}.get(comment, comment)
         if comment.endswith("(台账快照)"):
             comment = comment[:-len("(台账快照)")]
+        # 0/1 标签列前端展示「否/是」，表头不重复显示 0否 1是
+        comment = re.sub(r"：0否\s*1是$", "", comment)
         out.append((name, comment or name))
     return out
 
@@ -175,7 +183,7 @@ def api_rep_dims(cur, qs):
     该账期尚无数据（如 27 年新账期未入库）时回退全部账期并集；新账期入库后自然收敛。
     业态只认考核属性白名单 {住宅服务, 政企服务}，与报表口径一致。"""
     month = (qs.get("month", [""])[0] or "").strip()
-    tables = [c["table"] for t, c in TABLES.items() if t != "ledger"]
+    tables = [c["table"] for t, c in TABLES.items() if t not in ("ledger", "project_tag")]
 
     def _dims(where, args):
         regions, bizs = set(), set()
