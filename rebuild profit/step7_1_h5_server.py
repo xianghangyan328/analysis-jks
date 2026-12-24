@@ -326,6 +326,7 @@ SPLIT_RULE_TAG_DDL = """CREATE TABLE IF NOT EXISTS `{db}`.`profit_split_rule_tag
   tag_label VARCHAR(64) NOT NULL COMMENT '标签展示名，如 高备低收',
   sort INT NOT NULL DEFAULT 0 COMMENT '字段顺序（决定组合展示名顺序）',
   enabled TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1=启用 0=停用',
+  include_groups VARCHAR(255) NULL COMMENT '本类别包含的互斥组合键（逗号分隔，如 01,11）；空=未配置（沿用旧版全组合各自成类）',
   UNIQUE KEY uk_rule_field (rule_code, tag_field)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
   COMMENT='拆分规则·参与互斥拆分的标签字段（明细）'
@@ -333,9 +334,16 @@ SPLIT_RULE_TAG_DDL = """CREATE TABLE IF NOT EXISTS `{db}`.`profit_split_rule_tag
 
 
 def ensure_split_rule_tables(cur):
-    """首次访问自动建两张配置表（幂等），不预置任何规则，由用户自行配置。"""
+    """首次访问自动建两张配置表（幂等），不预置任何规则，由用户自行配置。
+    老表缺 include_groups 列时自动补列（2026-12-24 归并「包含组合」功能）。"""
     cur.execute(SPLIT_RULE_DDL.format(db=DB_NAME))
     cur.execute(SPLIT_RULE_TAG_DDL.format(db=DB_NAME))
+    cur.execute("SELECT COUNT(*) AS n FROM information_schema.COLUMNS "
+                "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='profit_split_rule_tag' "
+                "AND COLUMN_NAME='include_groups'", (DB_NAME,))
+    if not cur.fetchone()["n"]:
+        cur.execute(f"ALTER TABLE `{DB_NAME}`.`profit_split_rule_tag` ADD COLUMN include_groups "
+                    f"VARCHAR(255) NULL COMMENT '本类别包含的互斥组合键（逗号分隔，如 01,11）；空=未配置'")
 
 
 def split_tag_fields(cur):
@@ -363,9 +371,53 @@ def split_group_label(labels, bits):
     return "+".join(picked)
 
 
+def split_all_combos(labels):
+    """按启用标签顺序生成全部非全 0 互斥组合：[(位串, 展示名)]（单 1=仅X，多 1=X+Y）"""
+    n = len(labels)
+    out = []
+    for mask in range(1, 1 << n):
+        bits = "".join("1" if mask & (1 << i) else "0" for i in range(n))
+        out.append((bits, split_group_label(labels, [c == "1" for c in bits])))
+    return out
+
+
+def split_parse_groups(val):
+    """include_groups（字符串或列表）→ 组合键集合；空 → None（未配置）"""
+    if val is None:
+        return None
+    if isinstance(val, (list, tuple, set)):
+        s = {str(x).strip() for x in val if str(x).strip()}
+        return s or None
+    items = {x.strip() for x in str(val).split(",") if x.strip()}
+    return items or None
+
+
+def split_member_map(inc_list, combos, code):
+    """校验「每个互斥组合必须且只能归属一个标签类别」，返回 {组合位串: 类别key}。
+    inc_list: [(field, label, set|None)]；combos: [(bits, label)]。"""
+    valid = {bits for bits, _ in combos}
+    for f, lbl, inc in inc_list:
+        bad = (inc or set()) - valid
+        if bad:
+            raise ValueError(f"拆分规则 {code} 的标签「{lbl}」包含无效组合: {', '.join(sorted(bad))}")
+    mmap = {}
+    for bits, lbl in combos:
+        owners = [f for f, _, inc in inc_list if inc and bits in inc]
+        if not owners:
+            raise ValueError(f"拆分规则 {code} 的组合「{lbl}」({bits}) 未分配到任何标签类别，请到「系统设置→拆分规则配置」勾选归属")
+        if len(owners) > 1:
+            raise ValueError(f"拆分规则 {code} 的组合「{lbl}」({bits}) 被多个标签类别同时包含，请只保留一个归属")
+        mmap[bits] = owners[0]
+    mmap["0" * len(inc_list)] = "none"
+    return mmap
+
+
 def load_split_rule(cur, code):
     """读取启用的拆分规则及其标签字段；无规则返回 None。
-    返回 {code, name, fields:[(field,label)], groups:[{key,label}]}。"""
+    返回 {code, name, fields, groups, combos, member_map, legacy}：
+    - 配了「包含组合」（include_groups）→ 按配置把互斥组合归并进各标签类别（如调价盖住 仅调价+双标签），
+      类别 key = 标签字段名，另加 key=none「都不是（其他/未打标）」；
+    - 未配置（旧版规则）→ legacy 模式，沿用旧版「每个组合各自成类」的行为，向前兼容。"""
     ensure_split_rule_tables(cur)
     code = (code or "").strip()
     if not code:
@@ -375,9 +427,10 @@ def load_split_rule(cur, code):
     r = cur.fetchone()
     if not r:
         return None
-    cur.execute(f"SELECT tag_field, tag_label FROM `{DB_NAME}`.`profit_split_rule_tag` "
+    cur.execute(f"SELECT tag_field, tag_label, include_groups FROM `{DB_NAME}`.`profit_split_rule_tag` "
                 f"WHERE rule_code=%s AND enabled=1 ORDER BY sort, id", (code,))
-    fields = [(x["tag_field"], x["tag_label"]) for x in cur.fetchall()]
+    rows = cur.fetchall()
+    fields = [(x["tag_field"], x["tag_label"]) for x in rows]
     if not fields:
         return None
     avail = {f for f, _ in split_tag_fields(cur)}
@@ -387,13 +440,23 @@ def load_split_rule(cur, code):
                          "（请先给 profit_project_tag 与台账增加该字段）")
     labels = [l for _, l in fields]
     n = len(fields)
-    groups = []
-    for mask in range(1, 1 << n):
-        bits = [1 if mask & (1 << i) else 0 for i in range(n)]
-        groups.append({"key": "".join(map(str, bits)), "label": split_group_label(labels, bits)})
-    groups.append({"key": "0" * n, "label": "都不是（其他/未打标）"})
-    return {"code": r["rule_code"], "name": r["rule_name"],
-            "fields": fields, "groups": groups}
+    combos = split_all_combos(labels)
+    none_group = {"key": "none", "label": "都不是（其他/未打标）", "is_none": True}
+    inc_list = [(x["tag_field"], x["tag_label"], split_parse_groups(x["include_groups"])) for x in rows]
+
+    if all(inc is None for _, _, inc in inc_list):
+        # 旧版规则（未配包含组合）：组合各自成类，保持原行为
+        groups = [{"key": bits, "label": lbl, "is_none": False} for bits, lbl in combos] + [none_group]
+        member_map = {bits: bits for bits, _ in combos}
+        member_map["0" * n] = "none"
+        legacy = True
+    else:
+        member_map = split_member_map(inc_list, combos, code)
+        groups = [{"key": f, "label": lbl, "is_none": False} for f, lbl, _ in inc_list] + [none_group]
+        legacy = False
+    return {"code": r["rule_code"], "name": r["rule_name"], "fields": fields,
+            "groups": groups, "combos": [{"key": b, "label": l} for b, l in combos],
+            "member_map": member_map, "legacy": legacy}
 
 
 def load_tag_map(cur, month, fields):
@@ -411,6 +474,12 @@ def split_group_of(tag_vals, n):
     return "".join("1" if i < len(tag_vals) and tag_vals[i] else "0" for i in range(n))
 
 
+def split_group_of_rule(rule, tag_vals, n):
+    """按规则配置把组合键映射到最终类别（配置了「包含组合」时如 01/11 均归入调价类别）"""
+    bits = split_group_of(tag_vals, n)
+    return (rule.get("member_map") or {}).get(bits, bits)
+
+
 def api_split_rules(cur, qs):
     """系统设置·拆分规则配置：读取全部规则（含标签明细）及当前可用标签字段。"""
     ensure_split_rule_tables(cur)
@@ -418,17 +487,21 @@ def api_split_rules(cur, qs):
                 f"ORDER BY sort, id")
     rules = []
     for r in cur.fetchall():
-        cur.execute(f"SELECT tag_field, tag_label, sort, enabled FROM `{DB_NAME}`.`profit_split_rule_tag` "
+        cur.execute(f"SELECT tag_field, tag_label, sort, enabled, include_groups "
+                    f"FROM `{DB_NAME}`.`profit_split_rule_tag` "
                     f"WHERE rule_code=%s ORDER BY sort, id", (r["rule_code"],))
         rules.append({"code": r["rule_code"], "name": r["rule_name"], "enabled": bool(r["enabled"]),
                       "tags": [{"field": x["tag_field"], "label": x["tag_label"],
-                                "enabled": bool(x["enabled"])} for x in cur.fetchall()]})
+                                "enabled": bool(x["enabled"]),
+                                "include_groups": x["include_groups"] or ""} for x in cur.fetchall()]})
     return {"rules": rules,
             "fields": [{"field": f, "label": l} for f, l in split_tag_fields(cur)]}
 
 
 def save_split_rules(cur, payload):
-    """保存拆分规则配置：两张配置表整组替换（单事务，先删后插，幂等）。"""
+    """保存拆分规则配置：两张配置表整组替换（单事务，先删后插，幂等）。
+    2026-12-24 用户确认 A+1：每个标签可配 include_groups（包含哪些互斥组合），保存时校验
+    规则启用标签形成的所有非全 0 组合必须且只能被一个标签类别包含，否则报错不保存。"""
     ensure_split_rule_tables(cur)
     rules = payload.get("rules") or []
     avail = {f for f, _ in split_tag_fields(cur)}
@@ -454,17 +527,24 @@ def save_split_rules(cur, payload):
             if f in seen:
                 raise ValueError(f"规则 {code} 的标签字段重复: {f}")
             seen.add(f)
-            tags.append((f, lbl, 1 if t.get("enabled") else 0))
+            tags.append((f, lbl, 1 if t.get("enabled") else 0,
+                         split_parse_groups(t.get("include_groups"))))
+        enabled_tags = [(f, lbl, inc) for f, lbl, en, inc in tags if en]
+        if enabled_tags:
+            combos = split_all_combos([lbl for _, lbl, _ in enabled_tags])
+            split_member_map(enabled_tags, combos, code)  # 校验全覆盖且不重复
         clean.append((code, name, 1 if r.get("enabled") else 0, tags))
     cur.execute(f"DELETE FROM `{DB_NAME}`.`profit_split_rule`")
     cur.execute(f"DELETE FROM `{DB_NAME}`.`profit_split_rule_tag`")
     for i, (code, name, en, tags) in enumerate(clean):
         cur.execute(f"INSERT INTO `{DB_NAME}`.`profit_split_rule` (rule_code, rule_name, sort, enabled) "
                     f"VALUES (%s, %s, %s, %s)", (code, name, i + 1, en))
-        for j, (f, lbl, ten) in enumerate(tags):
+        for j, (f, lbl, ten, inc) in enumerate(tags):
             cur.execute(f"INSERT INTO `{DB_NAME}`.`profit_split_rule_tag` "
-                        f"(rule_code, tag_field, tag_label, sort, enabled) VALUES (%s,%s,%s,%s,%s)",
-                        (code, f, lbl, j + 1, ten))
+                        f"(rule_code, tag_field, tag_label, sort, enabled, include_groups) "
+                        f"VALUES (%s,%s,%s,%s,%s,%s)",
+                        (code, f, lbl, j + 1, ten,
+                         ",".join(sorted(inc)) if inc else None))
     return {"saved": len(clean), "tags": sum(len(x[3]) for x in clean)}
 
 
@@ -539,7 +619,7 @@ def api_rep_data(cur, qs):
             if cfg_set and rg not in cfg_set:
                 continue
             st = (r["project_status"] or "").strip()
-            grp = split_group_of(tag_map.get(r["lixiang_code"]), n_tag) if rule else None
+            grp = split_group_of_rule(rule, tag_map.get(r["lixiang_code"]), n_tag) if rule else None
             hits = window_hits(st, r["entry_date"], r["exit_date"], Y)
             if not hits:
                 # 异常行金额按 输出键+去年/今年后缀 累计（与前端单元格取数键一致）
@@ -704,7 +784,7 @@ def api_rep_drill(cur, qs):
             continue
         if code not in window_hits(status, r["entry_date"], r["exit_date"], Y):
             continue
-        if rule and split_group_of(tag_map.get(r["lixiang_code"]), n_tag) != group:
+        if rule and split_group_of_rule(rule, tag_map.get(r["lixiang_code"]), n_tag) != group:
             continue
         v = float(r["val"] or 0.0)
         total += v
@@ -804,7 +884,7 @@ def api_rep_unmatched(cur, qs):
             st = (r["project_status"] or "").strip()
             if window_hits(st, r["entry_date"], r["exit_date"], Y):
                 continue
-            if rule and split_group_of(tag_map.get(r["lixiang_code"]), n_tag) != group:
+            if rule and split_group_of_rule(rule, tag_map.get(r["lixiang_code"]), n_tag) != group:
                 continue
             rows.append({
                 "code": r["lixiang_code"], "name": r["proj"], "legal": r["legal"],

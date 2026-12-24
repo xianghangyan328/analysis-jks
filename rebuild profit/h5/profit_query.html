@@ -433,6 +433,10 @@
   .sr-tag-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
   .sr-tag-row .tag-pill { display: inline-block; padding: 1px 7px; border-radius: 8px; font-size: 11px;
                           background: #3a2c12; border: 1px solid #8c6722; color: var(--gold); }
+  .sr-combos { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .sr-combo-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; flex-wrap: wrap; }
+  .sr-combo-row .tag-pill { display: inline-block; padding: 1px 7px; border-radius: 8px; font-size: 11px;
+                            background: #1d2531; border: 1px solid #3a4a5c; color: #cfe2f7; }
   /* 利润分析（住宅+政企上下两表）：行=区域公司，列=指标×(去年/今年)，两级表头 sticky */
   #analysisView .ana-title { font-size: 13px; font-weight: 600; color: #cde2ff; margin: 14px 0 8px; }
   /* 区域公司利润分析三表高度自适应（2026-12-11 用户确定）：不固定高度、不出现纵向滚轮，有几行展示几行；
@@ -1707,9 +1711,9 @@ function renderStatusReport() {
       const rk = `${g.biz}|${g.status}|${g.code}|${rg}`;
       acc(sub, rowCell(g, rg));
       acc(tot, rowCell(g, rg));
-      // 命中判定排除「都不是（其他/未打标）」组（全 0 类别不算命中，避免无标签行整列变金）
+      // 命中判定排除「都不是（其他/未打标）」组（全 0 类别不算命中，避免无标签行整列高亮）
       const hitGroups = isSplit
-        ? splitGroups.filter(gr => !/^0+$/.test(gr.key) && repSplitHasData(gr.key, rk)) : [];
+        ? splitGroups.filter(gr => !gr.is_none && repSplitHasData(gr.key, rk)) : [];
       const opened = hitGroups.length > 0 && state.repSplitOpen.has(rk);
       const winCell = (hitGroups.length > 0)
         ? `<td class="dim win-hit" title="命中 ${hitGroups.length} 个拆分类别，点击${opened ? "收起" : "展开"}二级聚合行" onclick="repToggleSplit('${rk}')">`
@@ -1935,7 +1939,7 @@ function repSplitGroupColors(groups) {
   const out = {};
   let k = 0;
   groups.forEach(g => {
-    if (/^0+$/.test(g.key)) out[g.key] = ["#1d242c", "#a9b7c6"];
+    if (g.is_none) out[g.key] = ["#1d242c", "#a9b7c6"];
     else { const c = REP_SPLIT_PALETTE[k % REP_SPLIT_PALETTE.length]; out[g.key] = c; k++; }
   });
   return out;
@@ -2495,26 +2499,71 @@ function splitRuleCardHtml(r, editing) {
   const extra = r.field && !state.splitRuleFields.some(f => f.field === r.field)
     ? `<option value="${esc(r.field)}" selected>${esc(r.field)}（字段未建）</option>` : "";
   return `<div class="sr-tag-row">`
-    + `<select class="sr-field" ${editing ? "" : "disabled"}>${extra}${opts}</select>`
-    + `<input type="text" class="sr-label" ${editing ? "" : "readonly"} value="${esc(r.label || "")}" placeholder="展示名，如 高备低收" style="width:180px">`
-    + `<label style="color:var(--muted)"><input type="checkbox" class="sr-enabled" ${editing ? "" : "disabled"} ${r.enabled ? "checked" : ""}>启用</label>`
+    + `<select class="sr-field" ${editing ? 'onchange="srRefreshFromDom()"' : "disabled"}>${extra}${opts}</select>`
+    + `<input type="text" class="sr-label" ${editing ? 'onchange="srRefreshFromDom()"' : "readonly"} value="${esc(r.label || "")}" placeholder="展示名，如 高备低收" style="width:180px">`
+    + `<label style="color:var(--muted)"><input type="checkbox" class="sr-enabled" ${editing ? 'onchange="srRefreshFromDom()"' : "disabled"} ${r.enabled ? "checked" : ""}>启用</label>`
     + (editing ? `<button class="mini-btn del" onclick="srDelTag(this)">删除</button>` : "")
     + `</div>`;
 }
-function srGroupPreview(tags) {
-  const on = (tags || []).filter(t => t.enabled && t.field && t.label);
-  if (!on.length) return "未选择启用标签";
-  const labels = on.map(t => t.label);
-  const out = [];
-  for (let mask = 1; mask < (1 << on.length); mask++) {
-    const picked = on.filter((_, i) => mask & (1 << i)).map(t => t.label);
-    out.push(picked.length === 1 ? "仅" + picked[0] : picked.join("+"));
+// ── 组合归属（A+1，2026-12-24 用户确认）：每个互斥组合必须且只能归入一个标签类别 ──
+function srEnabledTags(tags) {
+  return (tags || []).filter(t => t.enabled && t.field && t.label);
+}
+function srCombos(tags) {
+  const en = srEnabledTags(tags), n = en.length, out = [];
+  for (let mask = 1; mask < (1 << n); mask++) {
+    const bits = [], picked = [];
+    for (let i = 0; i < n; i++) {
+      if (mask & (1 << i)) { bits.push("1"); picked.push(en[i].label); } else bits.push("0");
+    }
+    out.push({ key: bits.join(""), label: picked.length === 1 ? "仅" + picked[0] : picked.join("+") });
   }
-  out.push("都不是（其他/未打标）");
-  return out.join(" ｜ ");
+  return { combos: out, enabled: en };
+}
+function srOwnerMap(tags) {
+  const map = {};
+  for (const t of (tags || [])) {
+    for (const k of String(t.include_groups || "").split(",").map(s => s.trim()).filter(Boolean)) map[k] = t.field;
+  }
+  return map;
+}
+function srEffectiveOwners(r) {
+  // 旧数据（include_groups 为空）：「仅自身」组合默认归对应标签，多标签组合默认未分配
+  const { combos, enabled } = srCombos(r.tags || []);
+  const owners = srOwnerMap(r.tags);
+  for (const c of combos) {
+    if (owners[c.key]) continue;
+    const m = enabled.find(t => c.label === "仅" + t.label);
+    if (m) owners[c.key] = m.field;
+  }
+  return { combos, enabled, owners };
+}
+function srComboAssignHtml(r, editing) {
+  const { combos, enabled, owners } = srEffectiveOwners(r);
+  if (!combos.length) return "";
+  if (!editing) {
+    const anyCfg = combos.some(c => owners[c.key]);
+    if (!anyCfg) return `<div class="note">当前按「全组合互斥」展示（未配置包含组合）；点「编辑」可把某些组合归入指定类别</div>`;
+    const byOwner = {};
+    combos.forEach(c => { const o = owners[c.key] || ""; (byOwner[o] || (byOwner[o] = [])).push(c.label); });
+    const parts = enabled.map(t => {
+      const ms = byOwner[t.field];
+      return ms && ms.length ? `${t.label}（含 ${ms.join("、")}）` : null;
+    }).filter(Boolean);
+    if (byOwner[""]) parts.push(`未分配：${byOwner[""].join("、")}`);
+    parts.push("都不是（其他/未打标）");
+    return `<div class="note">归并后展示类别（互斥、合计＝父行全量）：<b style="color:var(--gold)">${esc(parts.join(" ｜ "))}</b></div>`;
+  }
+  return `<div class="sr-combos"><div class="note">组合归属（每个组合必须且只能归入一个类别；未分配的保存时会提示）</div>`
+    + combos.map(c =>
+        `<div class="sr-combo-row"><span class="tag-pill">${esc(c.label)}</span><span style="color:var(--muted)">→</span>` +
+        `<select class="sr-owner" data-combo="${esc(c.key)}"><option value="">（未分配）</option>` +
+        enabled.map(t => `<option value="${esc(t.field)}"${owners[c.key] === t.field ? " selected" : ""}>${esc(t.label)}</option>`).join("") +
+        `</select></div>`).join("")
+    + `<div class="note">都不是（其他/未打标）固定为一类，无需分配。</div></div>`;
 }
 function renderSplitRuleCards(editing) {
-  const rules = state.splitRules.length ? state.splitRules : (editing ? [] : []);
+  const rules = state.splitRules.length ? state.splitRules : [];
   document.getElementById("splitRuleBar").innerHTML = editing
     ? `<button class="rep-export" onclick="srAddRule()">＋ 添加规则</button>` +
       `<button class="rep-export" onclick="srSave()">💾 保存到数据库</button>` +
@@ -2532,34 +2581,59 @@ function renderSplitRuleCards(editing) {
       </div>
       <div class="sr-tags">${(r.tags || []).map(t => splitRuleCardHtml(t, editing)).join("")}</div>
       ${editing ? `<button class="mini-btn" onclick="srAddTag(this)">＋ 添加标签字段</button>` : ""}
-      <div class="note">预览拆分类别（互斥、合计＝父行全量）：<b style="color:var(--gold)">${esc(srGroupPreview(r.tags))}</b></div>
+      ${srComboAssignHtml(r, editing)}
     </div>`).join("") || `<div class="rep-note">暂无拆分规则，点「编辑」→「＋ 添加规则」自行配置。</div>`;
 }
 function srCollect() {
-  return [...document.querySelectorAll("#splitRuleList .sr-card")].map(card => ({
-    code: card.querySelector(".sr-code").value.trim(),
-    name: card.querySelector(".sr-name").value.trim(),
-    enabled: card.querySelector(".sr-rule-enabled").checked,
-    tags: [...card.querySelectorAll(".sr-tag-row")].map(tr => ({
+  return [...document.querySelectorAll("#splitRuleList .sr-card")].map(card => {
+    const tags = [...card.querySelectorAll(".sr-tag-row")].map(tr => ({
       field: tr.querySelector(".sr-field").value,
       label: tr.querySelector(".sr-label").value.trim(),
-      enabled: tr.querySelector(".sr-enabled").checked })) }));
+      enabled: tr.querySelector(".sr-enabled").checked }));
+    const owners = {};
+    card.querySelectorAll(".sr-owner").forEach(sel => { if (sel.value) owners[sel.dataset.combo] = sel.value; });
+    const incByField = {};
+    Object.entries(owners).forEach(([comboKey, field]) => { (incByField[field] || (incByField[field] = [])).push(comboKey); });
+    return {
+      code: card.querySelector(".sr-code").value.trim(),
+      name: card.querySelector(".sr-name").value.trim(),
+      enabled: card.querySelector(".sr-rule-enabled").checked,
+      tags: tags.map(t => ({ ...t, include_groups: (incByField[t.field] || []).sort().join(",") })),
+    };
+  });
 }
 function srAddRule() {
   state.splitRules = srCollect();
   state.splitRules.push({ code: "", name: "", enabled: true, tags: [] });
   renderSplitRuleCards(true);
 }
-function srDelRule(btn) { if (confirm("确认删除该规则？保存后才真正生效")) btn.closest(".sr-card").remove(); }
-function srAddTag(btn) {
-  const card = btn.closest(".sr-card");
+function srDelRule(btn) {
+  if (!confirm("确认删除该规则？保存后才真正生效")) return;
+  const ri = +btn.closest(".sr-card").dataset.ri;
   state.splitRules = srCollect();
-  const ri = +card.dataset.ri;
-  state.splitRules[ri].tags.push({ field: (state.splitRuleFields[0] || {}).field || "",
-                                   label: (state.splitRuleFields[0] || {}).label || "", enabled: true });
+  state.splitRules.splice(ri, 1);
   renderSplitRuleCards(true);
 }
-function srDelTag(btn) { if (confirm("确认删除该标签字段？保存后才真正生效")) btn.closest(".sr-tag-row").remove(); }
+function srAddTag(btn) {
+  const ri = +btn.closest(".sr-card").dataset.ri;
+  state.splitRules = srCollect();
+  state.splitRules[ri].tags.push({ field: (state.splitRuleFields[0] || {}).field || "",
+                                   label: (state.splitRuleFields[0] || {}).label || "", enabled: true,
+                                   include_groups: "" });
+  renderSplitRuleCards(true);
+}
+function srDelTag(btn) {
+  if (!confirm("确认删除该标签字段？保存后才真正生效")) return;
+  const card = btn.closest(".sr-card");
+  const ri = +card.dataset.ri, ti = [...card.querySelectorAll(".sr-tag-row")].indexOf(btn.closest(".sr-tag-row"));
+  state.splitRules = srCollect();
+  state.splitRules[ri].tags.splice(ti, 1);
+  renderSplitRuleCards(true);
+}
+function srRefreshFromDom() {
+  state.splitRules = srCollect();
+  renderSplitRuleCards(true);
+}
 async function srSave() {
   const rules = srCollect();
   const resp = await fetch("/api/split_rule_save", { method: "POST",
@@ -2582,9 +2656,9 @@ async function showSplitRule() {
   const d = await loadSplitRules();
   if (!d) return;
   document.getElementById("splitRuleNote").innerHTML =
-    `维护「据项目状态分析」的<b>标签拆分规则</b>：每条规则由若干项目 0/1 标签字段组成，按字段组合<b>互斥拆分</b>（双标签项目只归入组合类，各类别不重叠、合计＝父行全量）。` +
-    `可选标签字段来自项目台账/标签表 <code>profit_project_tag</code> 的 <code>is_*</code> 列（当前 ${state.splitRuleFields.length} 个：${state.splitRuleFields.map(f => esc(f.field)).join("、") || "无"}）；` +
-    `今后新增标签字段后页面会自动识别，在这里建规则或往已有规则加字段即可，无需改代码。保存后到「据项目状态分析」筛选栏选择规则使用。`;
+    `维护「据项目状态分析」的<b>标签拆分规则</b>：每条规则由若干项目 0/1 标签字段先形成互斥组合（如 仅高备低收 / 仅调价 / 高备低收+调价），再在上方<b>「组合归属」把每个组合归入一个标签类别</b>（如把「仅调价」和「高备低收+调价」都归入「调价项目」，即双标签划入调价）；` +
+    `每个组合必须且只能归属一个类别，全 0 组合固定为「都不是（其他/未打标）」；归并后各类别互斥、合计＝父行全量。点「编辑」修改归属，保存后到「据项目状态分析」筛选栏选择规则使用。` +
+    `可选标签字段来自项目台账/标签表 <code>profit_project_tag</code> 的 <code>is_*</code> 列（当前 ${state.splitRuleFields.length} 个：${state.splitRuleFields.map(f => esc(f.field)).join("、") || "无"}），今后新增标签字段自动识别。`;
   renderSplitRuleCards(false);
 }
 
