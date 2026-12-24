@@ -1184,7 +1184,7 @@ const state = { table: "ledger", page: 1, size: 15, month: null, filterSel: {},
                 repOpen: "",  // 据项目状态分析筛选下拉当前展开项（业态/状态/时间条件/区域公司）
                 anaSel: { res: null, gov: null, co: null },  // 区域公司利润分析三表动态表头（2026-12-03 用户确定）：null=未初始化（默认全部列），数组=勾选的列 id
                 anaOpen: "",  // 区域公司利润分析列选择下拉当前展开项（res/gov/co）
-                repLegal: "exclude",  // 报表法人过滤：exclude=过滤（默认）/ all=不过滤（2026-11-26）
+                repLegal: "all",  // 报表法人过滤：all=不过滤（默认）/ exclude=过滤（2026-12-23 用户确定）
                 repUn: true,  // 据项目状态分析：勾选后表末「异常数据」行计入总合计（组小计不含，2026-12-03 用户确定默认勾选）
                 repDims: null, repData: null,
                 regionCfg: null,  // 系统设置·区域公司配置（区域公司利润分析行名单/行序来源，2026-11-27）
@@ -2449,7 +2449,7 @@ function confirmAnaRegionJump() {
   state.repSelInit = true;
   state.repOpen = "";
   closeAnaLinkPop();
-  showReport();
+  showReport(true);  // 从区域公司利润分析跳转时沿用当前开关
 }
 function renderProfitAnalysis() {
   // 顶部说明与过滤开关（两表共用）
@@ -3666,7 +3666,8 @@ document.addEventListener("click", e => {
   if (state.anaOpen && !e.target.closest(".pa-dd")) { state.anaOpen = ""; renderProfitAnalysis(); }
 });
 
-function showReport() {
+function showReport(keepLegal) {
+  if (!keepLegal) state.repLegal = "all";  // 进入据项目状态分析默认不勾选“过滤法人”
   document.getElementById("grpReport").classList.remove("collapsed");  // 展开分组露出该项
   document.getElementById("baseView").style.display = "none";
   document.getElementById("qualityView").style.display = "none";
