@@ -420,6 +420,11 @@
   #repTable thead th.freeze, #repTable tr.rep-total td.freeze { background: var(--panel2); }
   #repTable tr.rep-total td.freeze { background: #26200f; }  /* 合计行保留金色底 */
   #repTable .freeze { border-right: 1px solid #000; }
+  /* 7 个成本指标占营收占比三列（2026-12-24）：表头折行、列宽收紧 */
+  #repTable thead th.th-pct { width: 68px; min-width: 68px; max-width: 68px;
+                              padding: 6px 4px; font-size: 11px; line-height: 1.25;
+                              white-space: normal; word-break: break-all; }
+  #repTable td.td-pct { width: 68px; min-width: 68px; max-width: 68px; font-size: 11px; }
   /* 拆分规则（2026-12-24）：命中行高亮「时间条件」单元格，点击展开互斥类别二级行 */
   /* 命中仅字体变深紫色高亮，不改单元格背景（2026-12-24 用户确定） */
   #repTable td.win-hit { color: #8e5ce6; font-weight: 700; cursor: pointer;
@@ -1349,16 +1354,16 @@ const REP_REGIONS = ["重庆", "华中", "渝西", "东部", "云贵", "四川",
 // 统一结构：一级标签 + 子列数组（单列指标子列为空串占位），两行列数严格一致，不再用 rowspan 混排
 const REP_HEADERS = [
   { label: "营业收入", subs: ["去年", "今年"] },
-  { label: "营业成本合计", subs: ["去年", "今年"] },
-  { label: "其中：业务外包成本", subs: ["去年", "今年"] },
-  { label: "其中：项目自有人力", subs: ["去年", "今年"] },
-  { label: "其中：人力成本", subs: ["去年", "今年"] },
-  { label: "工程成本", subs: ["去年", "今年"] },
+  { label: "营业成本合计", subs: ["去年", "今年"], pctOfRev: true },
+  { label: "其中：业务外包成本", subs: ["去年", "今年"], pctOfRev: true },
+  { label: "其中：项目自有人力", subs: ["去年", "今年"], pctOfRev: true },
+  { label: "其中：人力成本", subs: ["去年", "今年"], pctOfRev: true },
+  { label: "工程成本", subs: ["去年", "今年"], pctOfRev: true },
   { label: "其中：能源服务收入", subs: ["去年", "今年"] },
-  { label: "其中：能耗成本", subs: ["去年", "今年"] },
-  { label: "能耗成本净额", subs: ["去年", "今年"] },
-  { label: "管报净利润", subs: ["去年", "今年"] },
-  { label: "半收付净利润（调整账期前）", subs: ["去年", "今年"] },
+  { label: "其中：能耗成本", subs: ["去年", "今年"], pctOfRev: true },
+  { label: "能耗成本净额", subs: ["去年", "今年"], pctOfRev: true },
+  { label: "管报净利润", subs: ["去年", "今年"], pctOfRev: true },
+  { label: "半收付净利润（调整账期前）", subs: ["去年", "今年"], pctOfRev: true },
   { label: "当年的未达账期调整金额", subs: ["截至去年1231", "截至当年未达账期"] },
   { label: "前年的未达账期调整金额", subs: ["截至前年1231"] },
   { label: "截至去年1月至目标月的未达账期", subs: [""], wrap: true },
@@ -1385,7 +1390,13 @@ const REP_PAIR = i => {
   const s = REP_HEADERS[i]?.subs || [];
   return s.length === 2 && s[0] === "去年" && s[1] === "今年";
 };
-const repSubs = i => REP_PAIR(i) ? REP_HEADERS[i].subs.concat(["同比值", "同比率"]) : REP_HEADERS[i].subs;
+// 7 个成本指标额外增加「去年占营收占比 / 今年占营收占比 / 率同比」三列（2026-12-24 用户确定）
+const REP_PCT_SUBS = ["去年占营收占比", "今年占营收占比", "占营收率同比"];
+const repSubs = i => {
+  const h = REP_HEADERS[i] || {};
+  const base = REP_PAIR(i) ? h.subs.concat(["同比值", "同比率"]) : h.subs;
+  return h.pctOfRev ? base.concat(REP_PCT_SUBS) : base;
+};
 const repPairMetric = m => REP_DATA_COLS.some((it, i) => it && it.m === m && REP_PAIR(i));
 const repNum = v => v != null && !(typeof v === "number" && !isFinite(v));
 // 同比统一口径：差额=今年−去年（万元），百分点=(今年−去年)/|去年|×100；去年为 0 时百分点不可计算
@@ -1432,21 +1443,44 @@ const repYoyColor = (v, m) => {
 const repDiffExcel = (y, m) => y ? `<td style="mso-number-format:'#,##0';color:${repYoyColor(y.diff, m)}">${repDiffText(y)}</td>` : "<td></td>";
 const repPctExcel = (y, m) => y && y.pct != null
   ? xlsSigned(`<td><span style="color:${repYoyColor(y.pct, m)};font-weight:600">${repPctText(y)}</span></td>`) : "<td></td>";
+// 9 个成本/利润指标占营收占比（2026-12-24 用户确定）：去年/今年占比 = 金额 ÷ 同年营业收入额 × 100%；
+// 占营收率同比 = 今年占比 − 去年占比（百分点差；成本类配色反转 >0 绿 <0 红，利润类 >0 红 <0 绿，沿用 costTone）
+const revPctVal = (c, m, side) => {
+  const rev = c?.[`revenue_${side}`], amt = c?.[`${m}_${side}`];
+  if (!repNum(rev) || !repNum(amt) || rev === 0) return null;
+  return amt / rev * 100;
+};
+const revPctYoyText = d => d == null ? null
+  : (Math.abs(d) < 0.005 ? "0.00%" : (d > 0 ? "↑" : "↓") + Math.abs(d).toFixed(2) + "%");
+const revPctCells = (c, m) => {
+  const p = revPctVal(c, m, "prev"), q = revPctVal(c, m, "cur");
+  const d = (p == null || q == null) ? null : q - p;
+  return `<td class="num td-pct">${p == null ? "—" : p.toFixed(2) + "%"}</td>`
+    + `<td class="num td-pct">${q == null ? "—" : q.toFixed(2) + "%"}</td>`
+    + (d == null ? PH : `<td class="num td-pct"><span class="${costTone(d, m)}">${revPctYoyText(d)}</span></td>`);
+};
+const revPctExcelCells = (c, m) => {
+  const p = revPctVal(c, m, "prev"), q = revPctVal(c, m, "cur");
+  const d = (p == null || q == null) ? null : q - p;
+  return (p == null ? "<td></td>" : `<td>${p.toFixed(2)}%</td>`)
+    + (q == null ? "<td></td>" : `<td>${q.toFixed(2)}%</td>`)
+    + (d == null ? "<td></td>" : xlsSigned(`<td><span style="color:${repYoyColor(d, m)};font-weight:600">${revPctYoyText(d)}</span></td>`));
+};
 // 指标取数配置：与 REP_HEADERS 严格一一对应（22 项），null=该指标规则待定义（整项占位）。
 // 绝不压缩跳过未定义项，否则后续指标会整体前移导致串列（2026-11-26 修复）。
 // m=数据键前缀，subs=子列键（缺省去年/今年双列），其长度必须等于对应表头子列数。
 const REP_DATA_COLS = [
   { m: "revenue" },                                   // 1 营业收入
-  { m: "operating_cost" },                            // 2 营业成本合计（权责表「营业成本」/「营业成本合计」列求和，2026-11-30 新增）
-  { m: "outsourcing_cost" },                          // 3 其中：业务外包成本
-  { m: "own_labor_cost" },                            // 4 其中：项目自有人力
-  { m: "labor_cost" },                                // 5 人力成本(派生=外包+自有人力)
-  { m: "engineering_cost" },                          // 6 工程成本
+  { m: "operating_cost", pctOfRev: true },            // 2 营业成本合计（权责表「营业成本」/「营业成本合计」列求和，2026-11-30 新增）
+  { m: "outsourcing_cost", pctOfRev: true },          // 3 其中：业务外包成本
+  { m: "own_labor_cost", pctOfRev: true },            // 4 其中：项目自有人力
+  { m: "labor_cost", pctOfRev: true },                // 5 人力成本(派生=外包+自有人力)
+  { m: "engineering_cost", pctOfRev: true },          // 6 工程成本
   { m: "energy_service_income" },                     // 7 其中：能源服务收入
-  { m: "energy_cost" },                               // 8 其中：能耗成本
-  { m: "energy_minus_service" },                      // 9 能耗成本净额(派生=能耗成本-能源服务收入)
-  { m: "assess_net_profit" },                         // 10 管报净利润(权责·考核净利润未含管理费)
-  { m: "bsf_net_profit" },                            // 11 半收付净利润(调整账期前)←半收付
+  { m: "energy_cost", pctOfRev: true },               // 8 其中：能耗成本
+  { m: "energy_minus_service", pctOfRev: true },      // 9 能耗成本净额(派生=能耗成本-能源服务收入)
+  { m: "assess_net_profit", pctOfRev: true },         // 10 管报净利润(权责·考核净利润未含管理费)
+  { m: "bsf_net_profit", pctOfRev: true },            // 11 半收付净利润(调整账期前)←半收付
   { m: "unreached_cur", subs: ["y1231", "cur"] },     // 12 当年的未达账期调整金额：截至去年1231←欠费·去年表 / 截至当年未达账期←欠费·今年表
   { m: "unreached_before", subs: ["y1231"] },         // 13 前年的未达账期调整金额：截至前年1231←欠费·前年表
   { m: "unreached_target", subs: ["y1231"] },         // 14 截至去年1月至目标月的未达账期←欠费·目标月表(单一业权←台账回填)
@@ -1459,32 +1493,32 @@ const REP_DATA_COLS = [
   { m: "discount", subs: ["cur"] },                   // 21 今年折让金额 ←权责·今年表 discount_amount
   { m: "discount", subs: ["yoy"], pct: ["yoy"] },     // 22 折让同比 = |今年|−|去年|（万元差值）；2026-12-17 配色反转：>0 绿 <0 红，公式不变
 ];
-// 表头第三行：每个指标列的取数口径（来源类别徽章 + 12px 说明文字，2026-11-30 用户确定改版），与 REP_DATA_COLS 一一对应
+// 表头第三行（2026-12-24 用户确定）：写明「从哪张源表取的什么数据」（源文件名 + 源表列名），保留来源类别徽章着色，与 REP_DATA_COLS 一一对应
 const REP_COL_DOC = [
-  "权责表·营业收入求和",
-  "权责表·营业成本合计求和",
-  "权责表·业务外包成本求和",
-  "权责表·项目自有人力求和",
-  "派生 = 业务外包成本 + 项目自有人力（= 人力成本；去年/今年分别相加）",
-  "权责表·工程费用求和",
-  "权责表·能源服务收入求和",
-  "权责表·能耗成本求和",
-  "派生 = 能耗成本 − 能源服务收入（权责表，去年/今年分别相减）",
-  "权责表·考核净利润（未含管理费）求和",
-  "半收付表·考核净利润求和",
+  "权责表：去年权责收支明细.xlsx「营业收入」列、今年权责收支明细.xlsx「营业收入」列 → 求和",
+  "权责表：去年权责收支明细.xlsx「营业成本」列、今年权责收支明细.xlsx「营业成本」（或「营业成本合计」）列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「业务外包成本」列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「项目自有人力」列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「业务外包成本」＋「项目自有人力」列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「工程费用」列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「能源服务收入」列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「能耗成本」列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「能耗成本」−「能源服务收入」列 → 求和",
+  "权责表：去年/今年权责收支明细.xlsx「考核净利润未含管理费」列 → 求和",
+  "半收付表：去年/今年半收付收支明细.xlsx「考核净利润未含管理费」列 → 求和",
   // 2026-12-03 用户确定：两个细项分别标注各自源表（对象 = 按子列分别渲染口径格）
-  { y1231: "欠费表·去年欠费明细「大业主未到账期金额」求和（业权属性=单一业权）",
-    cur: "欠费表·今年欠费明细「大业主未到账期金额」求和（业权属性=单一业权）" },
-  "欠费表·前年欠费明细「大业主未到账期金额」求和（业权属性=单一业权，截至前年1231）",
-  "欠费表·目标月欠费明细「大业主未到账期金额」求和（业权属性=单一业权，截至去年1月至目标月）",
-  "半收付表·现金收入（含税）求和",
-  "派生 = 去年半收付净利润（调整账期前） + 截至去年1月至目标月的未达账期 − 前年的未达账期调整金额·截至前年1231",
-  "派生 = 今年半收付净利润（调整账期前） + 当年的未达账期调整金额·截至当年未达账期 − 当年的未达账期调整金额·截至去年1231",
-  "派生 = 当年半收付净利润（调整账期后） − 去年半收付净利润（调整账期后）",
-  "派生 = 人力成本 + 工程成本 + 能耗成本净额；成本同比数=(今年成本−去年成本)/|去年成本|×100（>0红 <0绿）",
-  "权责表·去年折让金额（库内负数，展示取绝对值）",
-  "权责表·今年折让金额（库内负数，展示取绝对值）",
-  "派生 = |今年折让金额| − |去年折让金额|（库内折让为负数，取绝对值后相减；万元差值，公式不变；2026-12-17 配色：>0绿表示多打折、<0红表示少打折）",
+  { y1231: "欠费表：去年欠费明细.xlsx「其中：大业主未到账期金额」列，筛业权属性=单一业权 → 求和",
+    cur: "欠费表：今年欠费明细.xlsx「其中：大业主未到账期金额」列，筛业权属性=单一业权＋考核属性=政企服务 → 求和" },
+  "欠费表：前年欠费明细.xlsx「其中：大业主未到账期金额」列，筛业权属性=单一业权 → 求和",
+  "欠费表：去年欠费明细-目标月.xlsx「其中：大业主未到账期金额」列，筛业权属性=单一业权＋考核属性=政企服务 → 求和",
+  "半收付表：去年/今年半收付收支明细.xlsx「累计回收现金收入（含税）」列 → 求和",
+  "派生：去年半收付收支明细.xlsx「考核净利润未含管理费」＋去年欠费明细-目标月.xlsx「其中：大业主未到账期金额」(单一业权＋政企) − 前年欠费明细.xlsx「其中：大业主未到账期金额」(单一业权)",
+  "派生：今年半收付收支明细.xlsx「考核净利润未含管理费」＋今年欠费明细.xlsx「其中：大业主未到账期金额」(单一业权＋政企) − 去年欠费明细.xlsx「其中：大业主未到账期金额」(单一业权)",
+  "派生：当年调整后 − 去年调整后（源表同上两列：今年/去年半收付收支明细.xlsx「考核净利润未含管理费」与今年/去年/前年/目标月欠费明细.xlsx「其中：大业主未到账期金额」）",
+  "权责表：去年/今年权责收支明细.xlsx「业务外包成本」＋「项目自有人力」＋「工程费用」＋「能耗成本」−「能源服务收入」列 → 求和",
+  "权责表：去年权责收支明细.xlsx「折让金额」列 → 求和（展示绝对值）",
+  "权责表：今年权责收支明细.xlsx「折让金额」列 → 求和（展示绝对值）",
+  "派生：|今年权责收支明细.xlsx「折让金额」列求和| − |去年权责收支明细.xlsx「折让金额」列求和|（>0绿 <0红）",
 ];
 // 口径文本 → 类别徽章 + 说明文字（徽章按来源表着色：权责蓝/半收付绿/欠费橙/派生紫，2026-11-30 用户确定改版）
 function docHtml(t) {
@@ -1609,7 +1643,7 @@ function repHeadCells(Y, allGroups) {
         : `<th rowspan="3" class="${hl} ${cost}">${h.label}<div class="doc-inline" title="${esc(doc)}">${docHtml(doc)}</div></th>`);
     } else {
       r1 += thWrap(h, `colspan="${subs.length}" class="${cost}"`);
-      r2 += subs.map(s => `<th class="${cost}">${s || "&nbsp;"}</th>`).join("");
+      r2 += subs.map(s => `<th class="${cost}${REP_PCT_SUBS.includes(s) ? " th-pct" : ""}">${s || "&nbsp;"}</th>`).join("");
       // 口径说明支持按子列分别渲染（对象类型，2026-12-03 用户确定）；键兼容数据键(y1231/cur)与中文子列名
       r3 += (doc && typeof doc === "object")
         ? subs.map((s, si) => { const dk = (REP_DATA_COLS[i].subs || [])[si]; const txt = doc[dk] != null ? doc[dk] : (doc[s] || "");
@@ -1659,8 +1693,9 @@ function renderStatusReport() {
   const D = Df || Dfull;
   // 逐表头项输出数据列：同比两列由前端按 prev/cur 生成，不写入取数配置；未定义项整项占位
   REP_DATA_COLS.forEach((it, i) => {
-    const expected = REP_PAIR(i) ? 2 : REP_HEADERS[i].subs.length;
-    const n = it ? (it.subs || ["prev", "cur"]).length : expected;
+    const expected = repSubs(i).length;
+    const n = it ? (it.subs || ["prev", "cur"]).length + (REP_PAIR(i) ? 2 : 0)
+      + (it.pctOfRev ? REP_PCT_SUBS.length : 0) : expected;
     if (n !== expected) console.error("[列位错位]", i + 1, REP_HEADERS[i].label, n, "≠", expected);
   });
   const cellsFrom = c => {
@@ -1698,7 +1733,8 @@ function renderStatusReport() {
       }).join("");
       if (!REP_PAIR(i)) return base;
       const y = repYoy(c, it.m);
-      return base + repDiffCell(y, it.m) + repPctCell(y, it.m);
+      return base + repDiffCell(y, it.m) + repPctCell(y, it.m)
+        + (it.pctOfRev ? revPctCells(c, it.m) : "");
     }).join("");
   };
   const rowCell = (g, rg) => D?.[`${g.biz}|${g.status}|${g.code}|${rg}`];
@@ -3732,7 +3768,8 @@ function repExcelCells(c) {
     }).join("");
     if (!REP_PAIR(i)) return base;
     const y = repYoy(c, it.m);
-    return base + repDiffExcel(y, it.m) + repPctExcel(y, it.m);
+    return base + repDiffExcel(y, it.m) + repPctExcel(y, it.m)
+      + (it.pctOfRev ? revPctExcelCells(c, it.m) : "");
   }).join("");
 }
 // 导出用：当前规则下纳入展示的拆分类别（顺序同页面；未配拆分规则时为空）

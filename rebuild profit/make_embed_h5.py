@@ -162,6 +162,128 @@ if tag_fields:
         tag_rows[mon] = {r["lixiang_code"]: {f: (1 if r[f] else 0) for f in tag_fields}
                          for r in cur.fetchall()}
     print("   标签映射：" + "；".join(f"{m} {len(tag_rows[m])} 个编码" for m in MONTHS))
+
+# ── 离线瀑布图（2026-12-24 修复）：预计算 全部区域 / 区域公司 / 片区 / 项目 四级范围 ──
+print("   预计算离线瀑布图（全部区域/区域/片区/项目）…")
+WF_T = {
+    "qc": ("profit_pure_quanze_pnl_cur",
+           ["revenue", "outsourcing_cost", "own_labor_cost", "engineering_cost", "energy_cost", "energy_service_income"], ""),
+    "qp": ("profit_pure_quanze_pnl_prev",
+           ["revenue", "outsourcing_cost", "own_labor_cost", "engineering_cost", "energy_cost", "energy_service_income"], ""),
+    "bc": ("profit_pure_banshoufu_pnl_cur",
+           ["cash_income_incl_tax", "cash_income_excl_tax", "nonrecurring_income", "expense_subtotal",
+            "sales_expense", "management_expense", "finance_expense", "income_tax", "assess_net_profit"], ""),
+    "bp": ("profit_pure_banshoufu_pnl_prev",
+           ["cash_income_incl_tax", "cash_income_excl_tax", "nonrecurring_income", "expense_subtotal",
+            "sales_expense", "management_expense", "finance_expense", "income_tax", "assess_net_profit"], ""),
+    "dc": ("profit_debt_cur", ["unreached_amount"], "AND TRIM(ownership_attr)='单一业权' AND TRIM(assess_attr)='政企服务'"),
+    "dp": ("profit_debt_prev", ["unreached_amount"], "AND TRIM(ownership_attr)='单一业权'"),
+    "dt": ("profit_debt_target", ["unreached_amount"], "AND TRIM(ownership_attr)='单一业权' AND TRIM(assess_attr)='政企服务'"),
+    "db": ("profit_debt_before_prev", ["unreached_amount"], "AND TRIM(ownership_attr)='单一业权'"),
+}
+
+
+def wf_agg(mon, group_expr):
+    """按分组列聚合 8 张瀑布图源表 → {分组值: {alias: {列: 值}}}"""
+    out = {}
+    for alias, (tb, cols, extra) in WF_T.items():
+        sel = ", ".join(f"SUM(COALESCE(`{c}`,0)) AS `{c}`" for c in cols)
+        cur.execute(f"SELECT {group_expr} AS gk, {sel} FROM `{S.DB_NAME}`.`{tb}` "
+                    f"WHERE period_month=%s {extra} GROUP BY {group_expr}", (mon,))
+        for r in cur.fetchall():
+            k = r["gk"]
+            if k is None:
+                continue
+            out.setdefault(k, {})[alias] = {c: float(r[c] or 0) for c in cols}
+    return out
+
+
+def wf_pack_row(agg):
+    """与服务端 api_waterfall 的 pack/yoy 口径完全一致"""
+    def g(alias, col):
+        return float((agg.get(alias) or {}).get(col) or 0.0)
+
+    def q_of(a):
+        return {"revenue": g(a, "revenue"), "outsrc": g(a, "outsourcing_cost"), "labor": g(a, "own_labor_cost"),
+                "eng": g(a, "engineering_cost"), "energy": g(a, "energy_cost"), "energy_in": g(a, "energy_service_income")}
+
+    def b_of(a):
+        return {"cash_incl": g(a, "cash_income_incl_tax"), "cash_excl": g(a, "cash_income_excl_tax"),
+                "nonrec": g(a, "nonrecurring_income"), "subtotal": g(a, "expense_subtotal"),
+                "sales": g(a, "sales_expense"), "mgmt": g(a, "management_expense"),
+                "finance": g(a, "finance_expense"), "tax": g(a, "income_tax"),
+                "profit": g(a, "assess_net_profit")}
+
+    def pack(q, b, adj):
+        cost_outsrc, cost_labor = q["outsrc"], q["labor"]
+        cost_eng, cost_energy = q["eng"], q["energy"] - q["energy_in"]
+        vat = b["cash_incl"] - b["cash_excl"]
+        other_expense = b["subtotal"] - cost_labor - cost_outsrc - q["energy"] - cost_eng
+        return {"revenue": q["revenue"], "cost_outsrc": cost_outsrc, "cost_labor": cost_labor,
+                "cost_eng": cost_eng, "cost_energy": cost_energy,
+                "energy_cost": q["energy"], "energy_service_income": q["energy_in"],
+                "cost_total": cost_outsrc + cost_labor + cost_eng + cost_energy,
+                "cash_incl": b["cash_incl"], "cash_excl": b["cash_excl"], "vat": vat,
+                "nonrecurring_income": b["nonrec"], "expense_subtotal": b["subtotal"],
+                "other_expense": other_expense, "sales_expense": b["sales"],
+                "management_expense": b["mgmt"], "finance_expense": b["finance"],
+                "income_tax": b["tax"], "bsf_profit": b["profit"],
+                "adj_amount": adj, "bsf_adj": b["profit"] + adj}
+
+    ucc, ucy = g("dc", "unreached_amount"), g("dp", "unreached_amount")
+    ut, ub = g("dt", "unreached_amount"), g("db", "unreached_amount")
+    cur_v = pack(q_of("qc"), b_of("bc"), ucc - ucy)
+    prev_v = pack(q_of("qp"), b_of("bp"), ut - ub)
+    cur_v["adj_cur_now"], cur_v["adj_cur_last1231"] = ucc, ucy
+    prev_v["adj_prev_target"], prev_v["adj_prev_before1231"] = ut, ub
+    keys = ("revenue", "cost_total", "cash_incl", "bsf_profit", "adj_amount", "bsf_adj")
+    yoy = {k: round(cur_v[k] - prev_v[k], 2) for k in keys}
+    yoy_rate = {k: (None if not prev_v[k] else round((cur_v[k] - prev_v[k]) / abs(prev_v[k]) * 100, 2))
+                for k in keys}
+    return {"cur": {k: round(v, 2) for k, v in cur_v.items()},
+            "prev": {k: round(v, 2) for k, v in prev_v.items()},
+            "yoy": yoy, "yoyRate": yoy_rate}
+
+
+def wf_add(dst, src):
+    for alias, vals in (src or {}).items():
+        d = dst.setdefault(alias, {})
+        for c, v in vals.items():
+            d[c] = d.get(c, 0.0) + v
+
+
+wf_zero = wf_pack_row({})
+waterfall_data = {}
+for mon in MONTHS:
+    proj_agg = wf_agg(mon, "lixiang_code")
+    reg_agg = wf_agg(mon, "region")
+    wf_opt = (api["waterfall"].get(mon) or {}).get("options") or {}
+    reg_opts = wf_opt.get("regions") or []
+    all_agg = {}
+    for rg in reg_opts:
+        wf_add(all_agg, reg_agg.get(rg["name"]) or {})
+    entry = {"all_regions": wf_pack_row(all_agg), "region": {}, "area": {}, "projects": {}}
+    for rg in reg_opts:
+        entry["region"][str(rg["id"])] = dict(label=rg["name"], **wf_pack_row(reg_agg.get(rg["name"]) or {}))
+    ot = api["orgTree"].get(mon) or {}
+    for reg in (ot.get("regions") or []):
+        if not reg.get("id"):
+            continue
+        for a in (reg.get("areas") or []):
+            ac = a.get("code") or ""
+            area_agg = {}
+            for p in (a.get("projects") or []):
+                wf_add(area_agg, proj_agg.get(p.get("code")) or {})
+            entry["area"][f"{reg['id']}:{ac}"] = dict(label=f"{reg['name']}·{a.get('name') or ac}",
+                                                     **wf_pack_row(area_agg))
+    pnames = {p["code"]: p["name"] for p in (wf_opt.get("projects") or [])}
+    for code, nm in pnames.items():
+        pa = proj_agg.get(code)
+        if not pa or not any(v for vals in pa.values() for v in vals.values()):
+            continue
+        entry["projects"][code] = dict(label=nm or code, **wf_pack_row(pa))
+    waterfall_data[mon] = entry
+    print(f"   {mon}: 区域 {len(entry['region'])} / 片区 {len(entry['area'])} / 项目 {len(entry['projects'])}")
 conn.close()
 
 print("④ 内嵌数据源表 / 标准数据原始文件（Base64）…")
@@ -183,6 +305,7 @@ print(f"   已内嵌 {len(files_b64)} 个文件，原始大小 {raw_bytes / 1024
 
 EMBED = {"month": MONTH, "months": MONTHS, "api": api, "rules": rules, "kws": kws,
          "splitRules": split_rules, "tagRows": tag_rows, "tagFields": tag_fields,
+         "waterfallData": waterfall_data, "waterfallZero": wf_zero,
          "tbls": tbls, "drillIdx": drill_idx, "base": base, "filesB64": files_b64}
 embed_js = json.dumps(EMBED, ensure_ascii=False, separators=(",", ":"))
 
@@ -247,6 +370,28 @@ const DRILL_CN = { revenue: "营业收入", operating_cost: "营业成本合计"
   engineering_cost: "工程成本", energy_service_income: "能源服务收入", energy_cost: "能耗成本",
   assess_net_profit: "考核净利润（未含管理费）", cash_income_incl_tax: "累计回收现金收入（含税）",
   bsf_net_profit: "半收付净利润（调整账期前）", discount: "折让金额" };
+/* 拆分规则离线支持（2026-12-24）：规则定义 + 项目标签映射 → 互斥类别 */
+function embedRuleDef(mon, code) {
+  const rr = EMBED.api && EMBED.api.repRule && EMBED.api.repRule[code];
+  if (!rr) return null;
+  const mm = rr[mon] || rr[EMBED.month];
+  if (!mm) return null;
+  const any = mm["all"] || mm["exclude"];
+  return any && any.rule ? any.rule : null;
+}
+function embedRuleGroup(rule, mon, code) {
+  if (!rule) return "none";
+  const tmap = (EMBED.tagRows && EMBED.tagRows[mon]) || {};
+  const tv = tmap[code] || {};
+  const fields = (rule.fields || []).map(f => Array.isArray(f) ? f[0] : f);
+  const bits = fields.map(f => tv[f] ? "1" : "0").join("");
+  const mm = rule.member_map || {};
+  return mm[bits] || bits;
+}
+function embedDrillGroups(q) {
+  const s = q.groups ? String(q.groups) : (q.group ? String(q.group) : "");
+  return s ? s.split(",").map(x => x.trim()).filter(Boolean) : [];
+}
 /* 本地 /api/query：搜索/筛选/法人过滤(exclude|only|all)/排序/分页/金额汇总，与在线版字段结构一致 */
 function queryLocal(u) {
   const q = qp(u);
@@ -334,10 +479,46 @@ window.fetch = (url, init) => {
   if (u.startsWith("/api/rep_dims")) return rsp(EMBED.api.dims[mon] || EMBED.api.dims[EMBED.month]);
   if (u.startsWith("/api/org_tree")) return rsp(EMBED.api.orgTree[mon] || EMBED.api.orgTree[EMBED.month]);
   // 离线版仅内嵌「全部」范围；在线版支持区域/片区/项目切换
-  if (u.startsWith("/api/waterfall")) return rsp(EMBED.api.waterfall[mon] || EMBED.api.waterfall[EMBED.month]);
+  if (u.startsWith("/api/waterfall")) {
+    const base = EMBED.api.waterfall[mon] || EMBED.api.waterfall[EMBED.month] || {};
+    const wf = EMBED.waterfallData && (EMBED.waterfallData[mon] || EMBED.waterfallData[EMBED.month]);
+    if (!wf) return rsp(base);
+    const mk = (scope, label, payload) => Object.assign(
+      { month: mon, months: base.months || EMBED.months, scope: scope, label: label, options: base.options || {} },
+      payload || EMBED.waterfallZero);
+    const scope = q.scope || "all_regions";
+    if (scope === "region") {
+      const got = wf.region && wf.region[String(q.region_id)];
+      return rsp(got ? mk("region", got.label, got) : mk("region", "", EMBED.waterfallZero));
+    }
+    if (scope === "area") {
+      const got = wf.area && wf.area[String(q.region_id) + ":" + String(q.area_code)];
+      return rsp(got ? mk("area", got.label, got) : mk("area", "", EMBED.waterfallZero));
+    }
+    if (scope === "project") {
+      const code = String(q.project_code || "");
+      const got = wf.projects && wf.projects[code];
+      return rsp(got ? mk("project", got.label, got) : mk("project", code, EMBED.waterfallZero));
+    }
+    return rsp(mk("all_regions", "全部区域", wf.all_regions));
+  }
   if (u.startsWith("/api/rep_data")) {
     const mode = q.legal_mode === "all" ? "all" : "exclude";
+    if (q.rule) {
+      const rr = EMBED.api && EMBED.api.repRule && EMBED.api.repRule[q.rule];
+      const mm = rr && (rr[mon] || rr[EMBED.month]);
+      if (mm && mm[mode]) return rsp(mm[mode]);  // 含 rule + tag_data
+    }
     return rsp((EMBED.api.rep[mon] || EMBED.api.rep[EMBED.month])[mode]);
+  }
+  if (u.startsWith("/api/split_rules")) return rsp(EMBED.splitRules || { rules: [], fields: [] });
+  if (u.startsWith("/api/split_rule_save")) {
+    let payload = {};
+    try { payload = JSON.parse((init && init.body) || "{}"); } catch (e) {}
+    if (!EMBED.splitRules) EMBED.splitRules = { rules: [], fields: [] };
+    EMBED.splitRules.rules = payload.rules || [];
+    const ntags = EMBED.splitRules.rules.reduce((n, r) => n + ((r.tags || []).length), 0);
+    return rsp({ saved: EMBED.splitRules.rules.length, tags: ntags });
   }
   if (u.startsWith("/api/rep_drill")) {
     const loc = EMBED.drillIdx[q.metric + "_" + q.sub];
@@ -346,16 +527,39 @@ window.fetch = (url, init) => {
     let rows = (tb.keys[mon + "|" + q.key] || []).map(i => tb.rows[i]);
     if ((q.legal_mode || "exclude") !== "all")
       rows = rows.filter(r => !EMBED.kws.some(kw => (r.l || "").includes(kw)));
+    const gp = embedDrillGroups(q);
+    if (q.rule && gp.length) {
+      const rdef = embedRuleDef(mon, q.rule);
+      if (rdef) {
+        const gset = {};
+        gp.forEach(x => gset[x] = 1);
+        rows = rows.filter(r => !!gset[embedRuleGroup(rdef, mon, r.c)]);
+      }
+    }
     const out = rows.map(r => ({ code: r.c, name: r.n, legal: r.l, status: r.s,
       entry: r.e, exit: r.x, value: (r.v[loc.col] != null ? r.v[loc.col] : 0) }))
       .sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
     return rsp({ month: mon, key: q.key, metric: q.metric, sub: q.sub, table: loc.tb,
+      rule: q.rule || "", group: q.group || "", groups: gp,
       value_label: DRILL_CN[q.metric] || "大业主未到账期金额",
       count: out.length, total: Math.round(out.reduce((s, r) => s + r.value, 0) * 100) / 100, rows: out });
   }
   if (u.startsWith("/api/rep_unmatched")) {
     const mode = q.legal_mode === "all" ? "all" : "exclude";
-    return rsp((EMBED.api.repUnmatched[mon] || EMBED.api.repUnmatched[EMBED.month])[mode]);
+    const base = (EMBED.api.repUnmatched[mon] || EMBED.api.repUnmatched[EMBED.month])[mode];
+    const gp = embedDrillGroups(q);
+    if (q.rule && gp.length && base && base.groups) {
+      const rdef = embedRuleDef(mon, q.rule);
+      if (rdef) {
+        const gset = {};
+        gp.forEach(x => gset[x] = 1);
+        const groups = base.groups.map(g => Object.assign({}, g, {
+          rows: (g.rows || []).filter(r => !!gset[embedRuleGroup(rdef, mon, r.code)])
+        })).filter(g => g.rows.length);
+        return rsp(Object.assign({}, base, { groups }));
+      }
+    }
+    return rsp(base);
   }
   if (u.startsWith("/api/quality")) return rsp(EMBED.api.quality[mon] || EMBED.api.quality[EMBED.month]);
   if (u.startsWith("/api/dash")) return rsp(EMBED.api.dash[mon] || EMBED.api.dash[EMBED.month]);
