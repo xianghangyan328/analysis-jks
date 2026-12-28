@@ -18,6 +18,7 @@ import socket
 import datetime
 import io
 import zipfile
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -598,6 +599,9 @@ def api_rep_data(cur, qs):
             (month, *(lsql[1] if lsql else [])))
         agg, un, n_un = {}, {}, 0
         t_agg, t_un = ({}, {}) if rule else (None, None)
+        # 异常行按「业态|__unmatched__|区域」拆分，供月会报告等按区域汇总时纳入异常项目数据（不改变前端 __unmatched__ 键）
+        un_dim = {}
+        t_un_dim = {} if rule else None
 
         def add_cell(store, key):
             cell = store.setdefault(key, {})
@@ -605,11 +609,14 @@ def api_rep_data(cur, qs):
                 if r[c] is not None:
                     cell[c] = cell.get(c, 0.0) + float(r[c])
 
-        def add_un(store):
+        def add_un(store, dim_store=None):
             for m, (c, suf) in colmap.items():
                 if r[c] is not None:
                     k = m + suf
                     store[k] = store.get(k, 0.0) + float(r[c])
+                    if dim_store is not None:
+                        dcell = dim_store.setdefault(f"{biz}|__unmatched__|{rg}", {})
+                        dcell[k] = dcell.get(k, 0.0) + float(r[c])
 
         for r in cur.fetchall():
             biz = BIZ.get((r["assess_attr"] or "").strip())
@@ -624,16 +631,17 @@ def api_rep_data(cur, qs):
             if not hits:
                 # 异常行金额按 输出键+去年/今年后缀 累计（与前端单元格取数键一致）
                 n_un += 1
-                add_un(un)
+                add_un(un, un_dim)
                 if rule:
-                    add_un(t_un.setdefault(grp, {}))
+                    add_un(t_un.setdefault(grp, {}), t_un_dim.setdefault(grp, {}))
                 continue
             for w in hits:
                 k = f"{biz}|{st}|{w}|{rg}"
                 add_cell(agg, k)
                 if rule:
                     add_cell(t_agg.setdefault(grp, {}), k)
-        return {"agg": agg, "un": un, "n": n_un, "tag_agg": t_agg, "tag_un": t_un}
+        return {"agg": agg, "un": un, "n": n_un, "tag_agg": t_agg, "tag_un": t_un,
+                "un_dim": un_dim, "tag_un_dim": t_un_dim}
 
     need = {}
     for m, (pk, ck, col) in METRICS.items():
@@ -670,6 +678,12 @@ def api_rep_data(cur, qs):
                 ucell = d.setdefault("__unmatched__", {})
                 if b["un"].get(out_key) is not None:
                     ucell[out_key] = round(ucell.get(out_key, 0.0) + b["un"][out_key], 2)
+        # 按业态×区域拆分的异常行（输出键模式，与组合行同字段；前端按固定行键渲染，不感知本键）
+        for b in list(bmap.values()) + list(ebm.values()):
+            for dimkey, vals in (b.get("un_dim") or {}).items():
+                cell = d.setdefault(dimkey, {})
+                for f, v in vals.items():
+                    cell[f] = round(cell.get(f, 0.0) + v, 2)
         return d, un_rows
 
     # 派生指标（行/小计/合计三层自动覆盖；全量与各拆分组合共用同一套公式）：
@@ -711,10 +725,12 @@ def api_rep_data(cur, qs):
         tag_data = {}
         for grp in [g["key"] for g in rule["groups"]]:
             gb = {tb: {"agg": b["tag_agg"].get(grp, {}), "un": b["tag_un"].get(grp, {}),
-                       "n": 1 if b["tag_un"].get(grp) else 0}
+                       "n": 1 if b["tag_un"].get(grp) else 0,
+                       "un_dim": (b["tag_un_dim"] or {}).get(grp, {})}
                   for tb, b in buckets.items()}
             ge = {ek: {"agg": b["tag_agg"].get(grp, {}), "un": b["tag_un"].get(grp, {}),
-                       "n": 1 if b["tag_un"].get(grp) else 0}
+                       "n": 1 if b["tag_un"].get(grp) else 0,
+                       "un_dim": (b["tag_un_dim"] or {}).get(grp, {})}
                   for ek, b in extra_buckets.items()}
             gd, _ = build_data(gb, ge)
             apply_derived(gd)
@@ -1823,6 +1839,70 @@ def _safe_file_path(base, name):
     return p
 
 
+# ── 月会报告 PPT 转换任务（2026-12-28 用户要求「手动点击转换按钮 + 显示进度」）──
+_PPT_JOBS = {}          # month -> {status, pct, stage, data, ac_month, error}
+_PPT_LOCK = threading.Lock()
+
+
+def _ppt_worker(month):
+    def progress(pct, stage):
+        with _PPT_LOCK:
+            job = _PPT_JOBS.get(month)
+            if job:
+                job["pct"], job["stage"] = pct, stage
+    try:
+        import ppt_render as P
+        blob, ac_month = P.render_ppt(month, progress=progress)
+        with _PPT_LOCK:
+            _PPT_JOBS[month].update({"status": "done", "pct": 100, "stage": "生成完成",
+                                     "data": blob, "ac_month": ac_month})
+    except Exception as e:
+        with _PPT_LOCK:
+            job = _PPT_JOBS.get(month) or {}
+            job.update({"status": "error", "stage": "生成失败", "error": str(e)})
+            _PPT_JOBS[month] = job
+
+
+def api_ppt_build(qs):
+    """启动/复用当月 PPT 渲染任务；force=1 强制重渲染。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    if not re.match(r"^\d{6}$", month):
+        return {"error": "缺少有效的数据月份 month 参数"}
+    force = (qs.get("force", [""])[0] or "").strip() == "1"
+    with _PPT_LOCK:
+        job = _PPT_JOBS.get(month)
+        if job and job["status"] == "running" and not force:
+            return {"month": month, "status": "running", "pct": job["pct"], "stage": job["stage"]}
+        if job and job["status"] == "done" and not force:
+            return {"month": month, "status": "done", "pct": 100, "stage": job["stage"], "cached": True}
+        _PPT_JOBS[month] = {"status": "running", "pct": 0, "stage": "准备中…",
+                            "data": None, "ac_month": "", "error": ""}
+    threading.Thread(target=_ppt_worker, args=(month,), daemon=True).start()
+    return {"month": month, "status": "running", "pct": 0, "stage": "准备中…"}
+
+
+def api_ppt_status(qs):
+    """查询当月 PPT 转换进度（前端轮询）。"""
+    month = (qs.get("month", [""])[0] or "").strip()
+    with _PPT_LOCK:
+        job = dict(_PPT_JOBS.get(month) or {})
+    blob = job.pop("data", None)
+    job.update({"month": month, "status": job.get("status", "idle"),
+                "pct": job.get("pct", 0), "stage": job.get("stage", ""),
+                "error": job.get("error", ""), "size": len(blob or b""),
+                "name": f"月会报告_已填数_{month}.pptx"})
+    return job
+
+
+def ppt_cached_bytes(month):
+    """取当月已渲染结果（未渲染返回 None），供 ZIP/单文件下载复用，避免二次渲染。"""
+    if not re.match(r"^\d{6}$", month):
+        return None
+    with _PPT_LOCK:
+        job = _PPT_JOBS.get(month)
+        return job.get("data") if (job and job.get("status") == "done") else None
+
+
 def api_files_list(qs):
     """右上角下载清单：源数据 = datasource\\{month}\\（月份文件夹缺文件回退根目录，
     与流水线定位规则一致）；标准化文件 = std\\*.xlsx（最新一次流水线产物，按月覆盖）。"""
@@ -1859,15 +1939,32 @@ def api_files_list(qs):
     if not std and month:
         std = lst(STD_DIR)
         std_dir = STD_DIR
+    # 月会报告 PPT（2026-12-28 用户确定）：模板 + 按当前数据月份实时渲染的成稿
+    ppt = []
+    try:
+        import ppt_render as P
+        if os.path.isfile(P.PPT_TEMPLATE):
+            st = os.stat(P.PPT_TEMPLATE)
+            ppt.append({"name": f"月会报告_已填数_{month}.pptx", "kind": "ppt_rendered",
+                        "size": 0, "mtime": "按当前月份实时渲染",
+                        "tip": "按当前数据月份实时填充模板生成"})
+            ppt.append({"name": os.path.basename(P.PPT_TEMPLATE), "kind": "ppt_template",
+                        "size": st.st_size,
+                        "mtime": datetime.datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
+                        "tip": "黄色高亮待填坐标的原版模板"})
+    except Exception:
+        pass
     return {"month": month, "source": source, "source_dir": src_dir,
-            "std": std, "std_dir": std_dir}
+            "std": std, "std_dir": std_dir, "ppt": ppt}
 
 
 def api_files_zip(qs):
-    """勾选文件 ZIP 打包下载（2026-11-30）：files=kind:name|kind:name，
-    kind ∈ {source, std}。source 按 month 取 datasource\\{month}\\（缺月回退根目录，
-    与 api_files_list 一致），std 取 STD_DIR。逐个经 _safe_file_path 校验，
-    不存在/不合法的跳过不打断整包。ZIP 内结构：数据源表/<name>、标准数据/<name>。
+    """勾选文件 ZIP 打包下载（2026-11-30；2026-12-28 增加 PPT）：
+    files=kind:name|kind:name，kind ∈ {source, std, ppt_rendered, ppt_template}。
+    source 按 month 取 datasource\\{month}\\（缺月回退根目录，与 api_files_list 一致），
+    std 取 STD_DIR；ppt_rendered 按当前数据月份实时渲染模板，ppt_template 直接给原版模板。
+    逐个经 _safe_file_path 校验，不存在/不合法的跳过不打断整包。
+    ZIP 内结构：数据源表/<name>、标准数据/<name>、月会报告/<name>。
     成功返回 (bytes, packed, skipped)；无任何可打包文件返回 {"error": ...}。"""
     month = (qs.get("month", [""])[0] or "").strip()
     files = (qs.get("files", [""])[0] or "").strip()
@@ -1882,13 +1979,29 @@ def api_files_zip(qs):
     std_base = os.path.join(STD_DIR, month)   # 标准数据按数据月份文件夹取，缺则回退 std 根目录
     if not os.path.isdir(std_base):
         std_base = STD_DIR
-    pairs, skipped = [], []
+    pairs, skipped, mem = [], [], {}
     for item in files.split("|"):
         item = item.strip()
         if not item or ":" not in item:
             continue
         kind, _, name = item.partition(":")
         kind, name = kind.strip(), name.strip()
+        if kind in ("ppt_rendered", "ppt_template"):
+            try:
+                import ppt_render as P
+                if kind == "ppt_template":
+                    if not os.path.isfile(P.PPT_TEMPLATE):
+                        skipped.append(name or item); continue
+                    with open(P.PPT_TEMPLATE, "rb") as f:
+                        mem[f"月会报告/{name}"] = f.read()
+                else:
+                    blob = ppt_cached_bytes(month)
+                    if blob is None:
+                        blob, _ = P.render_ppt(month)
+                    mem[f"月会报告/{name}"] = blob
+            except Exception as e:
+                skipped.append(f"{name}（{e}）")
+            continue
         if kind == "source":
             base, arcdir = src_base, "数据源表"
         elif kind == "std":
@@ -1902,7 +2015,7 @@ def api_files_zip(qs):
             skipped.append(name or item)
             continue
         pairs.append((fp, f"{arcdir}/{name}"))
-    if not pairs:
+    if not pairs and not mem:
         return {"error": "所选文件均不存在或名称不合法" +
                 (f"（跳过：{'、'.join(skipped)}）" if skipped else "")}
 
@@ -1911,7 +2024,10 @@ def api_files_zip(qs):
         for fp, arc in pairs:
             with open(fp, "rb") as f:
                 zf.writestr(arc, f.read())
-    return buf.getvalue(), len(pairs), skipped
+        for arc, blob in mem.items():
+            # PPTX 自身已是 ZIP，再 DEFLATED 几乎不压缩且耗时，直接 STORED
+            zf.writestr(arc, blob, compress_type=zipfile.ZIP_STORED)
+    return buf.getvalue(), len(pairs) + len(mem), skipped
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1936,6 +2052,10 @@ class Handler(BaseHTTPRequestHandler):
                     with open(_p, "rb") as f:
                         return self._send(200, f.read(), "text/javascript; charset=utf-8")
                 return self._send(404, b"not found", "text/plain; charset=utf-8")
+            if path == "/api/ppt_build":
+                return self._send(200, api_ppt_build(parse_qs(urlparse(self.path).query)))
+            if path == "/api/ppt_status":
+                return self._send(200, api_ppt_status(parse_qs(urlparse(self.path).query)))
             if path == "/api/files_list":
                 return self._send(200, api_files_list(parse_qs(urlparse(self.path).query)))
             if path == "/api/files_zip":
@@ -1951,7 +2071,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("X-Zip-Skipped", "|".join(skipped))
                 self.send_header("Access-Control-Expose-Headers", "X-Zip-Packed, X-Zip-Skipped")
                 self.send_header("Content-Disposition",
-                                 f"attachment; filename*=UTF-8''{quote('数据文件_' + ts + '.zip')}")
+                                 f"attachment; filename*=UTF-8''{quote('月会报告与数据文件_' + ts + '.zip')}")
                 self.end_headers()
                 self.wfile.write(data)
             if path == "/api/file_download":
@@ -1968,15 +2088,32 @@ class Handler(BaseHTTPRequestHandler):
                     base = os.path.join(STD_DIR, month) if re.match(r"^\d{6}$", month) else STD_DIR
                     if not os.path.isdir(base):
                         base = STD_DIR
-                fp = _safe_file_path(base, name)
-                if not fp or not os.path.isfile(fp):
-                    return self._send(404, {"error": "文件不存在或名称不合法"})
-                with open(fp, "rb") as f:
-                    data = f.read()
+                if kind in ("ppt_rendered", "ppt_template"):
+                    try:
+                        import ppt_render as P
+                        if kind == "ppt_template":
+                            if not os.path.isfile(P.PPT_TEMPLATE):
+                                return self._send(404, {"error": "PPT 模板不存在"})
+                            with open(P.PPT_TEMPLATE, "rb") as f:
+                                data = f.read()
+                        else:
+                            data = ppt_cached_bytes(month)
+                            if data is None:
+                                data, _ = P.render_ppt(month)
+                    except Exception as e:
+                        return self._send(500, {"error": f"PPT 生成失败：{e}"})
+                    ctype = ("application/vnd.openxmlformats-officedocument."
+                             "presentationml.presentation")
+                else:
+                    fp = _safe_file_path(base, name)
+                    if not fp or not os.path.isfile(fp):
+                        return self._send(404, {"error": "文件不存在或名称不合法"})
+                    with open(fp, "rb") as f:
+                        data = f.read()
+                    ctype = ("application/vnd.openxmlformats-officedocument."
+                             "spreadsheetml.sheet")
                 self.send_response(200)
-                self.send_header("Content-Type",
-                                 "application/vnd.openxmlformats-officedocument."
-                                 "spreadsheetml.sheet")
+                self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Content-Disposition",
                                  f"attachment; filename*=UTF-8''{quote(name)}")

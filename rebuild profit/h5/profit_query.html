@@ -93,6 +93,13 @@
   .dl-row .sz { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
   #dlFoot { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
   #dlFoot .tip { color: var(--muted); font-size: 11.5px; }
+  #pptProgress { position: absolute; right: 20px; top: 236px; z-index: 310; width: 360px;
+                 background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+                 padding: 12px 16px; box-shadow: 0 10px 34px rgba(0,0,0,.5); font-size: 13px; }
+  #pptProgress .ppt-bar { height: 8px; border-radius: 5px; background: #1d242c; overflow: hidden; margin: 9px 0 6px; }
+  #pptProgress .ppt-fill { height: 100%; background: linear-gradient(90deg,#3b82f6,#22d3ee); transition: width .35s; }
+  #pptProgress .ppt-stage { color: var(--muted); font-size: 12px; }
+  #pptProgress .ppt-err { color: #ff8a8a; }
   .wrap { padding: 16px 28px 40px; max-width: 1500px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
   .chip { padding: 7px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--panel);
@@ -1008,8 +1015,10 @@
   <div class="month-switch">
     <label for="monthSel">数据月份</label>
     <select id="monthSel" onchange="onMonthChange(this.value)"></select>
-    <button class="btn" id="dlBtn" title="下载数据源表/标准数据" onclick="toggleDlPanel()">下载数据源表/标准数据</button>
+    <button class="btn" id="pptBtn" title="按当前数据月份生成月会报告 PPT（显示进度）" onclick="startPptBuild()">生成月会报告 PPT</button>
+    <button class="btn" id="dlBtn" title="下载数据源表/标准数据/月会报告PPT与模板" onclick="toggleDlPanel()">下载数据源表/标准数据</button>
   </div>
+  <div id="pptProgress" style="display:none"></div>
   <div id="dlPanel" style="display:none"></div>
 </header>
 <div class="wrap" id="dashView" style="display:none">
@@ -6070,10 +6079,52 @@ async function onMonthChange(m) {
   }
 }
 
+// ── 月会报告 PPT 转换按钮 + 进度（2026-12-28 新增；在线版真实进度，离线版读取内嵌成稿）──
+let pptPollTimer = null;
+function pptRenderBox(pct, stage, err) {
+  const box = document.getElementById("pptProgress");
+  box.style.display = "block";
+  box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center">
+      <b>月会报告 PPT 转换</b><span>${pct}%</span></div>
+    <div class="ppt-bar"><div class="ppt-fill" style="width:${pct}%"></div></div>
+    <div class="ppt-stage ${err ? "ppt-err" : ""}">${esc(stage)}</div>` +
+    (err ? `<div style="margin-top:8px"><button class="btn" onclick="startPptBuild(true)">重试</button></div>` : "");
+}
+function startPptBuild(force) {
+  const m = document.getElementById("monthSel").value || "";
+  if (!m) { toast("请先选择数据月份"); return; }
+  if (pptPollTimer) { clearInterval(pptPollTimer); pptPollTimer = null; }
+  pptRenderBox(0, "准备中…");
+  fetch(`/api/ppt_build?month=${encodeURIComponent(m)}${force ? "&force=1" : ""}`)
+    .then(r => r.json()).then(d => {
+      if (d.error) { pptRenderBox(0, d.error, true); return; }
+      if (d.status === "done") { pptFinish(m, d); return; }
+      pptRenderBox(d.pct || 0, d.stage || "生成中…");
+      pptPollTimer = setInterval(async () => {
+        try {
+          const s = await (await fetch("/api/ppt_status?month=" + encodeURIComponent(m))).json();
+          if (s.status === "done") { clearInterval(pptPollTimer); pptPollTimer = null; pptFinish(m, s); }
+          else if (s.status === "error") {
+            clearInterval(pptPollTimer); pptPollTimer = null; pptRenderBox(s.pct || 0, s.error || "生成失败", true);
+          } else pptRenderBox(s.pct || 0, s.stage || "生成中…");
+        } catch (e) { clearInterval(pptPollTimer); pptPollTimer = null; pptRenderBox(0, "进度查询失败：" + esc(e), true); }
+      }, 400);
+    }).catch(e => pptRenderBox(0, "启动转换失败：" + esc(e), true));
+}
+function pptFinish(m, s) {
+  pptRenderBox(100, `${s.stage || "生成完成"}${s.size ? " · " + (s.size / 1048576).toFixed(1) + " MB" : ""} · 正在下载…`);
+  const name = s.name || `月会报告_已填数_${m}.pptx`;
+  const a = document.createElement("a");
+  a.href = `/api/file_download?kind=ppt_rendered&month=${encodeURIComponent(m)}&name=${encodeURIComponent(name)}`;
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => { const box = document.getElementById("pptProgress"); if (box) box.style.display = "none"; }, 1800);
+  toast("月会报告 PPT 已生成并下载");
+}
+
 // ── 右上角文件下载（2026-11-30 新增）：源数据按数据月份取 datasource\{月}\，
 // 标准化数据按数据月份取 std\{月}\（2026-11-30 分年月改造，缺月回退 std 根目录）；
 // 清单勾选后打包成一个 ZIP 下载，
-// ZIP 内按「数据源表」「标准数据」两个文件夹归档。
+// ZIP 内按「数据源表」「标准数据」「月会报告」三个文件夹归档（月会报告含实时渲染 PPT 与原版模板，2026-12-28）。
 function toggleDlPanel() {
   const p = document.getElementById("dlPanel");
   if (p.style.display !== "none") { p.style.display = "none"; return; }
@@ -6088,18 +6139,20 @@ async function loadDlList() {
   try { d = await (await fetch("/api/files_list?month=" + encodeURIComponent(m))).json(); }
   catch (e) { p.innerHTML = `<div style="padding:14px;color:#ff8a8a">清单加载失败：${esc(e)}</div>`; return; }
   if (d.error) { p.innerHTML = `<div style="padding:14px;color:#ff8a8a">${esc(d.error)}</div>`; return; }
-  const fmtSize = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : (n / 1024).toFixed(0) + " KB";
+  const fmtSize = n => (n == null || n === 0) ? "按需生成"
+    : (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : (n / 1024).toFixed(0) + " KB");
   const grp = (title, arr, kind) => !arr.length
     ? `<h4>${title}</h4><div class="dl-row" style="color:var(--muted)">无文件</div>`
     : `<h4>${title}</h4>` + arr.map(f =>
-        `<label class="dl-row"><input type="checkbox" class="dl-chk" data-kind="${kind}" value="${esc(f.name)}">` +
-        `<span class="nm">${esc(f.name)}</span><span class="sz">${fmtSize(f.size)} · ${f.mtime}</span></label>`).join("");
+        `<label class="dl-row"><input type="checkbox" class="dl-chk" data-kind="${f.kind || kind}" value="${esc(f.name)}">` +
+        `<span class="nm">${esc(f.name)}</span><span class="sz">${fmtSize(f.size)}${f.mtime ? " · " + esc(f.mtime) : ""}</span></label>`).join("");
   p.innerHTML = grp(`数据源表 · ${fmtMonth(d.month) || d.month}（${esc(d.source_dir)}）`, d.source, "source") +
                 grp(`标准数据（数据月份文件夹 · ${esc(d.std_dir)}）`, d.std, "std") +
+                grp(`月会报告 PPT（按当前数据月份实时渲染）`, d.ppt || [], "ppt_rendered") +
                 `<div id="dlFoot"><button class="btn" onclick="dlSelected()">打包下载 ZIP</button>
                  <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12.5px;color:var(--muted)">
                  <input type="checkbox" id="dlAll" onchange="document.querySelectorAll('#dlPanel .dl-chk').forEach(c=>c.checked=this.checked)"> 全选</label>
-                 <span class="tip">勾选文件打包为 ZIP（含「数据源表」「标准数据」两个文件夹），两类数据均按右上角「数据月份」取数</span></div>`;
+                 <span class="tip">勾选打包为 ZIP（含「数据源表」「标准数据」「月会报告」），均按右上角「数据月份」取数；可点上方「生成月会报告 PPT」单独转换并看进度，「PPT 模板」为原版待填空模板</span></div>`;
 }
 async function dlSelected() {
   const chks = [...document.querySelectorAll("#dlPanel .dl-chk:checked")];
@@ -6117,7 +6170,7 @@ async function dlSelected() {
     const packed = r.headers.get("X-Zip-Packed") || chks.length;
     const skipped = (r.headers.get("X-Zip-Skipped") || "").trim();
     const b = await r.blob(), a = document.createElement("a");
-    a.href = URL.createObjectURL(b); a.download = `数据文件_${m}.zip`;
+    a.href = URL.createObjectURL(b); a.download = `月会报告与数据文件_${m}.zip`;
     document.body.appendChild(a); a.click(); a.remove();
     URL.revokeObjectURL(a.href);
     toast(skipped ? `已打包 ${packed} 个文件，跳过缺失：${skipped}` : `已打包 ${packed} 个文件`);

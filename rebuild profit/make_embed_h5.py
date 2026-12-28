@@ -286,7 +286,7 @@ for mon in MONTHS:
     print(f"   {mon}: 区域 {len(entry['region'])} / 片区 {len(entry['area'])} / 项目 {len(entry['projects'])}")
 conn.close()
 
-print("④ 内嵌数据源表 / 标准数据原始文件（Base64）…")
+print("④ 内嵌数据源表 / 标准数据原始文件 / 月会报告 PPT（Base64）…")
 files_b64, raw_bytes = {}, 0
 for mon in MONTHS:
     fl = api["filesList"][mon]
@@ -301,6 +301,31 @@ for mon in MONTHS:
                 data = fp.read()
             raw_bytes += len(data)
             files_b64[f"{kind}|{mon}|{f['name']}"] = base64.b64encode(data).decode("ascii")
+    # 离线版 PPT 仅内嵌当前最新账期的已填数成稿（避免每个月份都塞一份 49MB 文件）；
+    # 其余月份的 PPT 清单项移除，离线面板不显示无法下载的 PPT。
+    if mon != MONTH:
+        fl["ppt"] = []
+# 渲染最新账期 PPT 并内嵌（2026-12-28 用户确定：离线版提前渲染好带在身上）
+import ppt_render as P
+try:
+    ppt_blob, ac_m = P.render_ppt(MONTH)
+    ppt_name = f"月会报告_已填数_{MONTH}.pptx"
+    api["filesList"][MONTH]["ppt"] = [
+        {"name": ppt_name, "kind": "ppt_rendered", "size": len(ppt_blob),
+         "mtime": "离线内嵌成稿", "tip": f"生成离线文件时预渲染（专业公司 AC：{ac_m}）"},
+        {"name": os.path.basename(P.PPT_TEMPLATE), "kind": "ppt_template",
+         "size": os.path.getsize(P.PPT_TEMPLATE), "mtime": "原版模板",
+         "tip": "黄色高亮待填坐标的原版模板"},
+    ]
+    files_b64[f"ppt_rendered|{MONTH}|{ppt_name}"] = base64.b64encode(ppt_blob).decode("ascii")
+    with open(P.PPT_TEMPLATE, "rb") as fp:
+        files_b64[f"ppt_template|{MONTH}|{os.path.basename(P.PPT_TEMPLATE)}"] = base64.b64encode(fp.read()).decode("ascii")
+    raw_bytes += len(ppt_blob) + os.path.getsize(P.PPT_TEMPLATE)
+    print(f"   已内嵌月会报告 PPT：{ppt_name} + 原版模板（AC：{ac_m}）")
+except Exception as e:
+    print(f"   [警告] 月会报告 PPT 渲染失败，离线版不内嵌 PPT：{e}")
+    for mon in MONTHS:
+        api["filesList"][mon]["ppt"] = []
 print(f"   已内嵌 {len(files_b64)} 个文件，原始大小 {raw_bytes / 1024 / 1024:.2f} MB")
 
 EMBED = {"month": MONTH, "months": MONTHS, "api": api, "rules": rules, "kws": kws,
@@ -429,10 +454,12 @@ function queryLocal(u) {
     columns: T.columns, col_labels: T.col_labels, money_keys: T.money_keys,
     sums, rows: paged, options: T.options };
 }
-function b64Blob(b64) {
+function b64Blob(b64, kind) {
   const bin = atob(b64), arr = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  return new Blob([arr], { type: (kind === "ppt_rendered" || kind === "ppt_template")
+    ? "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 /* 离线 ZIP 打包（store 不压缩）：CRC32 + 本地文件头 + 中央目录，与在线 /api/files_zip 结构一致 */
 const CRC_T = (() => { const t = new Uint32Array(256);
@@ -587,7 +614,8 @@ window.fetch = (url, init) => {
       if (!b64) return;
       const bin = atob(b64), u8 = new Uint8Array(bin.length);
       for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
-      entries.push({ name: (kind === "source" ? "数据源表/" : "标准数据/") + name, u8 }); });
+      const dir = kind === "source" ? "数据源表/" : (kind === "std" ? "标准数据/" : "月会报告/");
+      entries.push({ name: dir + name, u8 }); });
     if (!entries.length) return rsp({ error: "所选文件均不在离线数据内" });
     const blob = zipStore(entries);
     return Promise.resolve({ ok: true, status: 200,
@@ -595,10 +623,18 @@ window.fetch = (url, init) => {
       blob: () => Promise.resolve(blob) });
   }
   if (u.startsWith("/api/files_list")) return rsp(EMBED.api.filesList[mon] || EMBED.api.filesList[EMBED.month]);
+  // 离线版 PPT 转换按钮：成稿已预渲染内嵌，直接回报完成（进度一闪而过，随后走 file_download 取内嵌文件）
+  if (u.startsWith("/api/ppt_build") || u.startsWith("/api/ppt_status")) {
+    const f = (EMBED.api.filesList[mon] || EMBED.api.filesList[EMBED.month] || {}).ppt || [];
+    const item = f.find(x => x.kind === "ppt_rendered");
+    if (!item) return rsp({ month: mon, status: "error", pct: 0, stage: "离线版未内嵌该月 PPT", error: "离线版未内嵌该月 PPT" });
+    return rsp({ month: mon, status: "done", pct: 100, stage: "离线版预渲染成稿已就绪",
+                 cached: true, name: item.name, size: item.size || 0 });
+  }
   if (u.startsWith("/api/file_download")) {
     const b64 = EMBED.filesB64[q.kind + "|" + mon + "|" + q.name];
     if (!b64) return Promise.resolve({ ok: false });
-    const blob = b64Blob(b64);
+    const blob = b64Blob(b64, q.kind);
     return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(blob) });
   }
   if (u.startsWith("/api/query")) return rsp(queryLocal(u));
