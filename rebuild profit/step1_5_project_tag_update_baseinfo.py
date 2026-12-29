@@ -6,6 +6,7 @@ r"""
 新增字段（仅首次缺失时加，不会每月重复加）：
   is_highbeidi    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否高备低收项目'
   is_price_adjust TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否调价项目'
+  is_baofaqi      TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否爆发期项目'
 
 标签源：ai database search.profit_project_tag（Step1-4 导入）
 按目标月份用 LEFT JOIN + COALESCE 更新全部台账行：
@@ -23,6 +24,7 @@ STD_DIR = r"D:\sandbox\analysis\profit\std"
 COL_DEFS = {
     "is_highbeidi": "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否高备低收项目'",
     "is_price_adjust": "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否调价项目'",
+    "is_baofaqi": "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否爆发期项目'",
 }
 
 
@@ -41,13 +43,14 @@ def check_columns(cur):
 def get_stats(cur, month):
     cur.execute("SELECT COUNT(*) n FROM `ai database search`.`profit_project_baseinfo` WHERE period_month=%s", (month,))
     base_n = int(cur.fetchone()["n"] or 0)
-    cur.execute("SELECT COUNT(*) total, SUM(is_highbeidi) hb, SUM(is_price_adjust) pa, "
+    cur.execute("SELECT COUNT(*) total, SUM(is_highbeidi) hb, SUM(is_price_adjust) pa, SUM(is_baofaqi) bf, "
                 "SUM(CASE WHEN is_highbeidi=1 AND is_price_adjust=1 THEN 1 ELSE 0 END) both_cnt, "
                 "SUM(CASE WHEN is_highbeidi=0 AND is_price_adjust=0 THEN 1 ELSE 0 END) zero_cnt "
                 "FROM `ai database search`.`profit_project_tag` WHERE period_month=%s", (month,))
     t = cur.fetchone()
     tag = {"total": int(t["total"] or 0), "hb": int(t["hb"] or 0), "pa": int(t["pa"] or 0),
-           "both": int(t["both_cnt"] or 0), "zero": int(t["zero_cnt"] or 0)}
+           "bf": int(t["bf"] or 0), "both": int(t["both_cnt"] or 0),
+           "zero": int(t["zero_cnt"] or 0)}
     return base_n, tag
 
 
@@ -63,21 +66,24 @@ def update_baseinfo(cur, month):
         "LEFT JOIN `ai database search`.`profit_project_tag` t "
         "  ON b.period_month = t.period_month AND b.lixiang_code = t.lixiang_code "
         "SET b.is_highbeidi = COALESCE(t.is_highbeidi, 0), "
-        "    b.is_price_adjust = COALESCE(t.is_price_adjust, 0) "
+        "    b.is_price_adjust = COALESCE(t.is_price_adjust, 0), "
+        "    b.is_baofaqi = COALESCE(t.is_baofaqi, 0) "
         "WHERE b.period_month = %s", (month,))
     return cur.rowcount
 
 
 def verify_baseinfo(cur, month, base_n, tag):
-    cur.execute("SELECT COUNT(*) n, SUM(is_highbeidi) hb, SUM(is_price_adjust) pa, "
+    cur.execute("SELECT COUNT(*) n, SUM(is_highbeidi) hb, SUM(is_price_adjust) pa, SUM(is_baofaqi) bf, "
                 "SUM(CASE WHEN is_highbeidi=1 AND is_price_adjust=1 THEN 1 ELSE 0 END) both_cnt, "
                 "SUM(CASE WHEN is_highbeidi=0 AND is_price_adjust=0 THEN 1 ELSE 0 END) zero_cnt "
                 "FROM `ai database search`.`profit_project_baseinfo` WHERE period_month=%s", (month,))
     r = cur.fetchone()
     got = {"n": int(r["n"] or 0), "hb": int(r["hb"] or 0), "pa": int(r["pa"] or 0),
-           "both": int(r["both_cnt"] or 0), "zero": int(r["zero_cnt"] or 0)}
-    expected = {"n": base_n, "hb": tag["hb"], "pa": tag["pa"],
-                "both": tag["both"], "zero": base_n - tag["total"]}
+           "bf": int(r["bf"] or 0), "both": int(r["both_cnt"] or 0), "zero": int(r["zero_cnt"] or 0)}
+    # zero 统计的是「高备低收=0 且 调价=0」的台账行；爆发期新增项目（H=0/P=0/B=1）也计入其中，
+    # 故按 H∪P 的去重项目数计算，而非标签表总行数。
+    expected = {"n": base_n, "hb": tag["hb"], "pa": tag["pa"], "bf": tag["bf"],
+                "both": tag["both"], "zero": base_n - (tag["hb"] + tag["pa"] - tag["both"])}
     if got != expected:
         raise RuntimeError(f"台账标签校验失败: got={got}, expected={expected}")
     return got
@@ -107,9 +113,10 @@ def main():
         print(f"Step1-5 {'APPLY' if args.apply else 'DRY-RUN'} {datetime.datetime.now():%Y-%m-%d %H:%M:%S}")
         print(f"处理月: {month}")
         print(f"台账 {month} 行数: {base_n}")
+        no_hb_pa = base_n - (tag["hb"] + tag["pa"] - tag["both"])
         print(f"标签源 profit_project_tag.{month}: 有效项目={tag['total']} 高备低收={tag['hb']} 调价={tag['pa']} "
-              f"双标签={tag['both']} 更新后应无标签={base_n - tag['total']}")
-        print(f"待新增字段: {missing if missing else '无（两个字段已存在，不会重复加）'}")
+              f"爆发期={tag['bf']} 双标签={tag['both']} 高备低收/调价均否={no_hb_pa}")
+        print(f"待新增字段: {missing if missing else '无（三个字段已存在，不会重复加）'}")
         if not args.apply:
             print("DRY-RUN 校验通过，未加字段、未更新台账。")
             return

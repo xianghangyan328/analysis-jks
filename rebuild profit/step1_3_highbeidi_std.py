@@ -1,14 +1,13 @@
 # -*- coding: utf-8 -*-
 r"""
-第1步-3：高备低收 / 调价项目清单标准化（只保留月份 + 立项编码）
+第1步-3：高备低收 / 调价 / 爆发期项目清单标准化（只保留月份 + 立项编码）
 
 输入：D:\sandbox\analysis\profit\translation\datasource\{YYYYMM}\高备低收项目清单.xlsx
-      （缺月回退 datasource\高备低收项目清单.xlsx）
-源 Sheet 固定顺序：第1个=高备低收项目，第2个=调价项目
+      （第1 Sheet=高备低收项目，第2 Sheet=调价项目；缺月回退 datasource 根目录）
+      D:\sandbox\analysis\profit\translation\datasource\{YYYYMM}\爆发期项目清单.xlsx
+      （按表头定位「立项编码」；缺月回退 datasource 根目录，缺失时记 [WARN] 按空清单处理）
 输出：D:\sandbox\analysis\profit\std\{YYYYMM}\高备低收项目清单_标准.xlsx
-      Sheet 固定：高备低收项目 / 调价项目，每 Sheet 两列：月份、立项编码
-
-当前状态：脚本文件落地，但未接入 run_month.py、不写 MySQL；试写时通过 --out-dir 输出到 _tmp。
+      Sheet 固定：高备低收项目 / 调价项目 / 爆发期项目，每 Sheet 两列：月份、立项编码
 """
 import os, sys, io, argparse, datetime, collections
 import openpyxl
@@ -21,7 +20,8 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 DATASOURCE_DIR = r"D:\sandbox\analysis\profit\translation\datasource"
 STD_DIR = r"D:\sandbox\analysis\profit\std"
 DB_HOST, DB_PORT, DB_USER, DB_PASS, DB_NAME = "localhost", 3306, "root", "morelove2", "ai database search"
-SHEET_TAGS = [("高备低收项目", "高备低收"), ("调价项目", "调价项目")]
+SHEET_TAGS = [("高备低收项目", "高备低收"), ("调价项目", "调价项目"), ("爆发期项目", "爆发期")]
+BAOFA_FILE = "爆发期项目清单.xlsx"
 
 
 def clean(v):
@@ -51,6 +51,24 @@ def read_codes(ws, label):
             seen[code] = r
         codes.append(code)
     return {"sheet": ws.title, "header_row": hr, "code_col": col, "codes": codes, "dups": dups}
+
+
+def pick_sheets(wb, label):
+    """按「Sheet 名称关键词 + 立项编码表头」定位高备低收/调价 Sheet，避免源表 Sheet 顺序变化导致错位。"""
+    has_code = [ws for ws in wb.worksheets if find_code_col(ws)[1]]
+    if not has_code:
+        raise ValueError(f"[{label}] 所有 Sheet 前20行均未找到「立项编码」列，文件：{label}")
+    def by_name(kw):
+        return [ws for ws in has_code if kw in ws.title]
+    hb = by_name("高备低收")
+    pa = by_name("调价")
+    if not hb:
+        hb = [ws for ws in has_code if ws not in pa]
+    if not pa:
+        pa = [ws for ws in has_code if ws not in hb]
+    if not hb or not pa or hb[0] is pa[0]:
+        raise ValueError(f"[{label}] 未能区分高备低收/调价 Sheet，含「立项编码」的 Sheet：{[w.title for w in has_code]}")
+    return hb[0], pa[0]
 
 
 def load_ledger(month):
@@ -89,7 +107,8 @@ def write_std(out_path, tag_data, month):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("month", nargs="?", default="")
-    ap.add_argument("--src", default="", help="指定源文件（试写用）")
+    ap.add_argument("--src", default="", help="指定高备低收源文件（试写用）")
+    ap.add_argument("--baofa-src", default="", help="指定爆发期项目清单源文件（试写用）")
     ap.add_argument("--out-dir", default="", help="指定STD根目录（试写用，默认 std）")
     args = ap.parse_args()
 
@@ -114,11 +133,25 @@ def main():
     log_path = os.path.join(log_dir, f"step1_3_高备低收标准化_{month}.txt")
 
     wb = openpyxl.load_workbook(src, data_only=True)
-    if len(wb.sheetnames) < 2:
-        raise ValueError(f"源文件只有 {len(wb.sheetnames)} 个Sheet，不符合「第1高备低收、第2调价」标准")
-    tag_data = [read_codes(wb.worksheets[0], SHEET_TAGS[0][1]),
-                read_codes(wb.worksheets[1], SHEET_TAGS[1][1])]
+    ws_hb, ws_pa = pick_sheets(wb, src)
+    tag_data = [read_codes(ws_hb, SHEET_TAGS[0][1]),
+                read_codes(ws_pa, SHEET_TAGS[1][1])]
     wb.close()
+
+    # 爆发期项目清单（单 Sheet，按表头定位「立项编码」）
+    bf_src = args.baofa_src.strip()
+    if not bf_src:
+        bf_src = os.path.join(DATASOURCE_DIR, month, BAOFA_FILE) if month else os.path.join(DATASOURCE_DIR, BAOFA_FILE)
+        if not os.path.isfile(bf_src):
+            bf_src = os.path.join(DATASOURCE_DIR, BAOFA_FILE)
+    if os.path.isfile(bf_src):
+        bf_wb = openpyxl.load_workbook(bf_src, data_only=True)
+        bf_res = read_codes(bf_wb.worksheets[0], SHEET_TAGS[2][1])
+        bf_wb.close()
+        tag_data.append(bf_res)
+    else:
+        print(f"[WARN] 爆发期清单不存在，按空清单处理：{bf_src}")
+        tag_data.append({"sheet": "", "header_row": 0, "code_col": 0, "codes": [], "dups": []})
 
     ledger_codes, ledger_dups = load_ledger(month)
     errors = []
@@ -143,14 +176,16 @@ def main():
     write_std(out_path, tag_data, month)
     overlap = set(tag_data[0]["codes"]) & set(tag_data[1]["codes"])
     lines = [
-        f"Step1-3 高备低收/调价项目清单标准化完成: {datetime.datetime.now():%Y-%m-%d %H:%M:%S}",
+        f"Step1-3 高备低收/调价/爆发期项目清单标准化完成: {datetime.datetime.now():%Y-%m-%d %H:%M:%S}",
         f"处理月: {month}",
-        f"源文件: {src}",
-        f"源Sheet: {tag_data[0]['sheet']} / {tag_data[1]['sheet']}",
+        f"源文件: 高备低收/调价={src}；爆发期={bf_src if os.path.isfile(bf_src) else '（缺失，按空清单）'}",
+        f"源Sheet: {tag_data[0]['sheet']} / {tag_data[1]['sheet']} / {tag_data[2]['sheet'] or '（空）'}",
         f"[{SHEET_TAGS[0][1]}] 表头行={tag_data[0]['header_row']} 编码列={tag_data[0]['code_col']} 行数={len(tag_data[0]['codes'])}",
         f"[{SHEET_TAGS[1][1]}] 表头行={tag_data[1]['header_row']} 编码列={tag_data[1]['code_col']} 行数={len(tag_data[1]['codes'])}",
+        f"[{SHEET_TAGS[2][1]}] 表头行={tag_data[2]['header_row']} 编码列={tag_data[2]['code_col']} 行数={len(tag_data[2]['codes'])}",
         f"台账匹配: 全部 1v1（profit_project_baseinfo.{month}，共 {len(ledger_codes)} 个编码）",
-        f"两清单重叠编码: {len(overlap)}（允许，Step1-4 打双标签）",
+        f"高备低收/调价重叠编码: {len(overlap)}（允许，Step1-4 打双标签）",
+        f"爆发期与现有标签重叠: {len(set(tag_data[2]['codes']) & (set(tag_data[0]['codes']) | set(tag_data[1]['codes'])))}（保留原标签并打爆发期）",
         f"输出STD: {out_path}",
     ]
     with open(log_path, "w", encoding="utf-8") as f:

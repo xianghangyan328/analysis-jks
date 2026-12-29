@@ -9,7 +9,8 @@ r"""
 
 每月按固定顺序执行 12 步（全部透传账期参数）:
   台账:   step1_1_ledger_std.py        -> step1_2_import_ledger_mysql.py
-          -> step1_3_highbeidi_std.py  -> step1_4_project_tag_import.py --apply
+          -> step1_3_highbeidi_std.py（高备低收/调价/爆发期三清单，STD 三 Sheet）
+          -> step1_4_project_tag_import.py --apply（三个 0/1 标签字段）
           -> step1_5_project_tag_update_baseinfo.py --apply
   纯净表: step2_1_pure_split.py        -> step2_2_pure_std.py         -> step2_3_pure_import_mysql.py
   欠费:   step3_1_debt_split.py        -> step3_2_debt_std.py         -> step3_3_debt_import_mysql.py
@@ -66,7 +67,7 @@ def resolve_months():
 def check_sources(month):
     """检查该月数据源文件夹与关键文件，打印定位情况（文件可在月份文件夹或根目录）"""
     mdir = os.path.join(DATASOURCE_DIR, month)
-    key = ["立项台账.xlsx", "高备低收项目清单.xlsx", "今年纯净表.xlsx", "今年欠费明细.xlsx", "AC表.xlsx"]
+    key = ["立项台账.xlsx", "高备低收项目清单.xlsx", "爆发期项目清单.xlsx", "今年纯净表.xlsx", "今年欠费明细.xlsx", "AC表.xlsx"]
     found = []
     for f in key:
         in_m = os.path.exists(os.path.join(mdir, f))

@@ -1283,7 +1283,7 @@ const FILTER_LABELS = { period_month: "月份", region: "区域", assess_attr: "
   year_label: "年度", big_owner_type: "大业主分类", related_party_type: "关联方分类",
   is_highbeidi: "是否高备低收项目", is_price_adjust: "是否调价项目" };
 // 0/1 标签列：数据库存 0/1，页面统一展示「否/是」（2026-12-24 用户确定）
-const BOOL_COLS = new Set(["is_highbeidi", "is_price_adjust"]);
+const BOOL_COLS = new Set(["is_highbeidi", "is_price_adjust", "is_baofaqi"]);
 const fmtBool = v => (v === null || v === undefined || v === "") ? "" : (String(v) === "1" ? "是" : "否");
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
