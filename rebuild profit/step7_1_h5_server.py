@@ -1939,6 +1939,15 @@ def api_files_list(qs):
     if not std and month:
         std = lst(STD_DIR)
         std_dir = STD_DIR
+    # 核对标注版（2026-12-29 用户确定）：step9_1_source_annotate.py 生成的原始表核对副本
+    # 默认 std\{month}\核对标注；若存在「核对标注_中文时间条件」（中文时间条件新版）优先取
+    annotate_dir = os.path.join(STD_DIR, month, "核对标注")
+    annotate = lst(annotate_dir)
+    alt_dir = os.path.join(STD_DIR, month, "核对标注_中文时间条件")
+    if os.path.isdir(alt_dir):
+        alt = lst(alt_dir)
+        if alt:
+            annotate, annotate_dir = alt, alt_dir
     # 月会报告 PPT（2026-12-28 用户确定）：模板 + 按当前数据月份实时渲染的成稿
     ppt = []
     try:
@@ -1955,16 +1964,17 @@ def api_files_list(qs):
     except Exception:
         pass
     return {"month": month, "source": source, "source_dir": src_dir,
-            "std": std, "std_dir": std_dir, "ppt": ppt}
+            "std": std, "std_dir": std_dir, "annotate": annotate, "annotate_dir": annotate_dir,
+            "ppt": ppt}
 
 
 def api_files_zip(qs):
     """勾选文件 ZIP 打包下载（2026-11-30；2026-12-28 增加 PPT）：
-    files=kind:name|kind:name，kind ∈ {source, std, ppt_rendered, ppt_template}。
+    files=kind:name|kind:name，kind ∈ {source, std, annotate, ppt_rendered, ppt_template}。
     source 按 month 取 datasource\\{month}\\（缺月回退根目录，与 api_files_list 一致），
     std 取 STD_DIR；ppt_rendered 按当前数据月份实时渲染模板，ppt_template 直接给原版模板。
     逐个经 _safe_file_path 校验，不存在/不合法的跳过不打断整包。
-    ZIP 内结构：数据源表/<name>、标准数据/<name>、月会报告/<name>。
+    ZIP 内结构：数据源表/<name>、标准数据/<name>、核对标注版/<name>、月会报告/<name>。
     成功返回 (bytes, packed, skipped)；无任何可打包文件返回 {"error": ...}。"""
     month = (qs.get("month", [""])[0] or "").strip()
     files = (qs.get("files", [""])[0] or "").strip()
@@ -1979,6 +1989,10 @@ def api_files_zip(qs):
     std_base = os.path.join(STD_DIR, month)   # 标准数据按数据月份文件夹取，缺则回退 std 根目录
     if not os.path.isdir(std_base):
         std_base = STD_DIR
+    ann_base = os.path.join(STD_DIR, month, "核对标注")
+    alt_ann = os.path.join(STD_DIR, month, "核对标注_中文时间条件")
+    if os.path.isdir(alt_ann) and any(n.lower().endswith(".xlsx") for n in os.listdir(alt_ann)):
+        ann_base = alt_ann
     pairs, skipped, mem = [], [], {}
     for item in files.split("|"):
         item = item.strip()
@@ -2006,6 +2020,8 @@ def api_files_zip(qs):
             base, arcdir = src_base, "数据源表"
         elif kind == "std":
             base, arcdir = std_base, "标准数据"
+        elif kind == "annotate":
+            base, arcdir = ann_base, "核对标注版"
         else:
             base = arcdir = None
         fp = _safe_file_path(base, name) if base else None
@@ -2088,6 +2104,11 @@ class Handler(BaseHTTPRequestHandler):
                     base = os.path.join(STD_DIR, month) if re.match(r"^\d{6}$", month) else STD_DIR
                     if not os.path.isdir(base):
                         base = STD_DIR
+                elif kind == "annotate":
+                    base = os.path.join(STD_DIR, month, "核对标注")
+                    alt = os.path.join(STD_DIR, month, "核对标注_中文时间条件")
+                    if os.path.isdir(alt) and any(n.lower().endswith(".xlsx") for n in os.listdir(alt)):
+                        base = alt
                 if kind in ("ppt_rendered", "ppt_template"):
                     try:
                         import ppt_render as P

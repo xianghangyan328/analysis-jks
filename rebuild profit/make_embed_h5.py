@@ -291,7 +291,8 @@ files_b64, raw_bytes = {}, 0
 for mon in MONTHS:
     fl = api["filesList"][mon]
     for kind, directory, arr in (("source", fl.get("source_dir", ""), fl.get("source", [])),
-                                 ("std", fl.get("std_dir", ""), fl.get("std", []))):
+                                 ("std", fl.get("std_dir", ""), fl.get("std", [])),
+                                 ("annotate", fl.get("annotate_dir", ""), fl.get("annotate", []))):
         for f in arr:
             p = os.path.join(directory, f["name"])
             if not os.path.isfile(p):
@@ -614,7 +615,8 @@ window.fetch = (url, init) => {
       if (!b64) return;
       const bin = atob(b64), u8 = new Uint8Array(bin.length);
       for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
-      const dir = kind === "source" ? "数据源表/" : (kind === "std" ? "标准数据/" : "月会报告/");
+      const dir = kind === "source" ? "数据源表/" : (kind === "std" ? "标准数据/" :
+        (kind === "annotate" ? "核对标注版/" : "月会报告/"));
       entries.push({ name: dir + name, u8 }); });
     if (!entries.length) return rsp({ error: "所选文件均不在离线数据内" });
     const blob = zipStore(entries);

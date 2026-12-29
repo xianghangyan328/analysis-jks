@@ -1016,7 +1016,7 @@
     <label for="monthSel">数据月份</label>
     <select id="monthSel" onchange="onMonthChange(this.value)"></select>
     <button class="btn" id="pptBtn" title="按当前数据月份生成月会报告 PPT（显示进度）" onclick="startPptBuild()">生成月会报告 PPT</button>
-    <button class="btn" id="dlBtn" title="下载数据源表/标准数据/月会报告PPT与模板" onclick="toggleDlPanel()">下载数据源表/标准数据</button>
+    <button class="btn" id="dlBtn" title="下载数据源表/标准数据/核对标注版/月会报告PPT与模板" onclick="toggleDlPanel()">下载数据源表/标准数据</button>
   </div>
   <div id="pptProgress" style="display:none"></div>
   <div id="dlPanel" style="display:none"></div>
@@ -6148,11 +6148,12 @@ async function loadDlList() {
         `<span class="nm">${esc(f.name)}</span><span class="sz">${fmtSize(f.size)}${f.mtime ? " · " + esc(f.mtime) : ""}</span></label>`).join("");
   p.innerHTML = grp(`数据源表 · ${fmtMonth(d.month) || d.month}（${esc(d.source_dir)}）`, d.source, "source") +
                 grp(`标准数据（数据月份文件夹 · ${esc(d.std_dir)}）`, d.std, "std") +
+                grp(`核对标注版（原始表 + 系统口径，便于核对 · ${esc(d.annotate_dir || "")}）`, d.annotate || [], "annotate") +
                 grp(`月会报告 PPT（按当前数据月份实时渲染）`, d.ppt || [], "ppt_rendered") +
                 `<div id="dlFoot"><button class="btn" onclick="dlSelected()">打包下载 ZIP</button>
                  <label style="display:flex;align-items:center;gap:5px;cursor:pointer;font-size:12.5px;color:var(--muted)">
                  <input type="checkbox" id="dlAll" onchange="document.querySelectorAll('#dlPanel .dl-chk').forEach(c=>c.checked=this.checked)"> 全选</label>
-                 <span class="tip">勾选打包为 ZIP（含「数据源表」「标准数据」「月会报告」），均按右上角「数据月份」取数；可点上方「生成月会报告 PPT」单独转换并看进度，「PPT 模板」为原版待填空模板</span></div>`;
+                 <span class="tip">勾选打包为 ZIP（含「数据源表」「标准数据」「核对标注版」「月会报告」），均按右上角「数据月份」取数；核对标注版由 step9_1_source_annotate.py 单独生成；可点上方「生成月会报告 PPT」单独转换并看进度</span></div>`;
 }
 async function dlSelected() {
   const chks = [...document.querySelectorAll("#dlPanel .dl-chk:checked")];
