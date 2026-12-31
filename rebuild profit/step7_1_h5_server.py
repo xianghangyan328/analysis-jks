@@ -1603,6 +1603,70 @@ PA_SRC_HEADERS = {
 }
 
 
+BIZ_SQL = "AND TRIM(assess_attr) IN ('住宅服务','政企服务')"  # 与 api_rep_data.BIZ 白名单一致
+
+
+def pa_cells_by_code(cur, month, legal_kws, cfg_regions):
+    """按立项编码生成与 /api/rep_data 完全同构的项目指标对象（含 METRICS/EXTRA/派生全字段）。
+    过滤条件与 api_rep_data.bucket 完全一致：BIZ 白名单 + 区域配置 + 法人过滤，不使用 REAL 排除，
+    使全表合计（含异常行）与据项目状态分析逐指标一致。"""
+    store = {}
+
+    def add(code, key, v):
+        if v is None:
+            return
+        c = store.setdefault(code, {})
+        c[key] = round(c.get(key, 0.0) + float(v), 2)
+
+    # 按表合并查询（原逐指标 30 次 SQL → 8 次；数据量与结果完全一致）
+    by_table = {}
+    for m, (pk, ck, col) in METRICS.items():
+        by_table.setdefault(pk, []).append((m + "_prev", col))
+        by_table.setdefault(ck, []).append((m + "_cur", col))
+    for ek, (tk, col, _) in EXTRA.items():
+        by_table.setdefault(tk, []).append((ek, col))
+
+    for tk, pairs in by_table.items():
+        tb = TABLES[tk]["table"]
+        lg = legal_sql_of(cur, tb, legal_kws)
+        cols = ", ".join(f"`{col}`" for _, col in pairs)
+        extras = " ".join(extra for _, (etk, _, extra) in EXTRA.items() if etk == tk)
+        sql = (f"SELECT lixiang_code, region, {cols} FROM `{DB_NAME}`.`{tb}` "
+               f"WHERE period_month=%s {BIZ_SQL} {extras}")
+        args = [month]
+        if lg:
+            sql += " " + lg[0]
+            args += lg[1]
+        cur.execute(sql, tuple(args))
+        for r in cur.fetchall():
+            if cfg_regions and (r["region"] or "").strip() not in cfg_regions:
+                continue
+            code = (r["lixiang_code"] or "").strip()
+            for key, col in pairs:
+                add(code, key, r[col])
+
+    # 派生指标（与 api_rep_data.apply_derived 完全一致）
+    for c in store.values():
+        for suf in ("prev", "cur"):
+            c[f"labor_cost_{suf}"] = round(
+                (c.get(f"outsourcing_cost_{suf}", 0.0) or 0) + (c.get(f"own_labor_cost_{suf}", 0.0) or 0), 2)
+            c[f"energy_minus_service_{suf}"] = round(
+                (c.get(f"energy_cost_{suf}", 0.0) or 0) - (c.get(f"energy_service_income_{suf}", 0.0) or 0), 2)
+        c["bsf_net_profit_adj_v"] = round(
+            (c.get("bsf_net_profit_prev", 0.0) or 0) + (c.get("unreached_target_y1231", 0.0) or 0)
+            - (c.get("unreached_before_y1231", 0.0) or 0), 2)
+        c["bsf_net_profit_cur_adj_v"] = round(
+            (c.get("bsf_net_profit_cur", 0.0) or 0) + (c.get("unreached_cur_cur", 0.0) or 0)
+            - (c.get("unreached_cur_y1231", 0.0) or 0), 2)
+        c["bsf_net_profit_yoy_amt_v"] = round(
+            c["bsf_net_profit_cur_adj_v"] - c["bsf_net_profit_adj_v"], 2)
+        for suf in ("prev", "cur"):
+            c[f"cost_total_{suf}"] = round(
+                c[f"labor_cost_{suf}"] + (c.get(f"engineering_cost_{suf}", 0.0) or 0)
+                + c[f"energy_minus_service_{suf}"], 2)
+    return store
+
+
 def api_project_analysis(cur, qs):
     """项目分析：行=项目（按立项编码，仅真实项目：编码非空、不含'.'、非 JKS999 调整行），
     指标=今年/去年双列（元），今年← *_cur 表、去年← *_prev 表（同处理月批次）。
@@ -1667,49 +1731,113 @@ def api_project_analysis(cur, qs):
     qc, qp = fetch("qc", sel_q, qz_keys), fetch("qp", sel_q, qz_keys)
     bc, bp = fetch("bc", sel_b, bs_keys), fetch("bp", sel_b, bs_keys)
 
-    # 半收付净利润同比额（2026-12-03 用户确定：仅作为「重点项目」筛选条件，不在表格中展示）。
-    # 口径与据项目状态分析一致（缺失视为 0）：
-    #   当年调整账期后 = 半收付净利润·今年 + 截至当年未达账期 − 截至去年1231
-    #   去年调整账期后 = 半收付净利润·去年 + 截至去年1月至目标月 − 前年·截至前年1231
-    #   同比额 = 当年调整账期后 − 去年调整账期后；未达账期取欠费明细「大业主未到账期金额」，业权=单一业权
-    def debt_unreached(tk):
-        tbn_debt = {"debt_cur": "profit_debt_cur", "debt_prev": "profit_debt_prev",
-                    "debt_target": "profit_debt_target", "debt_before_prev": "profit_debt_before_prev"}
-        out = {}
+    # 未达账期与调整账期后数值统一由 pa_cells_by_code 产出（与据项目状态分析同口径）
+    cells_by_code = pa_cells_by_code(cur, month, legal_kws, cfg_regions)
+    # 欠费表（尤其前年欠费表）存在少量编码未出现在四张纯净表，但仍属有效项目且带未达账期金额；
+    # 以立项台账为基础确定项目行与元数据（2026-12-29 用户确定）：
+    # 台账是全量项目清单，避免仅按四张纯净表并集丢掉「只在欠费表出现」的项目；
+    # 指标金额仍按各源表求和（cells_by_code 已按源表口径/法人过滤），台账未命中的少量编码兜底保留。
+    ledger_meta = {}
+    try:
+        cur.execute(f"SELECT lixiang_code, project_name, org_region_company, service_team, "
+                    f"project_status, legal_company FROM `{DB_NAME}`.`profit_project_baseinfo` "
+                    f"WHERE period_month=%s AND {REAL} {BIZ_SQL.replace('assess_attr', 'service_team')}", (month,))
+        for r in cur.fetchall():
+            code = (r["lixiang_code"] or "").strip()
+            if not code:
+                continue
+            org = (r["org_region_company"] or "").strip()
+            rg = org.replace("区域公司", "").strip()
+            if cfg_regions and rg not in cfg_regions:
+                continue
+            ledger_meta[code] = {"name": r["project_name"], "region": rg,
+                                 "attr": r["service_team"], "legal": r["legal_company"],
+                                 "status": (r["project_status"] or "").strip()}
+    except pymysql.err.MySQLError:
+        pass
+    debt_meta = {}
+    for tk, tbname in (("debt_cur", "profit_debt_cur"), ("debt_prev", "profit_debt_prev"),
+                       ("debt_before_prev", "profit_debt_before_prev"), ("debt_target", "profit_debt_target")):
         try:
-            cur.execute(f"SELECT lixiang_code, SUM(COALESCE(unreached_amount,0)) v "
-                        f"FROM `{DB_NAME}`.`{tbn_debt[tk]}` "
-                        f"WHERE period_month=%s AND TRIM(ownership_attr)='单一业权' AND {REAL} "
-                        f"GROUP BY lixiang_code", (month,))
-            out = {r["lixiang_code"]: float(r["v"] or 0) for r in cur.fetchall()}
+            cur.execute(f"SELECT lixiang_code, assess_project, region, assess_attr, legal_company, project_status "
+                        f"FROM `{DB_NAME}`.`{tbname}` WHERE period_month=%s {BIZ_SQL}", (month,))
+            for r in cur.fetchall():
+                code = (r["lixiang_code"] or "").strip()
+                if code and code not in debt_meta:
+                    debt_meta[code] = {"name": r["assess_project"], "region": r["region"],
+                                       "attr": r["assess_attr"], "legal": r["legal_company"],
+                                       "status": (r["project_status"] or "").strip()}
         except pymysql.err.MySQLError:
             pass
-        return out
-    ucc = debt_unreached("debt_cur")            # 截至当年未达账期
-    ucy = debt_unreached("debt_prev")           # 截至去年1231
-    ut = debt_unreached("debt_target")          # 截至去年1月至目标月
-    ub = debt_unreached("debt_before_prev")     # 前年·截至前年1231
+    # 项目标签筛选：按启用拆分规则的组合归属（member_map）判定，与据项目状态分析完全一致
+    # （规则 A：高备低收←10、调价←01,11 双标签归调价；规则 B：爆发期←1）
+    cur.execute(f"SELECT rule_code FROM `{DB_NAME}`.`profit_split_rule` WHERE enabled=1 ORDER BY sort, id")
+    active_rules = [load_split_rule(cur, r["rule_code"]) for r in cur.fetchall()]
+    active_rules = [r for r in active_rules if r]
+    all_fields = list(dict.fromkeys(f for r in active_rules for f, _ in r["fields"]))
+    tag_fields = list(dict.fromkeys(
+        (g["key"], g["label"]) for r in active_rules for g in r["groups"] if not g["is_none"]))
+    raw_tags = {}
+    if all_fields:
+        try:
+            cur.execute(f"SELECT lixiang_code, " + ", ".join(f"`{f}`" for f in all_fields)
+                        + f" FROM `{DB_NAME}`.`profit_project_tag` WHERE period_month=%s", (month,))
+            for r in cur.fetchall():
+                raw_tags[(r["lixiang_code"] or "").strip()] = {f: int(r[f] or 0) for f in all_fields}
+        except pymysql.err.MySQLError:
+            pass
 
+    def classify_tags(code):
+        vals = raw_tags.get(code, {})
+        out = {key: 0 for key, _ in tag_fields}
+        for r in active_rules:
+            flds = [f for f, _ in r["fields"]]
+            v = [vals.get(f, 0) for f in flds]
+            gkey = split_group_of_rule(r, v, len(flds))
+            if gkey in out:
+                out[gkey] = 1
+        return out
     rows = []
-    for code in sorted(set(qc) | set(qp) | set(bc) | set(bp)):
-        src = qc.get(code) or bc.get(code) or qp.get(code) or bp.get(code)
-        if cfg_regions and src["region"] not in cfg_regions:
-            continue  # 不在区域配置中的区域行不展示
+    # 项目范围与据项目状态分析一致：台账住宅/政企项目 ∪ cells_by_code 全部编码（含带点编码区域调整行）
+    all_codes = set(ledger_meta) | set(cells_by_code)
+    for code in sorted(all_codes):
+        src = (ledger_meta.get(code) or qc.get(code) or bc.get(code) or qp.get(code)
+               or bp.get(code) or debt_meta.get(code)
+               or {"name": code, "region": "", "attr": "", "legal": "", "status": ""})
+        if cfg_regions and src["region"] and src["region"] not in cfg_regions:
+            continue  # 不在区域配置中的区域行不展示（无区域兜底编码一并保留）
+        # 法人过滤只按各源表自身法人列执行（与据项目状态分析 legal_sql_of 一致）：
+        # 欠费表无法人列，不因台账法人命中关键字而剔除项目行，否则合计会少于据项目状态分析
         v = {}
         for k in qz_keys:
             v[k] = [qc.get(code, {}).get("_v", {}).get(k), qp.get(code, {}).get("_v", {}).get(k)]
         for k in bs_keys:
             v[k] = [bc.get(code, {}).get("_v", {}).get(k), bp.get(code, {}).get("_v", {}).get(k)]
-        bsf_c = (bc.get(code, {}).get("_v", {}).get("bsf_net_profit")) or 0.0
-        bsf_p = (bp.get(code, {}).get("_v", {}).get("bsf_net_profit")) or 0.0
-        # 2026-12-03 用户确定：调整账期后数值随行下发（前端展示两列），同比额=两者之差
-        adj_cur = bsf_c + ucc.get(code, 0.0) - ucy.get(code, 0.0)   # 当年调整账期后
-        adj_prev = bsf_p + ut.get(code, 0.0) - ub.get(code, 0.0)    # 去年调整账期后
+        # 调整账期后与同比额直接取 cells_by_code（与据项目状态分析派生公式一致）
+        cc = cells_by_code.get(code, {})
+        adj_cur = cc.get("bsf_net_profit_cur_adj_v", 0.0)
+        adj_prev = cc.get("bsf_net_profit_adj_v", 0.0)
         rows.append({"code": code, "name": src["name"], "region": src["region"],
                      "attr": src["attr"], "legal": src["legal"], "status": src.get("status", ""),
                      "bsf_adj_prev": round(adj_prev, 2), "bsf_adj_cur": round(adj_cur, 2),
-                     "yoy_bsf_adj": round(adj_cur - adj_prev, 2), "v": v})
+                     "yoy_bsf_adj": round(adj_cur - adj_prev, 2), "v": v,
+                     "tags": classify_tags(code),
+                     "cells": cells_by_code.get(code, {})})
+    # 异常数据行：与据项目状态分析完全同源（data["__unmatched__"]，全指标同构），
+    # 不受项目状态/标签/区域等筛选影响，前端单列一行并计入小计。
+    # 重要：这 9 条异常明细对应的立项编码本身也在 pa.rows 中（pa_cells_by_code 未做时间窗判定），
+    # 必须把 unmatched_codes 一并下发，前端从逐项目行中剔除，避免与小计重复累加（2026-12-31 修复 12.54 万重复）。
+    rep_un = api_rep_data(cur, {"month": [month], "legal_mode": [legal_mode]})
+    unmatched = rep_un["data"].get("__unmatched__", {})
+    unmatched_rows = rep_un["unmatched_rows"]
+    rep_un_detail = api_rep_unmatched(cur, {"month": [month], "legal_mode": [legal_mode]})
+    unmatched_codes = sorted({str(r["code"] or "").strip()
+                              for grp in rep_un_detail["groups"] for r in grp["rows"]
+                              if str(r["code"] or "").strip()})
     return {"month": str(month), "months": months,
+            "legal_mode": legal_mode, "legal_kws": legal_kws,  # 页面显式展示是否过滤法人及关键字
+            "unmatched": unmatched, "unmatched_rows": unmatched_rows,
+            "unmatched_codes": unmatched_codes,
             "metrics": {**{c: cn for c, cn in PA_QZ_COLS}, **{k: cn for k, cn in PA_BS_COLS}},
             # 指标 → 源表 sheet+源表头（前端口径行与下拉悬停展示，2026-12-03 用户确定）
             "metric_src": PA_SRC_HEADERS,
@@ -1720,6 +1848,7 @@ def api_project_analysis(cur, qs):
                        else sorted({r["region"] for r in rows if r["region"]}),
             "attrs": sorted({r["attr"] for r in rows if r["attr"]}),
             "statuses": sorted({r["status"] for r in rows if r["status"]}),
+            "tag_fields": [{"field": f, "label": lbl} for f, lbl in tag_fields],
             "rows": rows}
 
 
